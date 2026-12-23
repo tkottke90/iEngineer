@@ -147,6 +147,16 @@ The ended card (no tile lit, "Cost" without "so far") is covered by the develope
 - `apps/frontend/e2e/AGENTS.md`: suite 010 in the tree, the `live-race` project, `npm run e2e:record` and `e2e-recordings/`.
 - `Docs/screenshots/README.md`: the off-plan caption, if it describes the card.
 
+## 6. The incident on Plan vs forecast
+
+The first recording showed no incident on the bars: the mark was a 30% red tint across both rows, from the start to now, and a 90 s incident on a 12 h axis is under 3 units wide. The mockup draws it as a solid red hatch on the forecast row.
+
+- **Where:** the forecast row only, over the slot it falls in, as in the mockup. The plan row stays clean.
+- **Span (`barsOf`):** from the incident's start to its end; while it runs, to when the car is expected back (`expectedBackAt`, as the mockup draws 15:00 to 15:32 at 15:11), else to now; clipped to the axis. The record keeps no tow start, so the mark starts at the crash, seconds before the tow.
+- **Look (`plan-bars.tsx`):** a hatch of the danger colour and a darker stripe toward black, outlined in the danger colour, at least 12 units wide so a short incident stays in sight. Its title names what it held and its span: "Tow and repair, 18:42 to ~18:44" (`Tow`, `Repair` or `Incident` otherwise; "to now" with no expected return).
+- **Legend:** "Shaded: incident" becomes a hatched swatch with "Off track, tow and repair".
+- **Tests:** `barsOf` spans (ended, expected, now, a past expected return) and what each held; the mark lies on the forecast row with the hatch; suite 010 checks the mark from the tow and after the car is back.
+
 ## Results
 
 - `incidentView` returns tiles and facts; `driverChangeOf` and `ordinal` are new. `IncidentCard` renders its own red plate. 63 Vitest tests in the view pass.
@@ -162,3 +172,4 @@ The first four are fixed by `Docs/Specs/schedule-repair-stop-live.md`. The last 
 - **At the pit exit the stop is missing for one fetch.** The open stop leaves the live view before the written stop arrives, so the incident briefly ends without its repair.
 - **The page fetches actuals, then the forecast** (`ScheduleSetup.#loadRace`), so new actuals render for a moment with the previous plan state: the ended incident flashed back, with its Repair tile, before the forecast said on plan.
 - **History writes the repair threshold unrounded:** "set the repair threshold to 0.8333333333333334 min" for 50 s.
+- Plan vs forecast marks each incident on the forecast row, hatched red until the car is back on track (§6). The recording shows the mark on Jordan's slot from the crash; the Sebring screenshot shows all four seeded incidents, the two contacts among them, which the old tint left too thin to see.

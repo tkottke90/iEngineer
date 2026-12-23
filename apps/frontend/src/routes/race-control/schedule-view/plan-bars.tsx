@@ -2,12 +2,13 @@ import type { ScheduleDetail } from '@iracing-engineer/types';
 import { scaleLinear } from 'd3-scale';
 import { useId } from 'preact/hooks';
 import { Panel } from '@/routes/schedule/setup-panels';
-import { initials } from '@/routes/schedule/schedule.utils';
-import type { Bars, Block } from './schedule-view.utils';
+import { clock, initials } from '@/routes/schedule/schedule.utils';
+import type { Bars, Block, IncidentSpan } from './schedule-view.utils';
 
 // The plan and the forecast across the whole race (A8, Docs/Specs/schedule-live-view.md §2.3): one row each on one time
-// axis, each slot in its driver's colour (dashed when nobody drives it, outlined red with a conflict), the incidents
-// across both rows, and a line at now. Preact draws the SVG; d3-scale only maps time to x. A narrow screen scrolls the
+// axis, each slot in its driver's colour (dashed when nobody drives it, outlined red with a conflict), each incident
+// hatched red on the forecast row until the car is back on track (Docs/Specs/schedule-incident-panel.md §6), and a
+// line at now. Preact draws the SVG; d3-scale only maps time to x. A narrow screen scrolls the
 // chart sideways in its own box.
 
 const W = 1000;
@@ -15,6 +16,21 @@ const M = { l: 76, r: 8, t: 20, b: 6 };
 const ROW = 34;
 const GAP = 8;
 const ROWS = ['plan', 'forecast'] as const;
+/** An incident of a minute is under 2 units on a 12 h race: this keeps it and its stripes in sight. */
+const MIN_INCIDENT_W = 12;
+// The mockup's stripes: the danger colour and a darker one toward black. Written out whole, since Tailwind only builds
+// the classes it finds in the source.
+const INCIDENT_STRIPE = 'stroke-[color-mix(in_srgb,var(--color-danger-500)_40%,black)]';
+const INCIDENT_SWATCH =
+  'bg-[repeating-linear-gradient(135deg,var(--color-danger-500)_0_3px,color-mix(in_srgb,var(--color-danger-500)_40%,black)_3px_6px)]';
+
+/** `Tow and repair, 18:42 to ~18:44`: to an end, an expected return, or now. */
+const incidentTitle = (s: IncidentSpan) =>
+  `${s.what}, ${clock(new Date(s.from).toISOString())} to ${
+    s.until === 'now'
+      ? 'now'
+      : `${s.until === 'expected' ? '~' : ''}${clock(new Date(s.to).toISOString())}`
+  }`;
 
 export function PlanBars({
   d,
@@ -30,7 +46,9 @@ export function PlanBars({
 }) {
   const labels = { plan: planLabel, forecast: 'Forecast' };
   // A pattern's id is page-wide: one per chart, so a second chart never draws with the first one's.
-  const hatchId = `done-hatch-${useId()}`;
+  const chartId = useId();
+  const hatchId = `done-hatch-${chartId}`;
+  const incidentHatchId = `incident-hatch-${chartId}`;
   const x = scaleLinear()
     .domain([bars.startMs, Math.max(bars.endMs, bars.startMs + 1)])
     .range([M.l, W - M.r]);
@@ -150,6 +168,16 @@ export function PlanBars({
                 opacity={0.35}
               />
             </pattern>
+            <pattern
+              id={incidentHatchId}
+              width={6}
+              height={6}
+              patternUnits="userSpaceOnUse"
+              patternTransform="rotate(45)"
+            >
+              <rect width={6} height={6} class="fill-danger-500" />
+              <line x1={0} y1={0} x2={0} y2={6} class={INCIDENT_STRIPE} stroke-width={3} />
+            </pattern>
           </defs>
           {bars.hours.map((t, i) => (
             <g key={t} data-hour={i + 1}>
@@ -179,20 +207,26 @@ export function PlanBars({
               {bars[row].map((b) => block(row, b, top(i)))}
             </g>
           ))}
-          {bars.incidents.map((s) => (
-            <rect
-              key={s.from}
-              data-incident=""
-              x={x(s.from)}
-              y={M.t - 4}
-              width={Math.max(2, x(s.to) - x(s.from))}
-              height={h - M.t - M.b + 4}
-              class="fill-danger-500"
-              opacity={0.3}
-            >
-              <title>Incident</title>
-            </rect>
-          ))}
+          {bars.incidents.map((s) => {
+            const w = Math.max(MIN_INCIDENT_W, x(s.to) - x(s.from));
+            return (
+              <rect
+                key={s.from}
+                data-incident=""
+                data-row="forecast"
+                x={Math.min(x(s.from), W - M.r - w)}
+                y={top(1)}
+                width={w}
+                height={ROW}
+                rx={2}
+                fill={`url(#${incidentHatchId})`}
+                class="stroke-danger-500"
+                stroke-width={1}
+              >
+                <title>{incidentTitle(s)}</title>
+              </rect>
+            );
+          })}
           {ROWS.map((row, i) => bars[row].map((b) => label(row, b, top(i))))}
           {nowShown && (
             <line
@@ -211,7 +245,10 @@ export function PlanBars({
         <span>Striped: driven</span>
         <span>Dashed: no driver</span>
         <span class="text-danger-500">Red outline: availability conflict</span>
-        <span class="text-danger-500">Shaded: incident</span>
+        <span class="inline-flex items-center gap-1.5">
+          <span aria-hidden="true" class={`inline-block size-3 rounded-[2px] ${INCIDENT_SWATCH}`} />
+          Off track, tow and repair
+        </span>
       </p>
     </Panel>
   );

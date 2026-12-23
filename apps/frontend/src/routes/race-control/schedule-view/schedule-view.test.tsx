@@ -520,11 +520,16 @@ describe('ScheduleView', () => {
       await mount();
       const svg = section('Plan vs forecast')?.querySelector('svg');
       expect(svg?.getAttribute('role')).toBe('img');
-      expect(svg?.querySelectorAll('[data-row="plan"]')).toHaveLength(3);
-      expect(svg?.querySelectorAll('[data-row="forecast"]')).toHaveLength(3);
+      expect(svg?.querySelectorAll('[data-row="plan"][data-slot]')).toHaveLength(3);
+      expect(svg?.querySelectorAll('[data-row="forecast"][data-slot]')).toHaveLength(3);
       // Slot 3 has no spotter, but a driver: it is not open.
       expect(svg?.querySelectorAll('[data-open]')).toHaveLength(0);
+      // The incident lies on the forecast row only, hatched red as the mockup draws it.
+      const incident = svg?.querySelector('[data-incident]');
       expect(svg?.querySelectorAll('[data-incident]')).toHaveLength(1);
+      expect(incident?.getAttribute('data-row')).toBe('forecast');
+      expect(incident?.getAttribute('fill')).toMatch(/^url\(#incident-hatch-/);
+      expect(text('Plan vs forecast')).toContain('Off track, tow and repair');
       expect(svg?.querySelector('[data-now]')).not.toBe(null);
       expect(svg?.querySelectorAll('[data-hour]')).toHaveLength(5);
       // A driven slot is striped at full colour, never faded: its label keeps its contrast.
@@ -753,7 +758,7 @@ describe('ScheduleView', () => {
       expect(slots?.querySelectorAll('ol > li')).toHaveLength(4);
       expect(text('Team totals')).toContain('132 → 110 / 100');
       await press('Use the repair for the driver change', 'Preview');
-      expect(section('Plan vs forecast')?.querySelectorAll('[data-row="plan"]')).toHaveLength(3);
+      expect(section('Plan vs forecast')?.querySelectorAll('[data-row="plan"][data-slot]')).toHaveLength(3);
       expect(text('Team totals')).not.toContain('→');
     });
 

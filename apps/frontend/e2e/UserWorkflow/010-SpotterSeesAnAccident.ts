@@ -36,6 +36,11 @@ const tile = (label: string) =>
   incident()
     .getByRole('listitem')
     .filter({ hasText: new RegExp(`^${label}`) });
+/** The incident marked on Plan vs forecast's forecast row (Bathurst has none before this one). */
+const incidentMark = () =>
+  schedule
+    .getByRole('region', { name: 'Plan vs forecast', exact: true })
+    .locator('[data-incident][data-row="forecast"]');
 /** Our car's row in the Spotter's Around us, with its status. */
 const ourCar = () =>
   spotter.getByRole('region', { name: 'Around us', exact: true }).locator('tr[data-us]');
@@ -123,12 +128,14 @@ export const SpotterSeesAnAccidentSuite: TestSuite = {
     },
     {
       action: 'The car is towed',
-      expectedOutcome: 'The Tow tile is the phase under way, and the Spotter marks our car TOW',
+      expectedOutcome:
+        'The Tow tile is the phase under way, the forecast row is hatched red from the crash, and the Spotter marks our car TOW',
       test: async () => {
         await Promise.all([
           expect(ourCar()).toContainText('TOW', { timeout: PHASE_MS }),
           expect(tile('Tow')).toHaveAttribute('aria-current', 'step', { timeout: PHASE_MS }),
         ]);
+        await expect(incidentMark()).toHaveCount(1);
       },
     },
     {
@@ -149,10 +156,11 @@ export const SpotterSeesAnAccidentSuite: TestSuite = {
     {
       action: 'The car rejoins the race',
       expectedOutcome:
-        'The incident has ended under the threshold, so the race stays on plan and Now and Next come back',
+        'The incident has ended under the threshold, so the race stays on plan and Now and Next come back; the forecast row keeps the incident marked',
       test: async () => {
         await expect(incident()).toHaveCount(0, { timeout: 90_000 });
         await expect(schedule.getByRole('region', { name: 'Now', exact: true })).toBeVisible();
+        await expect(incidentMark()).toHaveCount(1);
         drive?.stop();
 
         if (!recording) return;

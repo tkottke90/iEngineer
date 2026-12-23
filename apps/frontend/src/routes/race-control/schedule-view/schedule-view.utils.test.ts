@@ -150,18 +150,30 @@ describe('barsOf', () => {
     expect(b.forecast.map((x) => x.conflict)).toEqual([false, true, true, false]);
   });
 
-  it('spans each incident, to now while it runs, clipped to the axis', () => {
+  it('spans each incident to its end, or while it runs to when the car is expected back, clipped to the axis', () => {
+    const tow = { durationS: 120, confirmed: true };
+    const repair = { stopEnteredAt: iso(32), durationS: 480, leftS: 0 };
     const b = bars({
       incidents: [
-        { startedAt: iso(-10), endedAt: iso(5) },
-        { startedAt: iso(30), endedAt: iso(40) },
-        { startedAt: iso(140), endedAt: null },
+        { startedAt: iso(-10), endedAt: iso(5), expectedBackAt: null, tow: null, repair: null },
+        { startedAt: iso(30), endedAt: iso(40), expectedBackAt: null, tow, repair },
+        { startedAt: iso(140), endedAt: null, expectedBackAt: iso(170), tow, repair: null },
       ],
     });
-    expect(spans(b.incidents.map((i) => ({ slotNo: 0, ...i })))).toEqual([
-      [0, 0, 5],
-      [0, 30, 40],
-      [0, 140, 150],
+    const minutes = (ms: number) => (ms - T0) / 60_000;
+    expect(b.incidents.map((i) => [minutes(i.from), minutes(i.to), i.what, i.until])).toEqual([
+      [0, 5, 'Incident', 'ended'],
+      [30, 40, 'Tow and repair', 'ended'],
+      [140, 170, 'Tow', 'expected'],
+    ]);
+    // Running with no expected return, or one already past: to now.
+    const late = bars({
+      incidents: [
+        { startedAt: iso(140), endedAt: null, expectedBackAt: iso(145), tow: null, repair },
+      ],
+    });
+    expect(late.incidents.map((i) => [minutes(i.to), i.what, i.until])).toEqual([
+      [150, 'Repair', 'now'],
     ]);
   });
 

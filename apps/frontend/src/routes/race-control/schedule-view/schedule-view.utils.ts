@@ -83,12 +83,22 @@ export interface Bars {
   hours: number[];
   plan: Block[];
   forecast: Block[];
-  /** Each incident's span, to now while it runs, clipped to the axis. */
-  incidents: { from: number; to: number }[];
+  /** Each incident's span, clipped to the axis (Docs/Specs/schedule-incident-panel.md §6). */
+  incidents: IncidentSpan[];
   nowMs: number;
 }
 
 const HOUR_MS = 60 * MINUTE_MS;
+
+/** An incident on the forecast row: from its start until the car is back on track. */
+export interface IncidentSpan {
+  from: number;
+  to: number;
+  /** What it held: `Tow and repair`, `Tow`, `Repair`, else `Incident`. */
+  what: string;
+  /** Where `to` comes from: its end; while it runs, when the car is expected back, else now. */
+  until: 'ended' | 'expected' | 'now';
+}
 
 /**
  * The plan and the forecast on one time axis (A8, Docs/Specs/schedule-live-view.md §2.3): the plan's own slots from its
@@ -106,7 +116,10 @@ export function barsOf({
   d: Pick<ScheduleDetail, 'startsAt' | 'durationMin' | 'stintMin' | 'slotPlan'>;
   positions: readonly SchedulePosition[];
   forecast: Pick<ScheduleForecast, 'raceStart' | 'raceEnd' | 'slots'>;
-  incidents: readonly Pick<ActualIncident, 'startedAt' | 'endedAt'>[];
+  incidents: readonly Pick<
+    ActualIncident,
+    'startedAt' | 'endedAt' | 'expectedBackAt' | 'tow' | 'repair'
+  >[];
   warnings: readonly PlanWarning[];
   nowMs: number;
 }): Bars {
@@ -150,10 +163,21 @@ export function barsOf({
   const hours: number[] = [];
   for (let t = raceStart + HOUR_MS; t < endMs; t += HOUR_MS) hours.push(t);
   const spans = incidents
-    .map((i) => ({
-      from: Math.max(startMs, Date.parse(i.startedAt)),
-      to: Math.min(endMs, i.endedAt === null ? nowMs : Date.parse(i.endedAt)),
-    }))
+    .map((i): IncidentSpan => {
+      const expected = i.expectedBackAt === null ? null : Date.parse(i.expectedBackAt);
+      const until =
+        i.endedAt !== null ? 'ended' : expected !== null && expected > nowMs ? 'expected' : 'now';
+      const to =
+        until === 'ended' ? Date.parse(i.endedAt!) : until === 'expected' ? expected! : nowMs;
+      const what =
+        i.tow && i.repair ? 'Tow and repair' : i.tow ? 'Tow' : i.repair ? 'Repair' : 'Incident';
+      return {
+        from: Math.max(startMs, Date.parse(i.startedAt)),
+        to: Math.min(endMs, to),
+        what,
+        until,
+      };
+    })
     .filter((i) => i.to > i.from);
   return { startMs, endMs, hours, plan, forecast: ahead, incidents: spans, nowMs };
 }
