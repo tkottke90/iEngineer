@@ -23,7 +23,7 @@ export const LiveLapsReachTheViewSuite: TestSuite = {
   name: 'Live Laps Reach The View',
   purpose:
     "Verify that laps the racing PC publishes during a race reach the team's open Schedule view without a reload, so the team follows the race from the page alone",
-  tag: [TAGS.Functional, TAGS.Comprehensive],
+  tag: [TAGS.Functional, TAGS.Comprehensive, TAGS.liveRace],
   slow: 'The simulator drives two laps in real time',
   steps: [
     {

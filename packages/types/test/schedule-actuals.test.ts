@@ -118,6 +118,30 @@ describe('actualsOf', () => {
       expect(stops[0]).to.deep.include({ exitedAt: null, durationS: 60, kind: 'repair' });
       expect(stops[0].repair?.certainty).to.equal('confirmed');
     });
+
+    it('keeps a stop under way a repair as its time left counts down past the threshold (RT3)', () => {
+      const { stops } = actualsOf(
+        input({
+          now: at(61),
+          live: { driverId: TOM, inPit: { enteredAt: at(60), repairLeftS: 120, repairPeakS: 240 } },
+        }),
+      );
+      expect(stops[0]).to.deep.include({ kind: 'repair' });
+      // The panel's time left is the time left now.
+      expect(stops[0].repair).to.deep.equal({ certainty: 'confirmed', leftS: 120, optLeftS: null });
+    });
+
+    it('fills the gap at the exit with the stop just recorded, and counts it once when written', () => {
+      const just = stop(60, 61, { repairLeftS: 240 });
+      const gap = actualsOf(
+        input({ now: at(61.2), live: { driverId: TOM, inPit: null, lastStop: just } }),
+      );
+      expect(gap.stops.map((s) => [s.enteredAt, s.kind])).to.deep.equal([[at(60), 'repair']]);
+      const written = actualsOf(
+        input({ now: at(62), stops: [just], live: { driverId: TOM, inPit: null, lastStop: just } }),
+      );
+      expect(written.stops).to.have.length(1);
+    });
   });
 
   describe('running periods and slots (T12, T13)', () => {
@@ -139,6 +163,51 @@ describe('actualsOf', () => {
         [1, 'Tom', [1, 2], 58, false],
         [2, 'Ben', [3], 4, true],
       ]);
+    });
+
+    it('holds the period running through a repair stop its stint ended at (T13)', () => {
+      const { periods } = actualsOf(
+        input({
+          now: at(52),
+          stints: [stint(1, TOM, 0, 50, 28)],
+          occupancy: [occ(TOM, 0, null)],
+          live: { driverId: TOM, inPit: { enteredAt: at(50), repairLeftS: 200, repairPeakS: 300 } },
+        }),
+      );
+      expect(periods.map((p) => [p.slotNo, p.running, p.endedAt])).to.deep.equal([[1, true, null]]);
+    });
+
+    it('holds it for a minute after the exit, until the next stint is recorded', () => {
+      const race = (now: number, stints: ActualsStintInput[]) =>
+        actualsOf(
+          input({
+            now: at(now),
+            stints,
+            stops: [stop(50, 56, { repairLeftS: 300 })],
+            occupancy: [occ(TOM, 0, null)],
+            live: { driverId: TOM, inPit: null },
+          }),
+        ).periods.map((p) => [p.stintNos, p.running]);
+      expect(race(56.5, [stint(1, TOM, 0, 50)])).to.deep.equal([[[1], true]]);
+      expect(race(58, [stint(1, TOM, 0, 50)])).to.deep.equal([[[1], false]]);
+      expect(race(56.5, [stint(1, TOM, 0, 50), stint(2, TOM, 56, null)])).to.deep.equal([
+        [[1, 2], true],
+      ]);
+    });
+
+    it('does not hold a period through an ordinary stop', () => {
+      const { periods } = actualsOf(
+        input({
+          now: at(50.5),
+          stints: [stint(1, TOM, 0, 50)],
+          occupancy: [occ(TOM, 0, null)],
+          live: {
+            driverId: TOM,
+            inPit: { enteredAt: at(50), repairLeftS: null, repairPeakS: null },
+          },
+        }),
+      );
+      expect(periods[0].running).to.equal(false);
     });
 
     it('ends a period at a repair that ends in a driver change', () => {

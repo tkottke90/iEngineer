@@ -15,8 +15,11 @@ const baseURL = process.env.E2E_BASE_URL ?? 'http://localhost:5174';
 const apiURL = 'http://localhost:3100';
 // The Get client suite's GitHub (e2e/Environment/fake-github.ts): the API server asks it instead of the real one.
 const fakeGitHubURL = 'http://127.0.0.1:3199';
+// The API server's clock, which a suite can move forward (e2e/Environment/clock.mjs).
+const clockPreload = path.join(import.meta.dirname, 'e2e', 'Environment', 'clock.mjs');
 const screenshots = new RegExp(TAGS.screenshots);
 const functional = new RegExp(TAGS.Functional);
+const liveRace = new RegExp(TAGS.liveRace);
 // Every suite starts signed in as the main test user, saved by the setup project.
 const signedIn = { storageState: MAIN_USER.storageState };
 // The sign-in and sign-out steps handle the test password and live tokens: no trace or screenshot keeps them.
@@ -64,7 +67,18 @@ export default defineConfig({
     {
       name: 'desktop',
       use: { ...devices['Desktop Chrome'], ...signedIn },
+      grepInvert: [screenshots, liveRace],
+      // The Live race is driven first (live-race), as suite 002 did when it ran here: the Spotter suite reads that race
+      // and shows nothing, only Stale, on a stack nothing has published to yet.
+      dependencies: ['setup', 'live-race'],
+    },
+    // The suites that drive a Live race with the simulator, one at a time, on desktop only.
+    {
+      name: 'live-race',
+      use: { ...devices['Desktop Chrome'], ...signedIn },
+      grep: liveRace,
       grepInvert: screenshots,
+      workers: 1,
       dependencies: ['setup'],
     },
     // M6: the race is run from phones (Docs/Specs/schedule-phone.md §3). Functional suites check a mechanism, not a
@@ -72,8 +86,8 @@ export default defineConfig({
     {
       name: 'phone',
       use: { ...phone, ...signedIn },
-      grepInvert: [screenshots, functional],
-      dependencies: ['setup'],
+      grepInvert: [screenshots, functional, liveRace],
+      dependencies: ['setup', 'live-race'],
     },
     ...(shooting
       ? [
@@ -105,7 +119,7 @@ export default defineConfig({
           // Re-creates the e2e database and Redis checkpoints, then starts the server on them. Never reused: the seed
           // must come first, because the server restores the Live race from Redis as it starts. Redis and PostgreSQL
           // must already be up.
-          command: 'node ../../scripts/e2e-prepare.mjs && npx tsx src/server.ts',
+          command: `node ../../scripts/e2e-prepare.mjs && NODE_OPTIONS="--import ${clockPreload}" npx tsx src/server.ts`,
           cwd: path.join(import.meta.dirname, '..', 'server'),
           // Answers 200 once Redis is reachable, which the live feeds need.
           url: `${apiURL}/api/health`,

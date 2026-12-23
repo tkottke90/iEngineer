@@ -121,22 +121,35 @@ describe('WaysToAdjust', () => {
     expect(suggest).toHaveBeenCalledTimes(2);
   });
 
-  it('previews one way at a time, and stops once it is no longer offered', async () => {
+  it('is a radio group: one way is always selected, the default at first, and only a way other than it is previewed', async () => {
+    const { setup, adjust } = build({}, [suggestion('keep'), suggestion('change_now')]);
+    expect(adjust.selected.value).toBe(null);
+    await setup.load();
+    // The default is the forecast the page already shows: selected, with nothing laid over the page.
+    expect(adjust.selected.value).toBe('keep');
+    expect(adjust.previewing.value).toBe(null);
+    adjust.preview('change_now');
+    expect(adjust.selected.value).toBe('change_now');
+    expect(adjust.previewing.value?.kind).toBe('change_now');
+    // Choosing the selected way again keeps it; choosing the default goes back to the forecast.
+    adjust.preview('change_now');
+    expect(adjust.selected.value).toBe('change_now');
+    adjust.preview('keep');
+    expect(adjust.selected.value).toBe('keep');
+    expect(adjust.previewing.value).toBe(null);
+  });
+
+  it('falls back to the default once the selected way is no longer offered', async () => {
     const { api, setup, suggest, adjust } = build({}, [
       suggestion('keep'),
       suggestion('change_now'),
     ]);
     await setup.load();
     adjust.preview('change_now');
-    expect(adjust.previewing.value?.kind).toBe('change_now');
-    adjust.preview('keep');
-    expect(adjust.previewing.value?.kind).toBe('keep');
-    adjust.preview('keep');
-    expect(adjust.previewing.value).toBe(null);
-    adjust.preview('change_now');
     suggest.mockReturnValue([suggestion('keep')]);
     api.getScheduleForecast = vi.fn().mockResolvedValue({ ...OFF });
     await setup.loadForecast();
+    expect(adjust.selected.value).toBe('keep');
     expect(adjust.previewing.value).toBe(null);
   });
 
@@ -166,6 +179,8 @@ describe('WaysToAdjust', () => {
       ],
     });
     expect(adjust.applied.value).toEqual({ groupId: '41', title: 'Way resolve', error: null });
+    // Applied, the default is selected again.
+    expect(adjust.selected.value).toBe('keep');
     expect(adjust.previewing.value).toBe(null);
   });
 

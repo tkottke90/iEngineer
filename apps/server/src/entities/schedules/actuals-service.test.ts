@@ -208,7 +208,11 @@ describe('ScheduleActualsService', () => {
       pipeline: {
         cars: { occupantId: () => '1002' },
         analysisOf: () => ({
-          strategy: { snapshot: () => ({ pit: { service: { repairLeft: 240 } } }) },
+          strategy: {
+            snapshot: () => ({ pit: { service: { repairLeft: 240 } } }),
+            openPit: () => null,
+            lastPitStop: () => null,
+          },
         }),
       },
       race: { getSnapshot: () => ({ field: { 7: { onPitRoad: true } } }) },
@@ -220,6 +224,64 @@ describe('ScheduleActualsService', () => {
       durationS: 120,
       kind: 'repair',
     });
+  });
+
+  /** The live session with the team's car on or off pit road, and its strategy engine's stops. */
+  const liveContext = (
+    onPitRoad: boolean,
+    strategy: { repairLeft?: number; openPit?: unknown; lastPitStop?: unknown },
+  ) =>
+    ({
+      key: '9001:2',
+      pipeline: {
+        cars: { occupantId: () => '1002' },
+        analysisOf: () => ({
+          strategy: {
+            snapshot: () => ({ pit: { service: { repairLeft: strategy.repairLeft ?? null } } }),
+            openPit: () => strategy.openPit ?? null,
+            lastPitStop: () => strategy.lastPitStop ?? null,
+          },
+        }),
+      },
+      race: { getSnapshot: () => ({ field: { 7: { onPitRoad } } }) },
+    }) as unknown as SessionContext;
+
+  it(`should class the stop under way by the most repair time it showed, and show the time left now ${TestTypes.ORCHESTRATION}`, async () => {
+    answer({
+      'FROM sessions': [{ session_key: '9001:2' }],
+      "type LIKE '%:pit_entry'": [{ ts: at(199), type: 'hero:pit_entry' }],
+    });
+    // A minute in: under the 180 s threshold by duration and by the time left, over it by the most shown.
+    context = liveContext(true, {
+      repairLeft: 30,
+      openPit: { enteredAt: at(199).getTime(), repairLeft: 240 },
+    });
+    const actuals = await service.actualsFor(4, TOM);
+    expect(actuals.stops.at(-1)).to.deep.include({ exitedAt: null, kind: 'repair' });
+    expect(actuals.stops.at(-1)!.repair).to.deep.include({ certainty: 'confirmed', leftS: 30 });
+  });
+
+  it(`should keep the stop just recorded until the database has it ${TestTypes.ORCHESTRATION}`, async () => {
+    answer({ 'FROM sessions': [{ session_key: '9001:2' }] });
+    context = liveContext(false, {
+      lastPitStop: {
+        sessionKey: '9001:2',
+        lap: 40,
+        enteredAt: at(196).getTime(),
+        exitedAt: at(199).getTime(),
+        durationS: 180,
+        fuelBefore: null,
+        fuelAfter: null,
+        fuelAdded: null,
+        serviced: true,
+        repairLeftAtEntry: 240,
+        optRepairLeftAtEntry: null,
+      },
+    });
+    const actuals = await service.actualsFor(4, TOM);
+    expect(actuals.stops.map((s) => [s.enteredAt, s.exitedAt, s.kind])).to.deep.equal([
+      [at(196).toISOString(), at(199).toISOString(), 'repair'],
+    ]);
   });
 
   it(`should refuse a stranger before reading anything ${TestTypes.ORCHESTRATION}`, async () => {

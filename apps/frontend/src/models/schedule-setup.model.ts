@@ -118,6 +118,13 @@ export interface Replacement {
   userId: number;
 }
 
+/** What the next load of the race fetches, and actuals already in hand to show with its forecast. */
+interface RaceWant {
+  actuals: boolean;
+  forecast: boolean;
+  answered: ScheduleActuals | null;
+}
+
 interface PendingWrite {
   seq: number;
   userId: number | null;
@@ -197,13 +204,12 @@ export class ScheduleSetup {
   readonly #notices = signal<OverwriteNotice[]>([]);
   /** What happened in the linked Race session; null until fetched (Docs/Specs/schedule-actuals.md §3). */
   readonly #actuals = signal<ScheduleActuals | null>(null);
-  #actualsLoading: Promise<void> | null = null;
-  #actualsAgain = false;
   /** The race re-projected (Docs/Specs/schedule-live-view.md §1); null until fetched. */
   readonly #forecast = signal<ScheduleForecast | null>(null);
   readonly #forecastStale = signal(false);
-  #forecastLoading: Promise<void> | null = null;
-  #forecastAgain = false;
+  /** The race's one load at a time, and what is asked of the next (Docs/Specs/schedule-repair-stop-live.md §4). */
+  #raceLoading: Promise<void> | null = null;
+  #want: RaceWant = { actuals: false, forecast: false, answered: null };
   #refreshing: Promise<void> | null = null;
   #again = false;
 
@@ -352,37 +358,14 @@ export class ScheduleSetup {
     if (outcome.ok) await Promise.all([this.#loadChanges(), this.#loadRace()]);
   }
 
-  /** The actuals, then the forecast made from them. */
-  async #loadRace(): Promise<void> {
-    await this.loadActuals();
-    await this.loadForecast();
+  /** The actuals and the forecast made from them, together. */
+  #loadRace(): Promise<void> {
+    return this.#fetchRace({ actuals: true, forecast: true });
   }
 
   /** The race's actuals, once a session is linked. */
   get actuals(): ReadonlySignal<ScheduleActuals | null> {
     return this.#actuals;
-  }
-
-  /**
-   * Fetches the actuals of a linked schedule; one fetch at a time, and asking during one queues exactly one more. A
-   * failed fetch keeps what is shown: the record is only for looking at.
-   */
-  loadActuals(): Promise<void> {
-    if (this.#detail.peek()?.link.state !== 'linked') return Promise.resolve();
-    if (this.#actualsLoading) {
-      this.#actualsAgain = true;
-      return this.#actualsLoading;
-    }
-    this.#actualsLoading = (async () => {
-      do {
-        this.#actualsAgain = false;
-        const outcome = await attemptSchedule(() => this.api.getScheduleActuals(this.id));
-        if (outcome.ok) this.#actuals.value = outcome.value;
-      } while (this.#actualsAgain);
-    })().finally(() => {
-      this.#actualsLoading = null;
-    });
-    return this.#actualsLoading;
   }
 
   /** The race re-projected from what happened, once a session is linked. */
@@ -395,29 +378,49 @@ export class ScheduleSetup {
     return this.#forecastStale;
   }
 
-  /**
-   * Fetches the forecast of a linked schedule, as the actuals are: one fetch at a time, and asking during one queues
-   * exactly one more, so answers land in order. A failed fetch keeps the last forecast and marks it stale.
-   */
+  /** Fetches the forecast again, for a change that moves only the plan. */
   loadForecast(): Promise<void> {
-    if (this.#detail.peek()?.link.state !== 'linked') return Promise.resolve();
-    if (this.#forecastLoading) {
-      this.#forecastAgain = true;
-      return this.#forecastLoading;
+    return this.#fetchRace({ actuals: false, forecast: true });
+  }
+
+  /**
+   * Fetches what is asked of a linked schedule's race, the actuals and the forecast at once, and shows them together:
+   * a reader never sees new actuals with the forecast of the old ones. One load at a time; asking during one adds to
+   * the next, which runs after it, so answers land in order. A failed fetch keeps what is shown, the forecast marked
+   * stale. `answered` is actuals already in hand (a correction's answer), shown with the next forecast.
+   */
+  #fetchRace(ask: Partial<RaceWant>): Promise<void> {
+    if (this.#detail.peek()?.link.state !== 'linked') {
+      if (ask.answered) this.#actuals.value = ask.answered;
+      return Promise.resolve();
     }
-    this.#forecastLoading = (async () => {
-      do {
-        this.#forecastAgain = false;
-        const outcome = await attemptSchedule(() => this.api.getScheduleForecast(this.id));
+    this.#want = {
+      actuals: this.#want.actuals || Boolean(ask.actuals),
+      forecast: this.#want.forecast || Boolean(ask.forecast),
+      answered: ask.answered ?? this.#want.answered,
+    };
+    if (this.#raceLoading) return this.#raceLoading;
+    this.#raceLoading = (async () => {
+      while (this.#want.actuals || this.#want.forecast) {
+        const want = this.#want;
+        this.#want = { actuals: false, forecast: false, answered: null };
+        const [actuals, forecast] = await Promise.all([
+          want.actuals ? attemptSchedule(() => this.api.getScheduleActuals(this.id)) : null,
+          want.forecast ? attemptSchedule(() => this.api.getScheduleForecast(this.id)) : null,
+        ]);
         batch(() => {
-          if (outcome.ok) this.#forecast.value = outcome.value;
-          this.#forecastStale.value = !outcome.ok;
+          if (actuals?.ok) this.#actuals.value = actuals.value;
+          else if (want.answered) this.#actuals.value = want.answered;
+          if (forecast) {
+            if (forecast.ok) this.#forecast.value = forecast.value;
+            this.#forecastStale.value = !forecast.ok;
+          }
         });
-      } while (this.#forecastAgain);
+      }
     })().finally(() => {
-      this.#forecastLoading = null;
+      this.#raceLoading = null;
     });
-    return this.#forecastLoading;
+    return this.#raceLoading;
   }
 
   /** Corrects one recorded value of the race (Docs/Specs/schedule-corrections.md §3); the answer is the actuals. */
@@ -433,8 +436,10 @@ export class ScheduleSetup {
   async #applyActuals(run: () => Promise<ScheduleActuals>): Promise<Outcome<ScheduleActuals>> {
     const outcome = await attemptSchedule(run);
     if (outcome.ok) {
-      this.#actuals.value = outcome.value;
-      await Promise.all([this.#loadChanges(), this.loadForecast()]);
+      await Promise.all([
+        this.#loadChanges(),
+        this.#fetchRace({ forecast: true, answered: outcome.value }),
+      ]);
     }
     return outcome;
   }

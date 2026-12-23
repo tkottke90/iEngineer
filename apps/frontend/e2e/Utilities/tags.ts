@@ -11,4 +11,10 @@ export const TAGS = {
    * They should NOT Be run as part of a CICD Validation
    */
   screenshots: '@screenshots',
+
+  /**
+   * Suites that drive a Live race with the simulator. They run in their own project, one at a time, so two never
+   * publish the same car at once.
+   */
+  liveRace: '@live-race',
 } as const;

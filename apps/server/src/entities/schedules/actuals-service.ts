@@ -2,6 +2,7 @@ import {
   actualsOf,
   NO_ACTUALS,
   type ActualsInput,
+  type ActualsStopInput,
   type CorrectionField,
   type CorrectionTarget,
   type ScheduleActuals,
@@ -215,12 +216,34 @@ export class ScheduleActualsService {
     const context = this.deps.session(key);
     if (!context || context.key !== key) return null;
     const driverId = context.pipeline.cars.occupantId(carIdx);
-    if (!context.race.getSnapshot().field[carIdx]?.onPitRoad) return { driverId, inPit: null };
+    const strategy = context.pipeline.analysisOf(carIdx)?.strategy;
+    // The stop recorded last reaches the database through the persistence queue; until then it comes from here, so a
+    // pit exit never leaves the car with no stop for a fetch (Docs/Specs/schedule-repair-stop-live.md §2).
+    const last = strategy?.lastPitStop() ?? null;
+    const lastStop: ActualsStopInput | null = last && {
+      lap: last.lap,
+      enteredAt: new Date(last.enteredAt).toISOString(),
+      exitedAt: new Date(last.exitedAt).toISOString(),
+      durationS: last.durationS,
+      repairLeftS: last.repairLeftAtEntry,
+      optRepairLeftS: last.optRepairLeftAtEntry,
+    };
+    if (!context.race.getSnapshot().field[carIdx]?.onPitRoad) {
+      return { driverId, inPit: null, lastStop };
+    }
     const enteredAt =
       (await openPitEntryOf(this.pool, key, carIdx)) ?? new Date(this.#now()).toISOString();
     // The strategy snapshot is not cheap: read only while the car is on pit road.
-    const service = context.pipeline.analysisOf(carIdx)?.strategy.snapshot().pit.service;
-    return { driverId, inPit: { enteredAt, repairLeftS: service?.repairLeft ?? null } };
+    const service = strategy?.snapshot().pit.service;
+    return {
+      driverId,
+      inPit: {
+        enteredAt,
+        repairLeftS: service?.repairLeft ?? null,
+        repairPeakS: strategy?.openPit()?.repairLeft ?? null,
+      },
+      lastStop,
+    };
   }
 
   /** Runs a read on this service's pool, so the forecast (Docs/Specs/schedule-forecast.md §2) never starves the writer. */

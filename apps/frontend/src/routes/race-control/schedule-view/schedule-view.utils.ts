@@ -1,9 +1,9 @@
 import {
   slotsOf,
+  turnsOf,
   type ActualIncident,
   type ForecastSlot,
   type ScheduleActuals,
-  type SchedulePlanState,
   type ForecastSlotState,
   type PlanWarning,
   type ScheduleDetail,
@@ -64,6 +64,7 @@ export function plannedEndOf(
 
 /** One slot drawn on a row of the plan-vs-forecast bars, in epoch milliseconds. */
 export interface Block {
+  kind: 'slot';
   slotNo: number;
   from: number;
   to: number;
@@ -74,26 +75,79 @@ export interface Block {
   conflict: boolean;
   /** `planned` on the plan's row; the forecast's state on its own. */
   state: 'planned' | ForecastSlotState;
+  /**
+   * An incident cut this piece's start or end rather than the slot's own start or end: that edge is flush against the
+   * repair block, where a real slot edge is a pit stop (Docs/Specs/schedule-incident-panel.md §8).
+   */
+  cutStart?: boolean;
+  cutEnd?: boolean;
 }
 
 export interface Bars {
   startMs: number;
   endMs: number;
-  /** A tick each race hour after the start. */
-  hours: number[];
+  /** A tick every 2 hours from the race start, the start included. */
+  ticks: number[];
   plan: Block[];
-  forecast: Block[];
-  /** Each incident's span, to now while it runs, clipped to the axis. */
-  incidents: { from: number; to: number }[];
+  /** The forecast row as one sequence, left to right, nothing overlapping: slot pieces and repair blocks. */
+  forecast: ForecastBar[];
   nowMs: number;
 }
 
 const HOUR_MS = 60 * MINUTE_MS;
+/** The axis's tick spacing. */
+const TICK_MS = 2 * HOUR_MS;
+
+/** An incident on the forecast row: from its start until the car is back on track. */
+export interface RepairBar {
+  kind: 'repair';
+  from: number;
+  to: number;
+  /** What it held: `Tow and repair`, `Tow`, `Repair`, else `Incident`. */
+  what: string;
+  /** Where `to` comes from: its end; while it runs, when the car is expected back, else now. */
+  until: 'ended' | 'expected' | 'now';
+}
+
+/** What the forecast row is made of. */
+export type ForecastBar = Block | RepairBar;
+
+/**
+ * Less than this of a slot left beside an incident is not a stint: it is the gap between two ways of reckoning when the
+ * car is back (the incident's from the server's clock, a previewed way's from the browser's), so it is not drawn.
+ */
+const MIN_PIECE_MS = MINUTE_MS;
+
+/**
+ * The slots with each incident taken out of them (Docs/Specs/schedule-incident-panel.md §8): a slot an incident falls
+ * in becomes the pieces around it, and the incidents join them in time order. The forecast has already pushed the later
+ * slots by the time lost, so only what is drawn changes.
+ */
+function carve(slots: readonly Block[], repairs: readonly RepairBar[]): ForecastBar[] {
+  const pieces = slots.flatMap((slot): Block[] => {
+    const cuts = repairs.filter((r) => r.from < slot.to && r.to > slot.from);
+    if (cuts.length === 0) return [slot];
+    const out: Block[] = [];
+    let from = slot.from;
+    let cutStart = false;
+    for (const cut of cuts) {
+      if (cut.from - from >= MIN_PIECE_MS) {
+        out.push({ ...slot, from, to: cut.from, cutStart, cutEnd: true });
+      }
+      from = Math.max(from, cut.to);
+      cutStart = true;
+    }
+    if (slot.to - from >= MIN_PIECE_MS) out.push({ ...slot, from, to: slot.to, cutStart });
+    return out;
+  });
+  return [...pieces, ...repairs].sort((a, b) => a.from - b.from);
+}
 
 /**
  * The plan and the forecast on one time axis (A8, Docs/Specs/schedule-live-view.md §2.3): the plan's own slots from its
- * start time (the race's start without one), the forecast's slots without the dropped ones, the incidents, and the
- * hard-availability conflicts `checkPlan` found. The axis covers both rows.
+ * start time (the race's start without one), the forecast's slots without the dropped ones, cut around the incidents
+ * (which are blocks of the forecast row), and the hard-availability conflicts `checkPlan` found. The axis covers both
+ * rows.
  */
 export function barsOf({
   d,
@@ -101,28 +155,48 @@ export function barsOf({
   forecast,
   incidents,
   warnings,
+  preview,
   nowMs,
 }: {
   d: Pick<ScheduleDetail, 'startsAt' | 'durationMin' | 'stintMin' | 'slotPlan'>;
   positions: readonly SchedulePosition[];
   forecast: Pick<ScheduleForecast, 'raceStart' | 'raceEnd' | 'slots'>;
-  incidents: readonly Pick<ActualIncident, 'startedAt' | 'endedAt'>[];
+  incidents: readonly Pick<
+    ActualIncident,
+    'startedAt' | 'endedAt' | 'expectedBackAt' | 'tow' | 'repair'
+  >[];
   warnings: readonly PlanWarning[];
+  /**
+   * A previewed way to adjust (Docs/Specs/schedule-incident-panel.md §10): its slots are the forecast row, with its own
+   * positions' conflicts. The plan row stays the real plan.
+   */
+  preview?: {
+    slots: readonly ForecastSlot[];
+    positions: readonly SchedulePosition[];
+    warnings: readonly PlanWarning[];
+  };
   nowMs: number;
 }): Bars {
   const driverOf = (n: number) =>
     positions.find((p) => p.slotNo === n && p.role === 'driver')?.userId ?? null;
-  const conflicted = new Set(
-    warnings
-      .filter((w) => w.rule === 'availability')
-      .flatMap((w) =>
-        w.slots.filter((n) => positions.some((p) => p.slotNo === n && p.userId === w.userId)),
-      ),
-  );
+  /** The slots whose holder marked their hours as can't, by a set of positions and its warnings. */
+  const conflictsOf = (held: readonly SchedulePosition[], found: readonly PlanWarning[]) =>
+    new Set(
+      found
+        .filter((w) => w.rule === 'availability')
+        .flatMap((w) =>
+          w.slots.filter((n) => held.some((p) => p.slotNo === n && p.userId === w.userId)),
+        ),
+    );
+  const conflicted = conflictsOf(positions, warnings);
+  const forecastConflicted = preview
+    ? conflictsOf(preview.positions, preview.warnings)
+    : conflicted;
   const anchor = Date.parse(d.startsAt ?? forecast.raceStart);
   const plan: Block[] = slotsOf(d).map((s) => {
     const driverId = driverOf(s.n);
     return {
+      kind: 'slot',
       slotNo: s.n,
       from: anchor + s.startMin * MINUTE_MS,
       to: anchor + s.endMin * MINUTE_MS,
@@ -132,30 +206,45 @@ export function barsOf({
       state: 'planned',
     };
   });
-  const ahead: Block[] = forecast.slots
+  const ahead: Block[] = (preview?.slots ?? forecast.slots)
     .filter((s) => s.state !== 'dropped')
-    .map((s) => ({
-      slotNo: s.slotNo,
-      from: Date.parse(s.start),
-      to: Date.parse(s.end),
-      driverId: s.driverId,
-      open: s.driverId === null,
-      conflict: s.state !== 'added' && conflicted.has(s.slotNo),
-      state: s.state,
-    }));
+    .map(
+      (s): Block => ({
+        kind: 'slot',
+        slotNo: s.slotNo,
+        from: Date.parse(s.start),
+        to: Date.parse(s.end),
+        driverId: s.driverId,
+        open: s.driverId === null,
+        conflict: s.state !== 'added' && forecastConflicted.has(s.slotNo),
+        state: s.state,
+      }),
+    );
 
   const raceStart = Date.parse(forecast.raceStart);
   const startMs = Math.min(raceStart, ...plan.map((b) => b.from));
   const endMs = Math.max(Date.parse(forecast.raceEnd.at), ...plan.map((b) => b.to));
-  const hours: number[] = [];
-  for (let t = raceStart + HOUR_MS; t < endMs; t += HOUR_MS) hours.push(t);
-  const spans = incidents
-    .map((i) => ({
-      from: Math.max(startMs, Date.parse(i.startedAt)),
-      to: Math.min(endMs, i.endedAt === null ? nowMs : Date.parse(i.endedAt)),
-    }))
+  const ticks: number[] = [];
+  for (let t = raceStart; t <= endMs; t += TICK_MS) ticks.push(t);
+  const repairs = incidents
+    .map((i): RepairBar => {
+      const expected = i.expectedBackAt === null ? null : Date.parse(i.expectedBackAt);
+      const until =
+        i.endedAt !== null ? 'ended' : expected !== null && expected > nowMs ? 'expected' : 'now';
+      const to =
+        until === 'ended' ? Date.parse(i.endedAt!) : until === 'expected' ? expected! : nowMs;
+      const what =
+        i.tow && i.repair ? 'Tow and repair' : i.tow ? 'Tow' : i.repair ? 'Repair' : 'Incident';
+      return {
+        kind: 'repair',
+        from: Math.max(startMs, Date.parse(i.startedAt)),
+        to: Math.min(endMs, to),
+        what,
+        until,
+      };
+    })
     .filter((i) => i.to > i.from);
-  return { startMs, endMs, hours, plan, forecast: ahead, incidents: spans, nowMs };
+  return { startMs, endMs, ticks, plan, forecast: carve(ahead, repairs), nowMs };
 }
 
 /**
@@ -182,70 +271,174 @@ const TRIGGERS: Record<ActualIncident['trigger'], string> = {
   repair: 'Repair stop',
 };
 
-/** What the incident card says (A7): what happened and when, the tow and repair, its cost against the threshold. */
+const laps = (n: number) => `${n} ${n === 1 ? 'lap' : 'laps'}`;
+
+/** A count as an ordinal: `1st`, `2nd`, `11th`, `23rd`. */
+export function ordinal(n: number): string {
+  const teen = n % 100 >= 11 && n % 100 <= 13;
+  const suffix = teen ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] ?? 'th');
+  return `${n}${suffix}`;
+}
+
+/**
+ * Whether a driver change is due after the slot an incident started in (Docs/Specs/schedule-incident-panel.md §2): the
+ * next slot the race still has goes to someone else. `nth` is the slot's place in its driver's run of slots.
+ */
+export function driverChangeOf(
+  startedAt: string,
+  slots: readonly ForecastSlot[],
+  d: Pick<ScheduleDetail, 'members'>,
+): { name: string; nth: number } | null {
+  const live = slots.filter((s) => s.state !== 'dropped');
+  const at = Date.parse(startedAt);
+  const i = live.findIndex((s) => Date.parse(s.start) <= at && at < Date.parse(s.end));
+  const slot = live[i];
+  const next = live[i + 1];
+  if (!slot || slot.driverId === null || !next || next.driverId === slot.driverId) return null;
+  const turn = turnsOf(
+    live.map((s) => ({ n: s.slotNo })),
+    (n) => live.find((s) => s.slotNo === n)?.driverId ?? undefined,
+  ).find((t) => t.slots.includes(slot.slotNo));
+  return {
+    name: nameOf(d, slot.driverId) ?? 'Someone',
+    nth: turn ? turn.slots.indexOf(slot.slotNo) + 1 : 1,
+  };
+}
+
+/** One phase of an incident, as a tile: detected, tow, repair, back on track. */
+export interface IncidentTile {
+  label: string;
+  value: string;
+  caption: string;
+  tone: 'muted' | 'good';
+  /** The phase under way while the incident runs. */
+  active: boolean;
+}
+
+/** A fact under the tiles: a bold lead and what follows it. */
+export interface IncidentFact {
+  lead: string;
+  rest: string;
+  tone: 'plain' | 'warn' | 'alert';
+}
+
+/** What the incident card says (A7, Docs/Specs/schedule-incident-panel.md §1). */
 export interface IncidentView {
-  /** Who and where: "Ben · stint 4, 12 min in"; null when neither is known. The panel is titled Incident already. */
+  /** Who and where: "Ben · stint 4, 12 min in"; null when neither is known. */
   title: string | null;
-  rows: { label: string; value: string }[];
-  cost: string;
-  /** The cost as a share of the threshold; 1 is at it. */
-  ratio: number;
-  offSince: string | null;
-  lapsLost: string | null;
-  slack: string | null;
+  tiles: IncidentTile[];
+  facts: IncidentFact[];
 }
 
 export function incidentView(
   inc: ActualIncident,
   actuals: Pick<ScheduleActuals, 'periods'>,
-  plan: SchedulePlanState,
+  forecast: Pick<ScheduleForecast, 'plan' | 'lapTime' | 'slots'>,
+  d: Pick<ScheduleDetail, 'members'>,
 ): IncidentView {
+  const { plan } = forecast;
   const driver = inc.stint
     ? actuals.periods.find((p) => p.stintNos.includes(inc.stint!.no))?.driver?.name
     : undefined;
   const where = inc.stint
     ? `stint ${inc.stint.no}, ${Math.round(inc.stint.minutesIn)} min in`
     : undefined;
-  const rows = [{ label: 'Detected', value: `${clock(inc.startedAt)} · ${TRIGGERS[inc.trigger]}` }];
+  const running = inc.endedAt === null;
+
+  const lap = inc.stint?.lap ? ` Lap ${inc.stint.lap} of the stint.` : '';
+  const phases: IncidentTile[] = [
+    {
+      label: 'Incident detected',
+      value: clock(inc.startedAt),
+      caption: `${TRIGGERS[inc.trigger]}.${lap}`,
+      tone: 'muted',
+      active: false,
+    },
+  ];
   if (inc.tow) {
-    rows.push({
+    phases.push({
       label: 'Tow',
-      value: `${durationText(inc.tow.durationS)} · ${inc.tow.confirmed ? 'confirmed from game data' : 'probable'}`,
+      value: durationText(inc.tow.durationS),
+      caption: inc.tow.confirmed ? 'Confirmed from game data' : 'Probable',
+      tone: inc.tow.confirmed ? 'good' : 'muted',
+      active: false,
     });
   }
   if (inc.repair) {
-    const left =
-      inc.repair.leftS !== null && inc.repair.leftS > 0
-        ? ` · ${durationText(inc.repair.leftS)} left, from the game's repair time`
-        : '';
-    rows.push({ label: 'Repair', value: `${durationText(inc.repair.durationS)}${left}` });
+    const left = inc.repair.leftS !== null && inc.repair.leftS > 0 ? inc.repair.leftS : null;
+    phases.push({
+      label: 'Repair',
+      value: durationText(inc.repair.durationS),
+      caption:
+        left === null
+          ? "From the game's repair time"
+          : `${durationText(left)} left, from the game's repair time`,
+      tone: 'muted',
+      active: false,
+    });
   }
-  rows.push({
-    label: 'Back on track',
-    value: inc.endedAt
-      ? clock(inc.endedAt)
-      : inc.expectedBackAt
-        ? `~${clock(inc.expectedBackAt)}`
-        : 'not known yet',
-  });
-  const running = inc.endedAt === null && plan.running;
-  const entry = plan.incidents.find((i) => i.startedAt === inc.startedAt);
-  return {
-    title: [driver, where].filter(Boolean).join(' · ') || null,
-    rows,
-    cost: `${Math.round(inc.costS / 60)} min of a ${plan.thresholdMin} min threshold`,
-    ratio: running
-      ? plan.running!.ofThreshold
+  if (running) phases.at(-1)!.active = true;
+  const back = inc.endedAt ?? inc.expectedBackAt;
+  const offTrackMin =
+    back === null ? null : Math.round((Date.parse(back) - Date.parse(inc.startedAt)) / MINUTE_MS);
+  const tiles: IncidentTile[] = [
+    ...phases,
+    {
+      label: 'Back on track',
+      value: inc.endedAt
+        ? clock(inc.endedAt)
+        : inc.expectedBackAt
+          ? `~${clock(inc.expectedBackAt)}`
+          : '—',
+      caption: offTrackMin === null ? 'Not known yet' : `${offTrackMin} min off track in total`,
+      tone: 'muted',
+      active: false,
+    },
+  ];
+
+  const facts: IncidentFact[] = [];
+  const workingMs = forecast.lapTime.workingMs;
+  const lapsOfRunning =
+    workingMs !== null && workingMs > 0 ? Math.round((inc.costS * 1000) / workingMs) : 0;
+  if (lapsOfRunning > 0) {
+    facts.push({ lead: `~${laps(lapsOfRunning)}`, rest: 'of running lost', tone: 'plain' });
+  }
+  const ratio =
+    running && plan.running
+      ? plan.running.ofThreshold
       : plan.thresholdMin > 0
         ? inc.costS / (plan.thresholdMin * 60)
-        : 0,
-    offSince: plan.state === 'off' && plan.since ? `Off plan since ${clock(plan.since)}` : null,
-    lapsLost: entry && entry.lapsLost > 0 ? `~${entry.lapsLost} laps of running lost` : null,
-    slack:
-      entry && entry.slackUsedMin > 0
-        ? `${entry.slackUsedMin} min of end-of-race slack used up first`
-        : null,
-  };
+        : 0;
+  const offSince =
+    plan.state === 'off' && plan.since
+      ? `. Off plan since ${clock(plan.since)}, when the forecast passed it.`
+      : '';
+  facts.push({
+    lead: `${running ? 'Cost so far' : 'Cost'} ${Math.round(inc.costS / 60)} min`,
+    rest: `of a ${plan.thresholdMin} min threshold${offSince}`,
+    tone: ratio >= 1 ? 'alert' : 'warn',
+  });
+  const entry = plan.incidents.find((i) => i.startedAt === inc.startedAt);
+  if (entry && entry.slackUsedMin > 0) {
+    facts.push({
+      lead: `${entry.slackUsedMin} min`,
+      rest: `of end-of-race slack used up first, so the cost is about ${laps(entry.lapsLost)}`,
+      tone: 'plain',
+    });
+  }
+  const change = driverChangeOf(inc.startedAt, forecast.slots, d);
+  if (change) {
+    facts.push({
+      lead: 'Driver change due',
+      rest:
+        change.nth >= 2
+          ? `after this slot (${change.name}'s ${ordinal(change.nth)} in a row)`
+          : 'after this slot',
+      tone: 'plain',
+    });
+  }
+
+  return { title: [driver, where].filter(Boolean).join(' · ') || null, tiles, facts };
 }
 
 const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);

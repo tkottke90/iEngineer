@@ -65,6 +65,21 @@
  *   --repair-left S     seconds of required repairs in the pit menu (PitRepairLeft), held
  *                       for the whole drive [0]
  *   --opt-repair-left S seconds of optional repairs (PitOptRepairLeft) [0]
+ *   --accident-lap N    --accident-pct into lap N the player's car crashes: +4 incidents, stopped off track,
+ *                       towed to its pit stall, repaired, then on its way [0 = never]. The accident runs
+ *                       at real time whatever --speed is (the server times incidents by the wall clock),
+ *                       and the field drives on meanwhile
+ *   --accident-pct P    how far into the lap the crash comes, 0 to 1 [0.5]
+ *   --stopped-s S       seconds the car sits stopped off track after the crash [5]
+ *   --tow-s S           seconds of tow (PlayerCarTowTime, the car out of the world) [20]
+ *   --repair-s S        seconds of repair in the pit stall (PitRepairLeft counting down) [40]
+ *   --skip-after-s S    S seconds into the repair, skip ahead in time [0 = never]: the repair jumps to --skip-left-s
+ *                       left, and the server's clock is moved by the same time through --clock-url, so a long
+ *                       repair can be shown mid-way without waiting for it. Only the e2e server accepts it
+ *                       (apps/frontend/e2e/Environment/clock.mjs). The frame times (`_ts`) stay continuous: a jump
+ *                       in them reads as a gap in the telemetry and resets the stop under way
+ *   --skip-left-s S     repair seconds left after the skip [60]
+ *   --clock-url URL     the e2e server's clock control [http://127.0.0.1:3198]
  *
  * Every flag state: --race-laps 6 --caution-lap 2 --yellow-lap 4 --blue-lap 5
  */
@@ -108,6 +123,26 @@ const playerOutLap = Number(opt('player-out-lap', 0));
 const repairLeft = Number(opt('repair-left', 0));
 const optRepairLeft = Number(opt('opt-repair-left', 0));
 const outOfCarFromLap = Number(opt('out-of-car-from-lap', 0));
+const accidentLap = Number(opt('accident-lap', 0));
+const accidentPct = Number(opt('accident-pct', 0.5));
+const stoppedS = Number(opt('stopped-s', 5));
+const towS = Number(opt('tow-s', 20));
+const repairS = Number(opt('repair-s', 40));
+const skipAfterS = Number(opt('skip-after-s', 0));
+const skipLeftS = Number(opt('skip-left-s', 60));
+const clockUrl = opt('clock-url', 'http://127.0.0.1:3198');
+if (skipAfterS > 0 && skipLeftS >= repairS - skipAfterS)
+  throw new Error('--skip-left-s must be less than the repair time left at the skip');
+/** The accident's phase `s` seconds after the crash, with the seconds it has left; null once the car is on its way. */
+function accidentPhase(s) {
+  if (s < stoppedS) return { phase: 'stopped', left: stoppedS - s };
+  if (s < stoppedS + towS) return { phase: 'tow', left: stoppedS + towS - s };
+  if (s < stoppedS + towS + repairS)
+    return { phase: 'repair', left: stoppedS + towS + repairS - s };
+  return null;
+}
+/** irsdk_TrkLoc for the player's car in each phase: off track, not in the world, in its pit stall. */
+const ACCIDENT_SURFACE = { stopped: 0, tow: -1, repair: 1 };
 // What the client stops sending while its driver is out of the car (a team-race replay, Docs/Specs/pit-plan-fuel-estimate.md).
 const PLAYER_LIVE = [
   'Lap',
@@ -115,6 +150,7 @@ const PLAYER_LIVE = [
   'LapDistPct',
   'OnPitRoad',
   'PlayerCarInPitStall',
+  'PlayerCarTowTime',
   'PitstopActive',
   'PitSvFuel',
   'Speed',
@@ -336,6 +372,13 @@ async function main() {
   let teamIncidents = 0;
   let yamlSwapAt = null; // session time at which the lagged YAML update is due
   let swapped = false;
+  // The accident (--accident-lap): when it began (wall clock), its last logged phase, and the laps the field has driven
+  // on while the player's car was held.
+  let accidentAt = null;
+  let accidentLogged = null;
+  // Time the accident has skipped over, which only its own phases count (see --skip-after-s).
+  let skippedMs = 0;
+  let fieldExtra = 0;
   /** Pit road occupancy for any car at this point of the lap. */
   const carOnPit = (c, lap, pct) => {
     const stopLap = c === playerCar ? pitLap : rivalPits ? 2 + c : 0;
@@ -350,12 +393,50 @@ async function main() {
     const outLap = lap === pitLap + 1 && pitLap > 0;
     const steps = coolDown ? Math.round(CHECKERED_FOR_S * LIVE_HZ) : stepsPerLap;
     if (coolDown) console.log(`[sim] checkered flag (${CHECKERED_FOR_S}s cool-down)`);
-    for (let i = 0; i < steps; i++) {
+    // `i` holds while the accident runs, so one-off events fire only on the first tick at each step.
+    let lastI = -1;
+    for (let i = 0; i < steps; ) {
+      const fresh = i !== lastI;
+      lastI = i;
       const pct = i / stepsPerLap;
-      const onPitRoad = (pitting && pct > 0.92) || (outLap && pct < 0.06);
       const playerOut = playerOutLap > 0 && lap > playerOutLap;
       const lean = leanAt(lap);
-      if (lap === inCarFromLap && i === 0) {
+      if (
+        fresh &&
+        lap === accidentLap &&
+        i === Math.floor(accidentPct * stepsPerLap) &&
+        !playerOut
+      ) {
+        accidentAt = Date.now();
+        myIncidents += 4;
+        teamIncidents += 4;
+      }
+      const accidentS = () => (Date.now() + skippedMs - accidentAt) / 1000;
+      let accident = accidentAt === null ? null : accidentPhase(accidentS());
+      if (skipAfterS > 0 && skippedMs === 0 && accident?.phase === 'repair') {
+        const intoRepair = accidentS() - stoppedS - towS;
+        if (intoRepair >= skipAfterS) {
+          const ms = Math.round((repairS - skipLeftS - intoRepair) * 1000);
+          // The server first, so its clock and the repair time move together.
+          const res = await fetch(`${clockUrl}/skip?ms=${ms}`, { method: 'POST' });
+          if (!res.ok) throw new Error(`the server's clock refused the skip: ${res.status}`);
+          skippedMs = ms;
+          console.log(`[sim] clock-skip ${ms}`);
+          accident = accidentPhase(accidentS());
+        }
+      }
+      if (accidentAt !== null && accident?.phase !== accidentLogged) {
+        accidentLogged = accident?.phase ?? null;
+        console.log(
+          accident
+            ? `[sim] accident: ${accident.phase} (${Math.round(accident.left)}s)`
+            : '[sim] accident over: back on track',
+        );
+        if (!accident) accidentAt = null;
+      }
+      const onPitRoad =
+        (pitting && pct > 0.92) || (outLap && pct < 0.06) || accident?.phase === 'repair';
+      if (fresh && lap === inCarFromLap && i === 0) {
         // iRacing publishes a session-info update when the driver changes.
         Object.assign(drivers[playerCar], playerDriver);
         await redis.xadd('iracing:events:session', '*', 'payload', sessionEvent());
@@ -363,7 +444,7 @@ async function main() {
           `[sim] ${playerDriver.user_name} gets in car #${drivers[playerCar].car_number}`,
         );
       }
-      if (lap === incidentLap && i === Math.floor(stepsPerLap / 2)) {
+      if (fresh && lap === incidentLap && i === Math.floor(stepsPerLap / 2)) {
         if (!playerOut) myIncidents += 2;
         teamIncidents += 2;
       }
@@ -376,11 +457,14 @@ async function main() {
         await redis.xadd('iracing:events:session', '*', 'payload', sessionEvent());
         console.log(`[sim] YAML now shows ${swapDriver.user_name} (lag ${yamlLagS}s)`);
       }
-      const inStall = pitting && pct > 0.96;
-      if (inStall && fuel < refuelTo) fuel = Math.min(refuelTo, fuel + (2.5 * dt * LIVE_HZ) / 4);
-      else if (!onPitRoad) fuel -= burn / stepsPerLap;
+      const inStall = (pitting && pct > 0.96) || accident?.phase === 'repair';
+      if (inStall && !accident && fuel < refuelTo)
+        fuel = Math.min(refuelTo, fuel + (2.5 * dt * LIVE_HZ) / 4);
+      else if (!onPitRoad && !accident) fuel -= burn / stepsPerLap;
       const ts = Date.now();
-      const dist = drivers.map((_, c) => (pct + 1 - offsets[c]) % 1);
+      const dist = drivers.map(
+        (_, c) => (pct + (c === playerCar ? 0 : fieldExtra) + 1 - offsets[c]) % 1,
+      );
       if (!playerOut)
         await redis.xadd(
           'iracing:telemetry:live',
@@ -406,10 +490,11 @@ async function main() {
                 LapDistPct: pct.toFixed(4),
                 OnPitRoad: onPitRoad,
                 PlayerCarInPitStall: inStall,
+                PlayerCarTowTime: accident?.phase === 'tow' ? accident.left.toFixed(1) : 0,
                 PitstopActive: inStall,
                 PitSvFuel: Math.max(0, refuelTo - fuel).toFixed(1),
-                Speed: onPitRoad ? 22 : 55 + 10 * Math.sin(pct * 6.28),
-                Gear: onPitRoad ? 2 : 5,
+                Speed: accident ? 0 : onPitRoad ? 22 : 55 + 10 * Math.sin(pct * 6.28),
+                Gear: accident ? 0 : onPitRoad ? 2 : 5,
                 RPM: 7200,
                 Throttle: 0.9,
                 Brake: 0,
@@ -419,7 +504,9 @@ async function main() {
                 CamGroupNumber: 9,
                 CamCameraNumber: 1,
                 CarIdxLapDistPct: dist.map((d) => Number(d.toFixed(4))),
-                CarIdxTrackSurface: drivers.map(() => 3),
+                CarIdxTrackSurface: drivers.map((_, c) =>
+                  c === playerCar && accident ? ACCIDENT_SURFACE[accident.phase] : 3,
+                ),
               },
               lean ? PLAYER_LIVE : [],
             ),
@@ -465,7 +552,7 @@ async function main() {
                 CarIdxTireCompound: drivers.map(() => 0),
                 CarIdxFastRepairsUsed: drivers.map(() => 0),
                 PitSvFlags: 0x10 | 0x0f,
-                PitRepairLeft: repairLeft,
+                PitRepairLeft: accident?.phase === 'repair' ? accident.left.toFixed(1) : repairLeft,
                 PitOptRepairLeft: optRepairLeft,
               },
               lean ? PLAYER_SESSION : [],
@@ -475,7 +562,9 @@ async function main() {
       }
       tick++;
       sessionTime += dt;
-      if (tick % 6 === 0) await sleep((6 * dt * 1000) / speed);
+      if (accident) fieldExtra += dt / lapTime;
+      else i++;
+      if (tick % 6 === 0) await sleep((6 * dt * 1000) / (accident ? 1 : speed));
     }
     if (coolDown) break;
     lapCompleted++;

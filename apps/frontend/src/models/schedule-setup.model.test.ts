@@ -1,3 +1,4 @@
+import { effect } from '@preact/signals';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/services/api';
 import { detail, forecast, group, MEMBER_CAN } from '@/testing/schedules';
@@ -413,6 +414,65 @@ describe('ScheduleSetup', () => {
         await loading;
         expect(getScheduleForecast).toHaveBeenCalledTimes(2);
         expect(setup.forecast.value).toBe(newer);
+      });
+
+      /** Each actuals and forecast pair a reader saw, as `session/projectedLaps`. */
+      const watchPairs = (setup: ScheduleSetup) => {
+        const seen: string[] = [];
+        const stop = effect(() => {
+          seen.push(`${setup.actuals.value?.session}/${setup.forecast.value?.projectedLaps}`);
+        });
+        return { seen, stop };
+      };
+
+      it('lands with its actuals: a reader never sees new actuals with the old forecast', async () => {
+        const live = signals();
+        const getScheduleActuals = vi
+          .fn()
+          .mockResolvedValueOnce({ ...NO_ACTUALS, session: 'old' })
+          .mockResolvedValueOnce({ ...NO_ACTUALS, session: 'new' });
+        const getScheduleForecast = vi
+          .fn()
+          .mockResolvedValueOnce(forecast({ projectedLaps: 1 }))
+          .mockResolvedValueOnce(forecast({ projectedLaps: 2 }));
+        const setup = new ScheduleSetup(
+          4,
+          api({
+            getSchedule: vi.fn().mockResolvedValue(linked),
+            getScheduleActuals,
+            getScheduleForecast,
+          }),
+          live,
+        );
+        await setup.load();
+        const pairs = watchPairs(setup);
+        setup.watch();
+        live.fireActuals();
+        await vi.waitFor(() => expect(pairs.seen.at(-1)).toBe('new/2'));
+        pairs.stop();
+        expect(pairs.seen).toEqual(['old/1', 'new/2']);
+      });
+
+      it("shows a correction's actuals with the forecast made from them", async () => {
+        const corrected = { ...NO_ACTUALS, session: 'corrected' };
+        const getScheduleForecast = vi
+          .fn()
+          .mockResolvedValueOnce(forecast({ projectedLaps: 1 }))
+          .mockResolvedValueOnce(forecast({ projectedLaps: 2 }));
+        const setup = new ScheduleSetup(
+          4,
+          api({
+            getSchedule: vi.fn().mockResolvedValue(linked),
+            getScheduleForecast,
+            setScheduleCorrection: vi.fn().mockResolvedValue(corrected),
+          }),
+          signals(),
+        );
+        await setup.load();
+        const pairs = watchPairs(setup);
+        await setup.correct({ target: 'stint', key: '7', field: 'driver', value: 2 });
+        pairs.stop();
+        expect(pairs.seen).toEqual(['null/1', 'corrected/2']);
       });
 
       it('is fetched again after a correction', async () => {

@@ -520,26 +520,82 @@ describe('ScheduleView', () => {
       await mount();
       const svg = section('Plan vs forecast')?.querySelector('svg');
       expect(svg?.getAttribute('role')).toBe('img');
-      expect(svg?.querySelectorAll('[data-row="plan"]')).toHaveLength(3);
-      expect(svg?.querySelectorAll('[data-row="forecast"]')).toHaveLength(3);
+      expect(svg?.querySelectorAll('[data-row="plan"][data-slot]')).toHaveLength(3);
+      // The running incident cuts slot 2 into the part before it and the part after: one sequence, no overlay.
+      expect(svg?.querySelectorAll('[data-row="forecast"][data-slot]')).toHaveLength(4);
+      expect(svg?.querySelectorAll('[data-row="forecast"][data-slot="2"]')).toHaveLength(2);
       // Slot 3 has no spotter, but a driver: it is not open.
       expect(svg?.querySelectorAll('[data-open]')).toHaveLength(0);
+      // The incident lies on the forecast row only, hatched red as the mockup draws it.
+      const incident = svg?.querySelector('[data-incident]');
       expect(svg?.querySelectorAll('[data-incident]')).toHaveLength(1);
+      expect(incident?.getAttribute('data-row')).toBe('forecast');
+      expect(incident?.querySelector('rect[fill^="url(#incident-hatch-"]')).not.toBe(null);
+      expect(text('Plan vs forecast')).toContain('Off track, tow and repair');
       expect(svg?.querySelector('[data-now]')).not.toBe(null);
-      expect(svg?.querySelectorAll('[data-hour]')).toHaveLength(5);
+      // A tick every 2 h from the start, at its time of day.
+      expect(
+        [...(svg?.querySelectorAll('[data-tick] text') ?? [])].map((t) => t.textContent),
+      ).toEqual([0, 120, 240, 360].map((m) => clock(at(m))));
       // A driven slot is striped at full colour, never faded: its label keeps its contrast.
       const done = svg?.querySelector('[data-row="forecast"][data-done]');
       expect(done).not.toBe(null);
       expect(done?.getAttribute('opacity')).toBe(null);
       expect(done?.querySelector('rect[fill^="url(#done-hatch-"]')).not.toBe(null);
-      // The labels are drawn after the incidents, so an incident's tint never covers one.
-      const lastIncident = [...svg!.children].findLastIndex((el) =>
-        el.hasAttribute('data-incident'),
+    });
+
+    it('labels the cursor with the time, and puts the time ticks under the rows', async () => {
+      await mount();
+      const svg = section('Plan vs forecast')?.querySelector('svg');
+      const label = svg?.querySelector('[data-now-label]');
+      expect(label?.textContent).toBe(`Now ${clock(new Date(NOW).toISOString())}`);
+      expect(svg?.getAttribute('aria-label')).toContain(
+        `now ${clock(new Date(NOW).toISOString())}`,
       );
-      const firstLabel = [...svg!.children].findIndex(
-        (el) => el.tagName === 'g' && el.querySelector('text.fill-void'),
+      const cursor = Number(svg?.querySelector('[data-now]')?.getAttribute('x1'));
+      // The flag hangs from the pole and trails behind it: its edge on the line, its body to the left.
+      const xs = (label?.querySelector('polygon')?.getAttribute('points') ?? '')
+        .split(' ')
+        .map((p) => Number(p.split(',')[0]));
+      expect(Math.max(...xs)).toBeCloseTo(cursor, 0);
+      expect(Math.min(...xs)).toBeLessThan(cursor - 40);
+      // Every tick's time sits below the forecast row.
+      const forecast = svg?.querySelector('[data-row="forecast"][data-slot] rect');
+      const rowBottom =
+        Number(forecast?.getAttribute('y')) + Number(forecast?.getAttribute('height'));
+      const tickYs = [...(svg?.querySelectorAll('[data-tick] text') ?? [])].map((t) =>
+        Number(t.getAttribute('y')),
       );
-      expect(firstLabel).toBeGreaterThan(lastIncident);
+      expect(tickYs.length).toBeGreaterThan(0);
+      expect(tickYs.every((y) => y > rowBottom)).toBe(true);
+    });
+
+    it('draws a running incident to scale, with the cursor in it', async () => {
+      api.getScheduleActuals = vi.fn().mockResolvedValue({
+        ...ACTUALS,
+        incidents: [
+          {
+            startedAt: new Date(NOW - 30_000).toISOString(),
+            endedAt: null,
+            costS: 30,
+            trigger: 'contact',
+            stint: null,
+            tow: { durationS: 20, confirmed: true },
+            repair: null,
+            expectedBackAt: new Date(NOW + 30_000).toISOString(),
+          },
+        ],
+      });
+      await mount();
+      const svg = section('Plan vs forecast')?.querySelector('svg');
+      const mark = svg?.querySelector('[data-incident] rect');
+      const x = Number(mark?.getAttribute('x'));
+      const w = Number(mark?.getAttribute('width'));
+      const cursor = Number(svg?.querySelector('[data-now]')?.getAttribute('x1'));
+      // 60 s of a 6 h race across 916 units: no minimum width.
+      expect(w).toBeCloseTo((60 / 21_600) * 916, 1);
+      expect(cursor).toBeGreaterThan(x);
+      expect(cursor).toBeLessThan(x + w);
     });
 
     it('says when there is no forecast to draw', async () => {
@@ -609,12 +665,34 @@ describe('ScheduleView', () => {
       api.getScheduleActuals = vi.fn().mockResolvedValue({ ...ACTUALS, incidents: [contact] });
       withForecast({ plan: { ...RACE.plan, running: { costS: 300, ofThreshold: 0.5 } } });
       await mount();
-      expect(text('Incident')).toContain('Ben · stint 2, 20 min in');
-      expect(text('Incident')).not.toContain('Incident ·');
-      expect(text('Incident')).toContain('5 min of a 10 min threshold');
-      expect(
-        section('Incident')?.querySelector('[role="meter"]')?.getAttribute('aria-valuenow'),
-      ).toBe('50');
+      const card = section('Incident');
+      expect(card?.querySelector('h2')?.textContent).toBe('Incident · Ben · stint 2, 20 min in');
+      expect(card?.getAttribute('data-flag')).toBe('red');
+      // Its red is the mockup's, not the theme's danger shade (`.ht-plate[data-tone='incident']` in index.css).
+      expect(card?.getAttribute('data-tone')).toBe('incident');
+      expect(text('Incident')).toContain('Cost so far 5 min of a 10 min threshold');
+      // The cost reads as text; the mockup has no bar.
+      expect(card?.querySelector('[role="meter"]')).toBe(null);
+    });
+
+    it('lights the phase under way, and none once the incident has ended', async () => {
+      const towed = { ...contact, tow: { durationS: 120, confirmed: true } };
+      api.getScheduleActuals = vi.fn().mockResolvedValue({ ...ACTUALS, incidents: [towed] });
+      await mount();
+      const tiles = [...(section('Incident')?.querySelectorAll('li') ?? [])];
+      expect(tiles.map((t) => t.textContent?.slice(0, 20))).toEqual([
+        expect.stringContaining('Incident detected'),
+        expect.stringContaining('Tow'),
+        expect.stringContaining('Back on track'),
+      ]);
+      expect(tiles.map((t) => t.getAttribute('aria-current'))).toEqual([null, 'step', null]);
+
+      act(() => render(null, host));
+      const ended = { ...towed, endedAt: at(146), costS: 900 };
+      api.getScheduleActuals = vi.fn().mockResolvedValue({ ...ACTUALS, incidents: [ended] });
+      withForecast({ plan: { ...RACE.plan, state: 'off', since: at(149) } });
+      await mount();
+      expect(section('Incident')?.querySelector('[aria-current]')).toBe(null);
     });
 
     it('keeps an ended one while the schedule is off plan, and none once back on plan', async () => {
@@ -696,6 +774,68 @@ describe('ScheduleView', () => {
       expect(section('Now')).toBe(null);
     });
 
+    describe('as a radio group', () => {
+      const radio = (title: string) =>
+        card(title)?.querySelector('button[role="radio"]') as HTMLButtonElement;
+      const checked = () =>
+        [...host.querySelectorAll('[role="radiogroup"] [role="radio"]')].map((r) =>
+          r.getAttribute('aria-checked'),
+        );
+
+      it('always has one way selected, the default at first, and marks its card', async () => {
+        withForecast(OFF);
+        ways = [keep, change];
+        await mount();
+        expect(host.querySelector('[role="radiogroup"]')?.getAttribute('aria-label')).toBe(
+          'Way to adjust',
+        );
+        expect(checked()).toEqual(['true', 'false']);
+        expect(card('Keep Ben in the car')?.getAttribute('data-selected')).toBe('');
+        expect(card('Use the repair for the driver change')?.getAttribute('data-selected')).toBe(
+          null,
+        );
+        // Nothing is laid over the page for the default.
+        expect(section('Plan vs forecast')?.textContent).not.toContain('Previewing');
+      });
+
+      it('moves the selection to the way chosen, and keeps it when it is chosen again', async () => {
+        withForecast(OFF);
+        ways = [keep, change];
+        await mount();
+        await press('Use the repair for the driver change', 'Preview');
+        expect(checked()).toEqual(['false', 'true']);
+        expect(card('Use the repair for the driver change')?.getAttribute('data-selected')).toBe(
+          '',
+        );
+        await press('Use the repair for the driver change', 'Preview');
+        expect(checked()).toEqual(['false', 'true']);
+        await press('Keep Ben in the car', 'Preview');
+        expect(checked()).toEqual(['true', 'false']);
+      });
+
+      it('moves with the arrow keys, wrapping round, only the selected way in the tab order', async () => {
+        withForecast(OFF);
+        ways = [keep, change];
+        await mount();
+        const key = async (title: string, name: string) => {
+          await act(async () => {
+            radio(title).dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true }));
+          });
+        };
+        expect([
+          radio('Keep Ben in the car').tabIndex,
+          radio('Use the repair for the driver change').tabIndex,
+        ]).toEqual([0, -1]);
+        await key('Keep Ben in the car', 'ArrowRight');
+        expect(checked()).toEqual(['false', 'true']);
+        expect(document.activeElement).toBe(radio('Use the repair for the driver change'));
+        await key('Use the repair for the driver change', 'ArrowDown');
+        expect(checked()).toEqual(['true', 'false']);
+        await key('Keep Ben in the car', 'ArrowLeft');
+        expect(checked()).toEqual(['false', 'true']);
+      });
+    });
+
     it('offers none on plan', async () => {
       ways = [keep];
       await mount();
@@ -720,20 +860,28 @@ describe('ScheduleView', () => {
       expect(card('Use the repair for the driver change')?.textContent).toContain('AddedSlot 4');
     });
 
-    it('previews a way on the bars, the slots and the laps, and stops on a second tap', async () => {
+    it("previews a way on the bars' forecast row, the slots and the laps, and goes back on choosing the default", async () => {
       withForecast(OFF);
       ways = [keep, change];
       await mount();
       await press('Use the repair for the driver change', 'Preview');
       const bars = section('Plan vs forecast');
       expect(bars?.textContent).toContain('Previewing: Use the repair for the driver change');
+      // The forecast row is the way's, labelled Preview; the plan row stays the real plan.
       expect(bars?.querySelector('svg')?.textContent).toContain('Preview');
-      expect(bars?.querySelectorAll('[data-row="plan"]')).toHaveLength(4);
+      expect(bars?.querySelectorAll('[data-row="plan"][data-slot]')).toHaveLength(3);
+      expect(bars?.querySelectorAll('[data-row="forecast"][data-slot]')).toHaveLength(4);
       const slots = section('Slots · previewing Use the repair for the driver change');
       expect(slots?.querySelectorAll('ol > li')).toHaveLength(4);
       expect(text('Team totals')).toContain('132 → 110 / 100');
-      await press('Use the repair for the driver change', 'Preview');
-      expect(section('Plan vs forecast')?.querySelectorAll('[data-row="plan"]')).toHaveLength(3);
+      // Choosing the default goes back to the forecast the page already showed.
+      await press('Keep Ben in the car', 'Preview');
+      expect(
+        section('Plan vs forecast')?.querySelectorAll('[data-row="plan"][data-slot]'),
+      ).toHaveLength(3);
+      expect(section('Plan vs forecast')?.querySelector('svg')?.textContent).not.toContain(
+        'Preview',
+      );
       expect(text('Team totals')).not.toContain('→');
     });
 
@@ -779,7 +927,7 @@ describe('ScheduleView', () => {
 
     it('closes and hides Edit while a way is previewed: the rows are the suggestion', async () => {
       withForecast(OFF);
-      ways = [keep];
+      ways = [keep, change];
       await mount();
       const editOf = (n: number) =>
         [...(section('Slots')?.querySelectorAll(`li[aria-label="Slot ${n}"] button`) ?? [])].find(
@@ -787,7 +935,7 @@ describe('ScheduleView', () => {
         ) as HTMLButtonElement | undefined;
       await act(async () => editOf(3)!.click());
       expect(host.querySelector('[aria-label="Plan, slot 3"]')).not.toBe(null);
-      await press('Keep Ben in the car', 'Preview');
+      await press('Use the repair for the driver change', 'Preview');
       expect(host.querySelector('[aria-label="Plan, slot 3"]')).toBe(null);
       expect(host.querySelectorAll('li[aria-label^="Slot"] button')).toHaveLength(0);
     });

@@ -322,6 +322,31 @@ describe('StrategyEngine', () => {
       ]);
     });
 
+    it(`should keep the most repair time the game showed during the stop, when the entry's frame lags ${TestTypes.UNIT}`, () => {
+      tick(engine, 0, { lapCompleted: 3 }, { pitRepairLeft: 0 });
+      // The session frame read at the entry still says 0; the game's repair time arrives on the next one.
+      tick(engine, 1000, { lapCompleted: 3, onPitRoad: true }, { pitRepairLeft: 0 });
+      tick(
+        engine,
+        1500,
+        { lapCompleted: 3, onPitRoad: true, inPitStall: true },
+        { pitRepairLeft: 60, pitOptRepairLeft: 20 },
+      );
+      expect(engine.openPit()).to.deep.equal({ enteredAt: 1000, repairLeft: 60 });
+      tick(
+        engine,
+        30000,
+        { lapCompleted: 3, onPitRoad: true, inPitStall: true },
+        { pitRepairLeft: 31 },
+      );
+      expect(engine.openPit()?.repairLeft).to.equal(60);
+      tick(engine, 61000, { lapCompleted: 3, onPitRoad: false }, { pitRepairLeft: 0 });
+
+      expect(stops[0]).to.include({ repairLeftAtEntry: 60, optRepairLeftAtEntry: 20 });
+      expect(engine.openPit()).to.equal(null);
+      expect(engine.lastPitStop()).to.equal(stops[0]);
+    });
+
     it(`should take the stop's lap from the session frame when the live frame has no lap counter ${TestTypes.UNIT}`, () => {
       tick(engine, 0, { lapCompleted: null, playerCarIdx: 0 }, { carIdxLapCompleted: [7] });
       tick(

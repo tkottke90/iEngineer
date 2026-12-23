@@ -32,6 +32,18 @@ export async function forecastOf(
   return (await response.json()) as ScheduleForecast;
 }
 
+/** Sets how long a stop, or its repair time, must be to count as a repair (30 s at the least). */
+export async function setRepairThreshold(
+  request: APIRequestContext,
+  id: number,
+  seconds: number,
+): Promise<void> {
+  const response = await request.patch(`/api/v1/schedules/${id}`, {
+    data: { repairThresholdS: seconds },
+  });
+  expect(response.ok(), `Schedule ${id}'s repair threshold should save`).toBe(true);
+}
+
 /** The period under way: the slot whose driver is in the car. */
 export function runningPeriodOf(actuals: ScheduleActuals): ActualPeriod {
   const running = actuals.periods.find((p) => p.running);

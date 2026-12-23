@@ -8,6 +8,7 @@ import {
   changedFields,
   offPlanText,
   repairsText,
+  repairThresholdText,
   settingsOf,
   slotsLost,
   stintsText,
@@ -81,6 +82,17 @@ describe('schedule utils', () => {
     expect(durationText(null)).toBe('—');
   });
 
+  it('writes a repair threshold in minutes as the editor sets it, else in seconds', () => {
+    expect([180, 90, 1800, 50, 80, 3610].map(repairThresholdText)).toEqual([
+      '3 min',
+      '1.5 min',
+      '30 min',
+      '50 s',
+      '1 min 20 s',
+      '1 h 10 s',
+    ]);
+  });
+
   it('describes the event and the stints', () => {
     expect(subtitle({ event: 'Daytona road course', slotCount: 27, stintMin: 55 })).toBe(
       'Daytona road course · 27 stints of 55 min',
@@ -152,6 +164,9 @@ describe('schedule utils', () => {
     );
     expect(changeText({ kind: 'setting', target: 'repairThresholdS', after: 180 })).toBe(
       'set the repair threshold to 3 min',
+    );
+    expect(changeText({ kind: 'setting', target: 'repairThresholdS', after: 50 })).toBe(
+      'set the repair threshold to 50 s',
     );
     expect(changeText({ kind: 'setting', target: 'event', after: null })).toBe('cleared the event');
     expect(changeText({ kind: 'setting', target: 'repairAlerts', after: false })).toBe(
@@ -478,5 +493,6 @@ describe('the setup draft (schedule-setup-drawer.md)', () => {
     expect(offPlanText(15, null)).toBe('15 min from the plan');
     expect(repairsText(180, true)).toBe('Stops over 3 min · alerts on');
     expect(repairsText(90, false)).toBe('Stops over 1.5 min · alerts off');
+    expect(repairsText(50, true)).toBe('Stops over 50 s · alerts on');
   });
 });

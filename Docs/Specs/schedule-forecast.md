@@ -28,7 +28,7 @@ The plan was made with a guessed lap time and a race that goes as planned. Durin
 - **Slot length (F6).** A slot is planned as laps: the stint length divided by the planned lap time. Its forecast length is those laps at the working lap time.
 - **The forecast, slot by slot (F3, A9).**
   - Slots already driven take their recorded times, matched to slots as the actuals match them (T13, with corrections).
-  - The slot under way ends after its remaining laps at the working lap time. While the car is in the pits, the end also waits for the stop: the game's repair time left when known, else the end moves with the clock (RT7).
+  - The slot under way ends after its remaining laps at the working lap time. While the car is in the pits, the end also waits for the stop: the game's repair time left when known, else the end moves with the clock (RT7). A repair stop holds the slot under way open (`Docs/Specs/schedule-repair-stop-live.md` §3), so the next slot does not start at the pit entry.
   - Later slots follow one after another, each the forecast length.
   - The race end is fixed (A9). The slot that crosses it is shortened; slots that would start after it are `dropped`; if the chain ends early, slots with no driver are `added` until it reaches the end.
   - Each slot carries its planned driver and spotter, its planned start, its forecast start and end, and the difference from the plan in minutes.

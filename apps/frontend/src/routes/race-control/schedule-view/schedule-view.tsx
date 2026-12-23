@@ -77,6 +77,8 @@ export function ScheduleView({
   // While a way to adjust is previewed, the bars' plan row, the slots, the laps and the warnings are its (A13).
   const preview = adjust.previewing.value;
   const warnings = preview ? preview.effects.warnings : (setup.check.value?.warnings ?? []);
+  // Its slots as the forecast's rows: the bars' forecast row and the slot list are the way's (Docs/Specs/schedule-incident-panel.md §10).
+  const previewRows = preview && forecast ? previewRowsOf(preview, d, forecast) : null;
   // The incident takes Now and Next's place, so Plan vs forecast stays where it is (Docs/Specs/schedule-incident-layout.md).
   const incident = shownIncident(actuals, forecast);
   const t = now.value;
@@ -93,7 +95,7 @@ export function ScheduleView({
       <div class="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <div class="flex min-w-0 flex-col gap-4">
           {incident && actuals && forecast ? (
-            <IncidentCard inc={incident} actuals={actuals} forecast={forecast} />
+            <IncidentCard inc={incident} actuals={actuals} forecast={forecast} d={d} />
           ) : (
             <NowNext d={d} forecast={forecast} actuals={actuals} now={t} />
           )}
@@ -106,20 +108,28 @@ export function ScheduleView({
               <PlanBars
                 d={d}
                 bars={barsOf({
-                  d: preview ? { ...d, slotPlan: preview.slots } : d,
-                  positions: preview ? preview.positions : setup.positions.value,
+                  d,
+                  positions: setup.positions.value,
                   forecast,
                   incidents: actuals?.incidents ?? [],
-                  warnings,
+                  warnings: setup.check.value?.warnings ?? [],
+                  preview:
+                    preview && previewRows
+                      ? {
+                          slots: previewRows,
+                          positions: preview.positions,
+                          warnings: preview.effects.warnings,
+                        }
+                      : undefined,
                   nowMs: t,
                 })}
-                planLabel={preview ? 'Preview' : 'Plan'}
+                forecastLabel={preview ? 'Preview' : 'Forecast'}
                 note={preview ? `Previewing: ${preview.title}` : undefined}
               />
               <WaysToAdjustPanel adjust={adjust} d={d} />
               <SlotList
                 d={d}
-                rows={preview ? previewRowsOf(preview, d, forecast) : forecast.slots}
+                rows={previewRows ?? forecast.slots}
                 actuals={actuals}
                 warnings={warnings}
                 title={preview ? `Slots · previewing ${preview.title}` : 'Slots'}

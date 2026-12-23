@@ -71,9 +71,14 @@ interface OpenPit {
   enteredAt: number;
   fuelBefore: number | null;
   serviced: boolean;
+  /** The most repair time the game showed during the stop: its time at entry, which counts down after it. */
   repairLeft: number | null;
   optRepairLeft: number | null;
 }
+
+/** The larger of two readings, either of which may be missing. */
+const most = (a: number | null, b: number | null | undefined): number | null =>
+  b === null || b === undefined ? a : a === null ? b : Math.max(a, b);
 
 const FUEL_EXCLUSIONS: ReadonlySet<LapExclusion> = new Set([
   'out_lap',
@@ -144,6 +149,16 @@ export class StrategyEngine {
   }
 
   /** Begin a new session: all per-session state is discarded. */
+  /** The stop under way: when it began, and the most repair time the game has shown during it. */
+  openPit(): { enteredAt: number; repairLeft: number | null } | null {
+    return this.pit ? { enteredAt: this.pit.enteredAt, repairLeft: this.pit.repairLeft } : null;
+  }
+
+  /** The stop recorded last, before the persistence queue may have written it. */
+  lastPitStop(): PitStopRecord | null {
+    return this.lastStop;
+  }
+
   startSession(sessionKey: string): void {
     this.reset();
     this.sessionKey = sessionKey;
@@ -269,6 +284,11 @@ export class StrategyEngine {
     }
     if (this.pit && isOn && (frame.inPitStall || frame.pitstopActive)) {
       this.pit.serviced = true;
+    }
+    // The session frame read at the entry can predate the game's repair time (RT3): keep the most seen on pit road.
+    if (this.pit && isOn) {
+      this.pit.repairLeft = most(this.pit.repairLeft, this.session?.pitRepairLeft);
+      this.pit.optRepairLeft = most(this.pit.optRepairLeft, this.session?.pitOptRepairLeft);
     }
     if (wasOn && !isOn && this.pit) {
       const fuelAfter = this.session?.fuelLevel ?? null;
