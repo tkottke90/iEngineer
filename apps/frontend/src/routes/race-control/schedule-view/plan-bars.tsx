@@ -21,7 +21,9 @@ const W = 1000;
 // The top strip holds the cursor's time, the bottom one a tick every 2 h from the start, at its time of day
 // (Docs/Specs/schedule-incident-panel.md §7).
 const M = { l: 76, r: 8, t: 26, b: 22 };
+/** The time cursor's label, and how many units a character of it takes (11 px bold). */
 const PILL_H = 18;
+const PILL_CHAR_W = 6.5;
 const ROW = 34;
 const GAP = 8;
 const ROWS = ['plan', 'forecast'] as const;
@@ -89,9 +91,6 @@ export function PlanBars({
   const h = rowsBottom + M.b;
   const nowShown = bars.nowMs >= bars.startMs && bars.nowMs <= bars.endMs;
   const nowText = clock(new Date(bars.nowMs).toISOString());
-  // Kept whole inside the chart near its edges; roughly 6.5 units a character at 11 px bold.
-  const pillW = `Now ${nowText}`.length * 6.5 + 16;
-  const pillX = Math.min(Math.max(0, x(bars.nowMs) - pillW / 2), W - pillW);
   const member = (userId: number | null) => d.members.find((m) => m.userId === userId);
   const repairs = bars.forecast.filter((b) => b.kind === 'repair').length;
   const forecastSlots = new Set(
@@ -174,35 +173,14 @@ export function PlanBars({
               </g>
             ))}
             {nowShown && (
-              <>
-                <line
-                  data-now=""
-                  x1={x(bars.nowMs)}
-                  x2={x(bars.nowMs)}
-                  y1={2 + PILL_H}
-                  y2={rowsBottom + 4}
-                  class="stroke-brand-500"
-                  stroke-width={2}
-                />
-                <g data-now-label="" pointer-events="none">
-                  <rect
-                    x={pillX}
-                    y={2}
-                    width={pillW}
-                    height={PILL_H}
-                    rx={PILL_H / 2}
-                    class="fill-brand-500"
-                  />
-                  <text
-                    x={pillX + pillW / 2}
-                    y={2 + PILL_H / 2 + 4}
-                    text-anchor="middle"
-                    class="fill-void text-[11px] font-bold"
-                  >
-                    {`Now ${nowText}`}
-                  </text>
-                </g>
-              </>
+              <ClockTime
+                ms={bars.nowMs}
+                x={x(bars.nowMs)}
+                top={2}
+                bottom={rowsBottom + 4}
+                min={0}
+                max={W}
+              />
             )}
           </svg>
         </div>
@@ -413,6 +391,62 @@ function RepairSlot({ span, x0, x1, y }: { span: RepairBar; x0: number; x1: numb
   );
 }
 
-function ClockTime({ time: Date }) {
-  return <div />;
+/**
+ * The cursor at the current time (A8): a line down through the rows with a "Now 09:37" label over it, centred on the line
+ * and kept whole between `min` and `max` near the chart's edges. Only hours and minutes are shown, so the colon blinks
+ * once a second to show the clock is running (still with reduced motion). The label's `top` is the pill's top; the line
+ * runs from its bottom to `bottom`.
+ */
+function ClockTime({
+  ms,
+  x,
+  top,
+  bottom,
+  min,
+  max,
+}: {
+  /** The time, in epoch milliseconds. */
+  ms: number;
+  x: number;
+  top: number;
+  bottom: number;
+  min: number;
+  max: number;
+}) {
+  const time = clock(new Date(ms).toISOString());
+  const at = time.indexOf(':');
+  const hours = at < 0 ? time : time.slice(0, at);
+  const minutes = at < 0 ? '' : time.slice(at + 1);
+  const w = `Now ${time}`.length * PILL_CHAR_W + 16;
+  const left = Math.min(Math.max(min, x - w / 2), max - w);
+  return (
+    <>
+      <line
+        data-now=""
+        x1={x}
+        x2={x}
+        y1={top + PILL_H}
+        y2={bottom}
+        class="stroke-brand-500"
+        stroke-width={2}
+      />
+      <g data-now-label="" pointer-events="none">
+        <rect x={left} y={top} width={w} height={PILL_H} rx={PILL_H / 2} class="fill-brand-500" />
+        <text
+          x={left + w / 2}
+          y={top + PILL_H / 2 + 4}
+          text-anchor="middle"
+          class="fill-void text-[11px] font-bold"
+        >
+          {`Now ${hours}`}
+          {at >= 0 && (
+            <tspan data-colon="" class="animate-blink motion-reduce:animate-none">
+              :
+            </tspan>
+          )}
+          {minutes}
+        </text>
+      </g>
+    </>
+  );
 }

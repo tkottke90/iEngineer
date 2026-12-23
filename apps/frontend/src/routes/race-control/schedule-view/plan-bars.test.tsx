@@ -2,6 +2,7 @@ import '@tkottke90/theme-hexagon-tactical';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { clock } from '@/routes/schedule/schedule.utils';
 import { detail } from '@/testing/schedules';
 import { PlanBars } from './plan-bars';
 import type { Bars, Block as SlotBar, ForecastBar, RepairBar } from './schedule-view.utils';
@@ -31,13 +32,13 @@ const repair = (from: number, to: number): RepairBar => ({
   until: 'ended',
 });
 
-const bars = (forecast: ForecastBar[]): Bars => ({
+const bars = (forecast: ForecastBar[], nowMs = at(400)): Bars => ({
   startMs: at(0),
   endMs: at(360),
   ticks: [],
   plan: [],
   forecast,
-  nowMs: at(400),
+  nowMs,
 });
 
 describe('PlanBars blocks', () => {
@@ -51,8 +52,8 @@ describe('PlanBars blocks', () => {
     host.remove();
   });
 
-  const draw = (forecast: ForecastBar[]) =>
-    act(() => render(<PlanBars d={detail()} bars={bars(forecast)} />, host));
+  const draw = (forecast: ForecastBar[], nowMs?: number) =>
+    act(() => render(<PlanBars d={detail()} bars={bars(forecast, nowMs)} />, host));
   const block = (n: number) => host.querySelector(`[data-row="forecast"][data-slot="${n}"]`);
 
   it('labels a block only once it is wide enough for the label', () => {
@@ -118,6 +119,56 @@ describe('PlanBars blocks', () => {
         .map(edges)
         .sort((a, b) => a[0] - b[0]);
       row.slice(1).forEach((e, i) => expect(e[0]).toBeGreaterThanOrEqual(row[i]![1] - 0.001));
+    });
+  });
+
+  describe('the time cursor', () => {
+    const label = () => host.querySelector('[data-now-label]');
+    const cursor = () => host.querySelector('[data-now]');
+
+    it('reads Now and the time, with the colon in a span of its own that blinks', () => {
+      draw([slot(1, 0, 360)], at(150));
+      const time = clock(new Date(at(150)).toISOString());
+      expect(label()?.textContent).toBe(`Now ${time}`);
+      const colon = label()?.querySelector('[data-colon]');
+      expect(colon?.textContent).toBe(':');
+      // The hours and minutes stay still around it.
+      expect(label()?.textContent?.replace(colon!.textContent!, '')).toBe(
+        `Now ${time.replace(':', '')}`,
+      );
+      expect(colon?.getAttribute('class')).toContain('animate-blink');
+      expect(colon?.getAttribute('class')).toContain('motion-reduce:animate-none');
+    });
+
+    it('stands at the time on the axis, with the label centred over it', () => {
+      draw([slot(1, 0, 360)], at(180));
+      const x = Number(cursor()?.getAttribute('x1'));
+      // Half way along 6 h, from x = 76 to 992.
+      expect(x).toBeCloseTo((76 + 992) / 2, 1);
+      const pill = label()?.querySelector('rect');
+      expect(Number(pill?.getAttribute('x')) + Number(pill?.getAttribute('width')) / 2).toBeCloseTo(
+        x,
+        1,
+      );
+    });
+
+    it("keeps the label inside the chart at the race's start and end, the line where the time is", () => {
+      for (const min of [0, 360]) {
+        draw([slot(1, 0, 360)], at(min));
+        const pill = label()?.querySelector('rect');
+        const left = Number(pill?.getAttribute('x'));
+        expect(left).toBeGreaterThanOrEqual(0);
+        expect(left + Number(pill?.getAttribute('width'))).toBeLessThanOrEqual(1000);
+        expect(Number(cursor()?.getAttribute('x1'))).toBeCloseTo(min === 0 ? 76 : 992, 1);
+      }
+    });
+
+    it('is left off before the race starts and after it ends', () => {
+      draw([slot(1, 0, 360)], at(-10));
+      expect(cursor()).toBe(null);
+      expect(label()).toBe(null);
+      draw([slot(1, 0, 360)], at(400));
+      expect(cursor()).toBe(null);
     });
   });
 

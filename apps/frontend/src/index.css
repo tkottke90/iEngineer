@@ -8,6 +8,13 @@
 
   /* Now showing confirms a camera switch: brand green, fading to the text colour. */
   --animate-confirm: confirm 1.5s ease-out;
+  /* A clock's colon: on for the first half second, off for the second (the time cursor on Plan vs forecast). */
+  --animate-blink: blink 1s step-end infinite;
+  @keyframes blink {
+    50% {
+      opacity: 0;
+    }
+  }
   @keyframes confirm {
     from {
       color: var(--color-brand-500);
