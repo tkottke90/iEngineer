@@ -30,13 +30,15 @@ let drive: RunningDrive | undefined;
 let context: BrowserContext | undefined;
 let schedule: Page;
 let spotter: Page;
+/** The incidents already marked on the chart when the suite starts: a re-run on the same data (UI mode) has some. */
+let markedBefore = 0;
 
 const incident = () => schedule.getByRole('region', { name: 'Incident', exact: true });
 const tile = (label: string) =>
   incident()
     .getByRole('listitem')
     .filter({ hasText: new RegExp(`^${label}`) });
-/** The incident marked on Plan vs forecast's forecast row (Bathurst has none before this one). */
+/** The incidents marked on Plan vs forecast's forecast row. */
 const incidentMark = () =>
   schedule
     .getByRole('region', { name: 'Plan vs forecast', exact: true })
@@ -47,13 +49,28 @@ const cursorAgainstMark = () =>
     .getByRole('region', { name: 'Plan vs forecast', exact: true })
     .locator('svg')
     .evaluate((svg) => {
-      const mark = svg.querySelector('[data-incident]')!;
+      // The newest incident is the last on the row; earlier runs on the same data leave older ones before it.
+      const mark = [...svg.querySelectorAll('[data-incident] rect')].at(-1)!;
       return {
         from: Number(mark.getAttribute('x')),
         to: Number(mark.getAttribute('x')) + Number(mark.getAttribute('width')),
         cursor: Number(svg.querySelector('[data-now]')!.getAttribute('x1')),
       };
     });
+/** The forecast row's blocks, left to right, as [left, right] in chart units. */
+const forecastRow = () =>
+  schedule
+    .getByRole('region', { name: 'Plan vs forecast', exact: true })
+    .locator('svg')
+    .evaluate((svg) =>
+      [...svg.querySelectorAll('[data-row="forecast"]')]
+        .map((g) => {
+          const r = g.querySelector('rect')!;
+          const x = Number(r.getAttribute('x'));
+          return [x, x + Number(r.getAttribute('width'))] as [number, number];
+        })
+        .sort((a, b) => a[0] - b[0]),
+    );
 /** Our car's row in the Spotter's Around us, with its status. */
 const ourCar = () =>
   spotter.getByRole('region', { name: 'Around us', exact: true }).locator('tr[data-us]');
@@ -93,6 +110,10 @@ export const SpotterSeesAnAccidentSuite: TestSuite = {
         await chooseLiveSchedule(schedule, race.name);
         await expect(schedule.getByRole('region', { name: 'Now', exact: true })).toBeVisible();
         await expect(incident()).toHaveCount(0);
+        await expect(
+          schedule.getByRole('region', { name: 'Plan vs forecast', exact: true }),
+        ).toBeVisible();
+        markedBefore = await incidentMark().count();
 
         await spotter.goto('/race-control?view=spotter');
         await chooseLiveSchedule(spotter, race.name);
@@ -148,11 +169,12 @@ export const SpotterSeesAnAccidentSuite: TestSuite = {
           expect(ourCar()).toContainText('TOW', { timeout: PHASE_MS }),
           expect(tile('Tow')).toHaveAttribute('aria-current', 'step', { timeout: PHASE_MS }),
         ]);
-        await expect(incidentMark()).toHaveCount(1);
-        // The cursor stands in the incident, not at its back (Docs/Specs/schedule-incident-panel.md §7).
+        await expect(incidentMark()).toHaveCount(markedBefore + 1);
+        // The cursor stands in the incident, or on its leading edge while no return is expected: never at its back
+        // (Docs/Specs/schedule-incident-panel.md §7, §8). The block is to scale, so allow a unit for the line's width.
         const { from, to, cursor } = await cursorAgainstMark();
-        expect(cursor, 'The cursor should lie inside the incident mark').toBeGreaterThan(from);
-        expect(cursor, 'The cursor should lie inside the incident mark').toBeLessThan(to);
+        expect(cursor, 'The cursor should not be before the incident').toBeGreaterThan(from);
+        expect(cursor, 'The cursor should not be past the incident').toBeLessThanOrEqual(to + 1);
         await expect(
           schedule
             .getByRole('region', { name: 'Plan vs forecast', exact: true })
@@ -182,7 +204,17 @@ export const SpotterSeesAnAccidentSuite: TestSuite = {
       test: async () => {
         await expect(incident()).toHaveCount(0, { timeout: 90_000 });
         await expect(schedule.getByRole('region', { name: 'Now', exact: true })).toBeVisible();
-        await expect(incidentMark()).toHaveCount(1);
+        await expect(incidentMark()).toHaveCount(markedBefore + 1);
+        // The incident is a block in the row's sequence, with the slot cut around it: nothing overlaps.
+        const row = await forecastRow();
+        row
+          .slice(1)
+          .forEach((block, i) =>
+            expect(
+              block[0],
+              'No two blocks of the forecast row should overlap',
+            ).toBeGreaterThanOrEqual(row[i]![1] - 0.01),
+          );
         drive?.stop();
 
         if (!recording) return;

@@ -64,6 +64,7 @@ export function plannedEndOf(
 
 /** One slot drawn on a row of the plan-vs-forecast bars, in epoch milliseconds. */
 export interface Block {
+  kind: 'slot';
   slotNo: number;
   from: number;
   to: number;
@@ -74,6 +75,12 @@ export interface Block {
   conflict: boolean;
   /** `planned` on the plan's row; the forecast's state on its own. */
   state: 'planned' | ForecastSlotState;
+  /**
+   * An incident cut this piece's start or end rather than the slot's own start or end: that edge is flush against the
+   * repair block, where a real slot edge is a pit stop (Docs/Specs/schedule-incident-panel.md §8).
+   */
+  cutStart?: boolean;
+  cutEnd?: boolean;
 }
 
 export interface Bars {
@@ -82,9 +89,8 @@ export interface Bars {
   /** A tick every 2 hours from the race start, the start included. */
   ticks: number[];
   plan: Block[];
-  forecast: Block[];
-  /** Each incident's span, clipped to the axis (Docs/Specs/schedule-incident-panel.md §6). */
-  incidents: IncidentSpan[];
+  /** The forecast row as one sequence, left to right, nothing overlapping: slot pieces and repair blocks. */
+  forecast: ForecastBar[];
   nowMs: number;
 }
 
@@ -92,25 +98,9 @@ const HOUR_MS = 60 * MINUTE_MS;
 /** The axis's tick spacing. */
 const TICK_MS = 2 * HOUR_MS;
 
-/**
- * A mark at least `min` wide over the span from `x0` to `x1`, widened equally on both sides so what lies in the span
- * (the cursor, while an incident runs) stays inside it, and kept between `lo` and `hi`
- * (Docs/Specs/schedule-incident-panel.md §7).
- */
-export function widenAround(
-  x0: number,
-  x1: number,
-  min: number,
-  lo: number,
-  hi: number,
-): { x: number; w: number } {
-  const w = Math.max(min, x1 - x0);
-  const x = Math.min(Math.max(lo, (x0 + x1) / 2 - w / 2), hi - w);
-  return { x, w };
-}
-
 /** An incident on the forecast row: from its start until the car is back on track. */
-export interface IncidentSpan {
+export interface RepairBar {
+  kind: 'repair';
   from: number;
   to: number;
   /** What it held: `Tow and repair`, `Tow`, `Repair`, else `Incident`. */
@@ -119,10 +109,37 @@ export interface IncidentSpan {
   until: 'ended' | 'expected' | 'now';
 }
 
+/** What the forecast row is made of. */
+export type ForecastBar = Block | RepairBar;
+
+/**
+ * The slots with each incident taken out of them (Docs/Specs/schedule-incident-panel.md §8): a slot an incident falls
+ * in becomes the pieces around it, and the incidents join them in time order. The forecast has already pushed the later
+ * slots by the time lost, so only what is drawn changes.
+ */
+function carve(slots: readonly Block[], repairs: readonly RepairBar[]): ForecastBar[] {
+  const pieces = slots.flatMap((slot): Block[] => {
+    const cuts = repairs.filter((r) => r.from < slot.to && r.to > slot.from);
+    if (cuts.length === 0) return [slot];
+    const out: Block[] = [];
+    let from = slot.from;
+    let cutStart = false;
+    for (const cut of cuts) {
+      if (cut.from > from) out.push({ ...slot, from, to: cut.from, cutStart, cutEnd: true });
+      from = Math.max(from, cut.to);
+      cutStart = true;
+    }
+    if (from < slot.to) out.push({ ...slot, from, to: slot.to, cutStart });
+    return out;
+  });
+  return [...pieces, ...repairs].sort((a, b) => a.from - b.from);
+}
+
 /**
  * The plan and the forecast on one time axis (A8, Docs/Specs/schedule-live-view.md §2.3): the plan's own slots from its
- * start time (the race's start without one), the forecast's slots without the dropped ones, the incidents, and the
- * hard-availability conflicts `checkPlan` found. The axis covers both rows.
+ * start time (the race's start without one), the forecast's slots without the dropped ones, cut around the incidents
+ * (which are blocks of the forecast row), and the hard-availability conflicts `checkPlan` found. The axis covers both
+ * rows.
  */
 export function barsOf({
   d,
@@ -155,6 +172,7 @@ export function barsOf({
   const plan: Block[] = slotsOf(d).map((s) => {
     const driverId = driverOf(s.n);
     return {
+      kind: 'slot',
       slotNo: s.n,
       from: anchor + s.startMin * MINUTE_MS,
       to: anchor + s.endMin * MINUTE_MS,
@@ -166,23 +184,26 @@ export function barsOf({
   });
   const ahead: Block[] = forecast.slots
     .filter((s) => s.state !== 'dropped')
-    .map((s) => ({
-      slotNo: s.slotNo,
-      from: Date.parse(s.start),
-      to: Date.parse(s.end),
-      driverId: s.driverId,
-      open: s.driverId === null,
-      conflict: s.state !== 'added' && conflicted.has(s.slotNo),
-      state: s.state,
-    }));
+    .map(
+      (s): Block => ({
+        kind: 'slot',
+        slotNo: s.slotNo,
+        from: Date.parse(s.start),
+        to: Date.parse(s.end),
+        driverId: s.driverId,
+        open: s.driverId === null,
+        conflict: s.state !== 'added' && conflicted.has(s.slotNo),
+        state: s.state,
+      }),
+    );
 
   const raceStart = Date.parse(forecast.raceStart);
   const startMs = Math.min(raceStart, ...plan.map((b) => b.from));
   const endMs = Math.max(Date.parse(forecast.raceEnd.at), ...plan.map((b) => b.to));
   const ticks: number[] = [];
   for (let t = raceStart; t <= endMs; t += TICK_MS) ticks.push(t);
-  const spans = incidents
-    .map((i): IncidentSpan => {
+  const repairs = incidents
+    .map((i): RepairBar => {
       const expected = i.expectedBackAt === null ? null : Date.parse(i.expectedBackAt);
       const until =
         i.endedAt !== null ? 'ended' : expected !== null && expected > nowMs ? 'expected' : 'now';
@@ -191,6 +212,7 @@ export function barsOf({
       const what =
         i.tow && i.repair ? 'Tow and repair' : i.tow ? 'Tow' : i.repair ? 'Repair' : 'Incident';
       return {
+        kind: 'repair',
         from: Math.max(startMs, Date.parse(i.startedAt)),
         to: Math.min(endMs, to),
         what,
@@ -198,7 +220,7 @@ export function barsOf({
       };
     })
     .filter((i) => i.to > i.from);
-  return { startMs, endMs, ticks, plan, forecast: ahead, incidents: spans, nowMs };
+  return { startMs, endMs, ticks, plan, forecast: carve(ahead, repairs), nowMs };
 }
 
 /**

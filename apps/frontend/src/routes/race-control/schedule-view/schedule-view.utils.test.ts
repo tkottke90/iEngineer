@@ -24,10 +24,13 @@ import {
   previewRowsOf,
   shownIncident,
   suggestionRows,
-  widenAround,
+  type Block as SlotBar,
+  type RepairBar,
 } from './schedule-view.utils';
 
 const T0 = Date.parse('2027-01-23T12:00:00.000Z');
+
+type IncidentIn = Parameters<typeof barsOf>[0]['incidents'][number];
 
 describe('schedule view helpers', () => {
   it('says how far the forecast runs from the plan, and nothing within a minute', () => {
@@ -110,6 +113,26 @@ describe('barsOf', () => {
     barsOf({ d, positions, forecast, incidents: [], warnings: [], nowMs: at(150), ...over });
   const spans = (blocks: { slotNo: number; from: number; to: number }[]) =>
     blocks.map((b) => [b.slotNo, (b.from - T0) / 60_000, (b.to - T0) / 60_000]);
+  /** The forecast row's slot pieces and its repair blocks, each as a plain list. */
+  const slotsIn = (b: ReturnType<typeof bars>) =>
+    b.forecast.filter((x): x is SlotBar => x.kind === 'slot');
+  const repairsIn = (b: ReturnType<typeof bars>) =>
+    b.forecast.filter((x): x is RepairBar => x.kind === 'repair');
+  const minutes = (ms: number) => (ms - T0) / 60_000;
+  const tow = { durationS: 120, confirmed: true };
+  const repair = { stopEnteredAt: iso(32), durationS: 480, leftS: 0 };
+  const incident = (
+    from: number,
+    to: number | null,
+    over: Partial<IncidentIn> = {},
+  ): IncidentIn => ({
+    startedAt: iso(from),
+    endedAt: to === null ? null : iso(to),
+    expectedBackAt: null,
+    tow: null,
+    repair: null,
+    ...over,
+  });
 
   it('puts the plan and the forecast on one axis, from the race start to the later end, with a tick every 2 h', () => {
     const b = bars();
@@ -120,13 +143,13 @@ describe('barsOf', () => {
       [2, 120, 240],
       [3, 240, 360],
     ]);
-    expect(spans(b.forecast)).toEqual([
+    expect(spans(slotsIn(b))).toEqual([
       [1, 0, 120],
       [2, 120, 246],
       [3, 246, 366],
       [4, 366, 380],
     ]);
-    expect(b.forecast.map((x) => x.state)).toEqual(['done', 'running', 'ahead', 'added']);
+    expect(slotsIn(b).map((x) => x.state)).toEqual(['done', 'running', 'ahead', 'added']);
   });
 
   it('marks the slots nobody drives, and leaves out the ones the race end dropped', () => {
@@ -136,7 +159,7 @@ describe('barsOf', () => {
     };
     const b = bars({ forecast: dropped });
     expect(b.plan.map((x) => x.open)).toEqual([false, false, true]);
-    expect(b.forecast.map((x) => x.slotNo)).toEqual([1, 2, 3]);
+    expect(slotsIn(b).map((x) => x.slotNo)).toEqual([1, 2, 3]);
   });
 
   it('marks a slot whose holder marked its hours as can’t, and nothing for the other rules', () => {
@@ -148,34 +171,114 @@ describe('barsOf', () => {
     const b = bars({ warnings });
     // Ben drives 2 and spots 3; Tom holds nothing in 3.
     expect(b.plan.map((x) => x.conflict)).toEqual([false, true, true]);
-    expect(b.forecast.map((x) => x.conflict)).toEqual([false, true, true, false]);
+    expect(slotsIn(b).map((x) => x.conflict)).toEqual([false, true, true, false]);
   });
 
   it('spans each incident to its end, or while it runs to when the car is expected back, clipped to the axis', () => {
-    const tow = { durationS: 120, confirmed: true };
-    const repair = { stopEnteredAt: iso(32), durationS: 480, leftS: 0 };
     const b = bars({
       incidents: [
-        { startedAt: iso(-10), endedAt: iso(5), expectedBackAt: null, tow: null, repair: null },
-        { startedAt: iso(30), endedAt: iso(40), expectedBackAt: null, tow, repair },
-        { startedAt: iso(140), endedAt: null, expectedBackAt: iso(170), tow, repair: null },
+        incident(-10, 5),
+        incident(30, 40, { tow, repair }),
+        incident(140, null, { expectedBackAt: iso(170), tow }),
       ],
     });
-    const minutes = (ms: number) => (ms - T0) / 60_000;
-    expect(b.incidents.map((i) => [minutes(i.from), minutes(i.to), i.what, i.until])).toEqual([
+    expect(repairsIn(b).map((i) => [minutes(i.from), minutes(i.to), i.what, i.until])).toEqual([
       [0, 5, 'Incident', 'ended'],
       [30, 40, 'Tow and repair', 'ended'],
       [140, 170, 'Tow', 'expected'],
     ]);
     // Running with no expected return, or one already past: to now.
-    const late = bars({
-      incidents: [
-        { startedAt: iso(140), endedAt: null, expectedBackAt: iso(145), tow: null, repair },
-      ],
-    });
-    expect(late.incidents.map((i) => [minutes(i.to), i.what, i.until])).toEqual([
+    const late = bars({ incidents: [incident(140, null, { expectedBackAt: iso(145), repair })] });
+    expect(repairsIn(late).map((i) => [minutes(i.to), i.what, i.until])).toEqual([
       [150, 'Repair', 'now'],
     ]);
+  });
+
+  describe('the incident as a block in the forecast row (Docs/Specs/schedule-incident-panel.md §8)', () => {
+    /** Each block on the row as [kind, slot, from, to] in minutes. */
+    const row = (b: ReturnType<typeof bars>) =>
+      b.forecast.map((x) => [
+        x.kind,
+        x.kind === 'slot' ? x.slotNo : 0,
+        minutes(x.from),
+        minutes(x.to),
+      ]);
+
+    it('cuts the slot holding an incident into the part before, the incident and the part after', () => {
+      const b = bars({ incidents: [incident(140, 160, { tow, repair })] });
+      expect(row(b)).toEqual([
+        ['slot', 1, 0, 120],
+        ['slot', 2, 120, 140],
+        ['repair', 0, 140, 160],
+        ['slot', 2, 160, 246],
+        ['slot', 3, 246, 366],
+        ['slot', 4, 366, 380],
+      ]);
+      // The later slots are where the forecast put them: the cut moves nothing.
+      expect(spans(slotsIn(b)).slice(-2)).toEqual([
+        [3, 246, 366],
+        [4, 366, 380],
+      ]);
+    });
+
+    it('flags only the edges an incident cut, so a real slot edge stays a pit stop', () => {
+      const b = bars({ incidents: [incident(140, 160, { repair })] });
+      const [before, after] = slotsIn(b).filter((x) => x.slotNo === 2);
+      expect(
+        [before!.cutStart, before!.cutEnd, after!.cutStart, after!.cutEnd].map(Boolean),
+      ).toEqual([false, true, true, false]);
+    });
+
+    it("cuts both slots an incident crosses, and a slot's remainder after two incidents", () => {
+      const across = bars({ incidents: [incident(110, 130, { tow, repair })] });
+      expect(row(across).slice(0, 4)).toEqual([
+        ['slot', 1, 0, 110],
+        ['repair', 0, 110, 130],
+        ['slot', 2, 130, 246],
+        ['slot', 3, 246, 366],
+      ]);
+      const twice = bars({ incidents: [incident(130, 140, { repair }), incident(160, 170)] });
+      expect(row(twice).slice(1, 6)).toEqual([
+        ['slot', 2, 120, 130],
+        ['repair', 0, 130, 140],
+        ['slot', 2, 140, 160],
+        ['repair', 0, 160, 170],
+        ['slot', 2, 170, 246],
+      ]);
+    });
+
+    it('keeps a slot whole when no incident touches it, and puts one in a pit gap between slots', () => {
+      const gap = bars({
+        forecast: {
+          ...forecast,
+          slots: [slot(1, 'done', 0, 100, 1), slot(2, 'running', 130, 246, 2)],
+        },
+        incidents: [incident(105, 125, { repair })],
+      });
+      expect(row(gap)).toEqual([
+        ['slot', 1, 0, 100],
+        ['repair', 0, 105, 125],
+        ['slot', 2, 130, 246],
+      ]);
+    });
+
+    it('draws a running incident with an expected return to that return, the slot after it unchanged', () => {
+      const b = bars({ incidents: [incident(140, null, { expectedBackAt: iso(170), tow })] });
+      expect(row(b).slice(1, 5)).toEqual([
+        ['slot', 2, 120, 140],
+        ['repair', 0, 140, 170],
+        ['slot', 2, 170, 246],
+        ['slot', 3, 246, 366],
+      ]);
+    });
+
+    it('leaves no two blocks overlapping, with an incident anywhere', () => {
+      const b = bars({
+        incidents: [incident(-10, 5), incident(30, 40, { repair }), incident(110, 130, { tow })],
+      });
+      const sorted = [...b.forecast].sort((x, y) => x.from - y.from);
+      sorted.slice(1).forEach((x, i) => expect(x.from).toBeGreaterThanOrEqual(sorted[i]!.to));
+    });
   });
 
   it("draws a re-timed plan's own slots, and counts from the race start without a start time", () => {
@@ -192,21 +295,6 @@ describe('barsOf', () => {
     ]);
     const unset = bars({ d: detail(), forecast: { ...forecast, raceStart: iso(10) } });
     expect(spans(unset.plan)[0]).toEqual([1, 10, 130]);
-  });
-});
-
-describe('widenAround', () => {
-  it('widens a short span equally on both sides', () => {
-    expect(widenAround(100, 102, 12, 76, 992)).toEqual({ x: 95, w: 12 });
-  });
-
-  it('keeps a widened span inside the chart', () => {
-    expect(widenAround(990, 991, 12, 76, 992)).toEqual({ x: 980, w: 12 });
-    expect(widenAround(76, 77, 12, 76, 992)).toEqual({ x: 76, w: 12 });
-  });
-
-  it('draws a span wider than the minimum at its own place', () => {
-    expect(widenAround(200, 260, 12, 76, 992)).toEqual({ x: 200, w: 60 });
   });
 });
 
