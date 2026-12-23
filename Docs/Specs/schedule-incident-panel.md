@@ -151,26 +151,56 @@ The ended card (no tile lit, "Cost" without "so far") is covered by the develope
 
 The first recording showed no incident on the bars: the mark was a 30% red tint across both rows, from the start to now, and a 90 s incident on a 12 h axis is under 3 units wide. The mockup draws it as a solid red hatch on the forecast row.
 
-- **Where:** the forecast row only, over the slot it falls in, as in the mockup. The plan row stays clean.
+- **Where:** the forecast row only, as in the mockup; the plan row stays clean. It sits in the row's sequence, not over a slot (§8).
 - **Span (`barsOf`):** from the incident's start to its end; while it runs, to when the car is expected back (`expectedBackAt`, as the mockup draws 15:00 to 15:32 at 15:11), else to now; clipped to the axis. The record keeps no tow start, so the mark starts at the crash, seconds before the tow.
-- **Look (`plan-bars.tsx`):** a hatch of the danger colour and a darker stripe toward black, outlined in the danger colour, at least 12 units wide so a short incident stays in sight. Its title names what it held and its span: "Tow and repair, 18:42 to ~18:44" (`Tow`, `Repair` or `Incident` otherwise; "to now" with no expected return).
+- **Look (`plan-bars.tsx`):** a hatch of the danger colour and a darker stripe toward black, outlined in the danger colour, exactly as wide as the time it covers (§8). Its title names what it held and its span: "Tow and repair, 18:42 to ~18:44" (`Tow`, `Repair` or `Incident` otherwise; "to now" with no expected return).
 - **Legend:** "Shaded: incident" becomes a hatched swatch with "Off track, tow and repair".
-- **Tests:** `barsOf` spans (ended, expected, now, a past expected return) and what each held; the mark lies on the forecast row with the hatch; suite 010 checks the mark from the tow and after the car is back.
+- **Tests:** `barsOf` spans (ended, expected, now, a past expected return) and what each held; the repair block lies on the forecast row with the hatch; suite 010 checks it from the tow and after the car is back.
 
 ## 7. The cursor and its time
 
-The second recording showed the cursor at the back of the incident's mark, as though the incident lay ahead. §6's minimum width grew a short mark forwards from the crash: on a 12 h axis a 90 s incident is about 2 units, so 12 units reach some 9 minutes past it and the cursor, seconds after the crash, sat on the mark's left edge. The mockup also labels the cursor "Now 15:11"; the chart did not.
+The second recording showed the cursor at the back of the incident's mark, as though the incident lay ahead: a minimum width grew a short mark forwards from the crash. That width is gone (§8): the repair block is drawn to scale, so while the car is out its span runs from the crash to the expected return (or to now), and the cursor is in it, or on its leading edge when the return is not known. The mockup also labels the cursor "Now 15:11"; the chart did not.
 
-| Question                        | Decision                                                                                                                                                                                                        |
-| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| How a short mark is widened     | Equally on both sides of its real span, then shifted to stay inside the chart. A span wider than the minimum is drawn at its true times.                                                                        |
-| Why that keeps the cursor in it | While the car is out, the real span runs from the crash to the expected return or now, so it contains the cursor; widening around it keeps it.                                                                  |
-| Where the time goes             | A lime "Now 15:11" pill over the cursor in the top strip, in the viewer's local time (`clock`), kept inside the chart at its edges.                                                                             |
-| The time ticks                  | Under the forecast row, as the mockup puts its time ticks; their lines still cross both rows. One every 2 h from the race start, the start included, at its time of day (`clock`, as the pill), not race hours. |
+| Question            | Decision                                                                                                                                                                                                        |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Where the time goes | A lime "Now 15:11" pill over the cursor in the top strip, in the viewer's local time (`clock`), kept inside the chart at its edges.                                                                             |
+| The time ticks      | Under the forecast row, as the mockup puts its time ticks; their lines still cross both rows. One every 2 h from the race start, the start included, at its time of day (`clock`, as the pill), not race hours. |
 
-- **`widenAround(x0, x1, min, lo, hi)`** (`schedule-view.utils.ts`): the mark's `{ x, w }`, at least `min` wide, centred on the span from `x0` to `x1`, kept between `lo` and `hi`.
 - **`plan-bars.tsx`:** the top strip holds the pill (`data-now-label`), and the cursor runs from it through both rows; a bottom strip holds the tick times. The pill and the cursor show only while now is within the race. The chart's summary ends "now 15:11".
-- **Tests:** `widenAround` (a short span centred, one at the right edge kept inside, a wide one unchanged); the view draws the pill with the time over the cursor and the tick times below the rows, and a running short incident's mark contains the cursor. Suite 010 checks during the tow that the cursor lies inside the mark.
+- **Tests:** the view draws the pill with the time over the cursor and the tick times below the rows, and a running incident's repair block holds the cursor. Suite 010 checks during the tow that the cursor lies in the repair block, or on its leading edge.
+
+## 8. The forecast row as one sequence
+
+§6 drew the incident over the slot it fell in, so the row held overlapping bars and the time the incident cost was hidden under them. The forecast row is now one sequence, left to right, and the incident is a block in it.
+
+```
+Plan      [ TK ] [ TK ] [ BM ] [ BM ] [ TK ] [ TK ] [ BM ] [ BM ]
+Forecast  [ TK ] [ TK ] [ BM ] [ BM ] [ TK ] [INC] [ TK ] [ BM ] [ BM ]
+```
+
+The gaps between race blocks stand for the normal pit stop. The repair block fills the time from the incident until the car is back on track (the tow, the slow drive back, the stop in the pits past the repair threshold), and every later block sits after it.
+
+| Question                            | Decision                                                                                                                                                                                                                    |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Why later slots already move        | `forecastOf` chains each slot from the end of the one before, and the slot under way ends at now + the laps still to drive + the repair time left, so the time lost is already in its end. Nothing changes in the forecast. |
+| How the incident joins the sequence | `barsOf` subtracts each incident span from the forecast slots it overlaps. The slot holding it becomes pieces around it (`TK`, `INC`, `TK`). A slot it does not touch is unchanged; one it crosses into is cut at its edge. |
+| Width                               | A repair block is exactly the time it covers on the scale. There is no minimum width (the cursor widening of §7 is dropped).                                                                                                |
+| Gaps                                | Race blocks keep a one-unit inset at a slot's real start and end, the pit stop. Where a slot is cut by an incident the edge is flush against the repair block: that edge is not a pit stop. A repair block has no inset.    |
+| What a piece keeps                  | Its slot number, driver, state (so a driven slot's pieces are all striped) and conflict mark, and its own label once wide enough.                                                                                           |
+| The plan row, and a previewed way   | Unchanged: the plan row never shows an incident, and a preview still replaces it. Ways to adjust will draw their own rows with these same blocks, one at a time, in a later step.                                           |
+
+- **`barsOf` (`schedule-view.utils.ts`):** `Bars.forecast` is one ordered list of slot pieces (`kind: 'slot'`, with `cutStart` and `cutEnd` set where an incident cut it) and repair blocks (`kind: 'repair'`: the former `IncidentSpan`). `Bars.incidents` and `widenAround` go.
+- **`plan-bars.tsx`:** `Block` takes `padStart` and `padEnd`; `RaceSlot` passes them from the piece's cut flags, `RepairSlot` turns both off and draws no label. The chart's summary counts the repair blocks as incidents.
+- **Tests:** `barsOf`: an incident inside one slot, across a slot boundary, two in one slot, one in a pit gap, a running one with an expected return and one without; in each, a carved slot's pieces and its repair add up to its time and later slots do not move. `plan-bars`: a repair block's width is to scale; cut edges are flush and real slot edges are inset; no two blocks on the forecast row overlap. Suite 010 asserts the same no-overlap rule on the recorded run.
+
+## 9. A long repair, shown without waiting for it
+
+Suite 010 runs a 60 s repair: a longer one is real time, and 20 minutes does not belong in every e2e run. What a long repair does to the schedule is shown by a screenshot instead, in suite 004 (the screenshot suites run only on `npm run e2e:screenshots`): Bathurst with a 30 min repair, 17:17 done and 12:43 left.
+
+- **The skip:** the simulator drives the crash, the 5 s stop, the tow and the first 20 s in the stall for real, then skips ahead (`--skip-after-s 20 --skip-left-s 763`): its own repair time jumps to 12:43 left, and it tells the server's clock to move by the same 16:57 (`POST /skip`). The browser's clock is moved by the suite (`page.clock.fastForward`).
+- **Why the server's clock, and only it:** the server stamps its race events (the tow, the pit entry) and works out "now" from its own `Date`, while the open stop's length is that "now" less the entry time. Moving only the simulator's frame times would leave a stop 19 minutes old next to a tow stamped now; and a jump in the frame times reads as a gap in the telemetry, which resets the stop under way. So the frame times stay continuous.
+- **The shim** (`e2e/Environment/clock.mjs`): loaded into the API server only, in the e2e config's command. It wraps `Date`; timers still run in real time. The suite puts the clock back after it (`afterAll`), since the skew would carry into the suites that follow. Bathurst's own records keep the skewed times, so the step is the last one that uses it.
+- **Checked:** the repair tile is lit with 12 minutes left, the race is off plan with Ways to adjust showing its default, and the cursor stands about half way along the repair block. `Docs/screenshots/race-control-schedule-repair-desktop.png` is the result.
 
 ## Results
 
