@@ -2,15 +2,19 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   analyse,
+  anonymiseRecording,
   buildSamples,
   carSeries,
   countdownRuns,
   decodeField,
   estimateTrackLengthM,
   ibtCountdowns,
+  keepFields,
   readRecording,
+  thinRecording,
   trimRecording,
 } from './lib/scenario-analysis.mjs';
+import { APP_FIELDS } from './lib/app-fields.mjs';
 import { driving, makeRecording, scripts, T0, TRACK_M } from './lib/synthetic-run.mjs';
 
 const analyseRun = (script, opts) => analyse(readRecording(makeRecording(script, opts)));
@@ -223,6 +227,72 @@ describe('a stretch with no entries (the driver in the lobby)', () => {
   });
   it('is not counted as time seen in the stall', () => {
     near(r.stallDwells[0].unseenS, 10, 0.2, 'unseen time in the dwell');
+  });
+});
+
+describe('cutting a fixture', () => {
+  const outOfCar = (t) => (t >= 30 && t < 40 ? { ...driving, out: true } : driving);
+  const lines = makeRecording(outOfCar, { durationS: 60 });
+  it('marks the driver leaving and returning the car', () => {
+    const r = analyse(readRecording(lines));
+    const at = (kind) => r.anchors.find((a) => a.kind === kind)?.time;
+    near(at('out_of_car'), 30, 0.1, 'out of the car');
+    near(at('in_car'), 40, 0.1, 'back in the car');
+    assert.equal(r.anchors.filter((a) => a.kind === 'repair_end').length, 0);
+  });
+  it('keeps only the named fields, and a field the entry lacked stays lacking', () => {
+    const withExtra = lines.map((l) =>
+      l.fields ? { ...l, fields: { ...l.fields, SomethingElse: '1' } } : l,
+    );
+    const kept = keepFields(withExtra, APP_FIELDS).filter((l) => l.fields);
+    assert.ok(kept.every((l) => !('SomethingElse' in l.fields)));
+    const out = kept.find((l) => l.kind === 'live_entry' && l.fields.IsOnTrack === 'false');
+    assert.ok(!('Speed' in out.fields), 'Speed was not sent while out of the car');
+    assert.ok('PlayerCarTowTime' in out.fields, 'the tow time is Client scope: still sent');
+  });
+  it('thins a quiet stretch but keeps full rate around a change', () => {
+    const thin = thinRecording(lines);
+    const live = (ls) => ls.filter((l) => l.kind === 'live_entry');
+    assert.ok(live(thin).length < live(lines).length * 0.4, 'a quiet minute thins hard');
+    const near30 = live(thin).filter((l) => Math.abs((Number(l.fields._ts) - T0) / 1000 - 30) < 1);
+    assert.ok(near30.length > 50, `full rate around the change: ${near30.length}`);
+  });
+  it('replaces the driver and client identity, and leaves the telemetry as recorded', () => {
+    const lines = [
+      {
+        t: 1,
+        kind: 'session_event',
+        payload: {
+          client_id: 'abc',
+          drivers: [
+            {
+              car_idx: 0,
+              user_name: 'A Person',
+              team_name: 'A Person',
+              abbrev_name: 'Person',
+              user_id: 841653,
+              car_number: '64',
+            },
+          ],
+        },
+      },
+      { t: 2, kind: 'connection', payload: { status: 'Connected', client_id: 'abc' } },
+      { t: 3, kind: 'live_entry', id: '1-0', fields: { _ts: '3', _client: 'abc', Speed: '12.5' } },
+    ];
+    const out = anonymiseRecording(lines);
+    const text = JSON.stringify(out);
+    for (const secret of ['A Person', 'Person"', '841653', 'abc'])
+      assert.ok(!text.includes(secret), `${secret} is still there`);
+    assert.equal(out[0].payload.drivers[0].car_number, '64');
+    assert.equal(out[2].fields.Speed, '12.5');
+  });
+  it('a thinned cut still reads as the same incident', () => {
+    const crash = makeRecording(scripts.crash);
+    const cut = thinRecording(keepFields(crash, APP_FIELDS));
+    const r = analyse(readRecording(cut));
+    assert.equal(r.incidents.length, 1);
+    near(r.incidents[0].direct.towed.start, 25, 0.2, 'tow start');
+    near(r.incidents[0].direct.rejoinAt, 80, 1.5, 'rejoin');
   });
 });
 

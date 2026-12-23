@@ -78,18 +78,23 @@ export function makeRecording(script, { durationS = 100, direct = true } = {}) {
       CarIdxLapDistPct: dist.map((d) => Number(d.toFixed(5))),
       CarIdxTrackSurface: [p.surface, 3, 3, 3],
     };
-    if (direct)
+    // `out: true` is the driver out of the car: the client keeps its Client-scope fields and drops the rest.
+    if (direct) {
       Object.assign(live, {
-        IsOnTrack: true,
-        OnPitRoad: p.onPit,
-        PlayerCarInPitStall: p.inStall === true,
-        PitstopActive: p.inStall === true,
+        IsOnTrack: p.out !== true,
         PlayerCarMyIncidentCount: p.incidents ?? 0,
         PlayerCarTeamIncidentCount: p.incidents ?? 0,
-        PlayerCarDriverIncidentCount: p.incidents ?? 0,
         PlayerCarTowTime: (p.tow ?? 0).toFixed(2),
-        Speed: p.speed.toFixed(2),
       });
+      if (p.out !== true)
+        Object.assign(live, {
+          OnPitRoad: p.onPit,
+          PlayerCarInPitStall: p.inStall === true,
+          PitstopActive: p.inStall === true,
+          PlayerCarDriverIncidentCount: p.incidents ?? 0,
+          Speed: p.speed.toFixed(2),
+        });
+    }
     lines.push({ t: ts + 3, kind: 'live_entry', id: `${ts}-0`, fields: wire(live) });
     if (tick % 4 === 0) {
       const session = {
@@ -97,7 +102,7 @@ export function makeRecording(script, { durationS = 100, direct = true } = {}) {
         CarIdxOnPitRoad: [p.onPit ? 1 : 0, 0, 0, 0],
         CarIdxLapCompleted: [3, 3, 3, 3],
       };
-      if (direct)
+      if (direct && p.out !== true)
         Object.assign(session, {
           PitRepairLeft: (p.repair ?? 0).toFixed(2),
           PitOptRepairLeft: '0',

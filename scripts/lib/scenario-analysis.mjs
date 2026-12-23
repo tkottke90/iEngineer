@@ -575,6 +575,8 @@ export function findAnchors(samples, carIdx, series) {
   let prevCounts = null;
   let prevTow = 0;
   let prevRepair = 0;
+  let prevOpt = 0;
+  let prevOnTrack = null;
   let prevSurface = null;
   let prevStall = null;
   let prevPit = null;
@@ -609,6 +611,22 @@ export function findAnchors(samples, carIdx, series) {
     if (repair === 0 && prevRepair > 0)
       anchors.push({ kind: 'repair_end', time: s.time, detail: 'PitRepairLeft 0' });
     prevRepair = repair;
+
+    const onTrack = s.live.IsOnTrack;
+    if (typeof onTrack === 'boolean') {
+      if (prevOnTrack !== null && onTrack !== prevOnTrack)
+        anchors.push({
+          kind: onTrack ? 'in_car' : 'out_of_car',
+          time: s.time,
+          detail: `IsOnTrack ${onTrack}`,
+        });
+      prevOnTrack = onTrack;
+    }
+
+    const opt = num(s.session.PitOptRepairLeft) ?? prevOpt;
+    if (opt === 0 && prevOpt > 0)
+      anchors.push({ kind: 'opt_end', time: s.time, detail: 'PitOptRepairLeft 0' });
+    prevOpt = opt;
 
     const stall = s.live.PlayerCarInPitStall;
     if (stall !== undefined && stall !== null && prevStall !== null && stall !== prevStall)
@@ -731,7 +749,7 @@ export function analyse(recording, opts = {}) {
   const series = carSeries(samples, carIdx, trackM, opts.windowS);
   const direct = directIncidents(samples, opts);
   const inferred = inferIncidents(series, opts);
-  const gaps = entryGaps(entries);
+  const gaps = entryGaps(entries, opts.gapMinS);
   const dwells = stallDwells(series, inferred, opts).map((d) => ({
     ...d,
     unseenS: gaps.reduce(
@@ -909,6 +927,120 @@ export function renderMarkdown(r, title = 'Scenario report') {
 }
 
 // ---------------------------------------------------------------- fixtures and the .ibt
+
+/** The entries with only the named fields. A field an entry lacks stays lacking (the driver out of the car). */
+export function keepFields(lines, allowed) {
+  return lines.map((p) => {
+    if (p.kind !== 'live_entry' && p.kind !== 'session_entry') return p;
+    return {
+      ...p,
+      fields: Object.fromEntries(Object.entries(p.fields).filter(([k]) => allowed.has(k))),
+    };
+  });
+}
+
+/**
+ * A recording made safe to commit: the driver's name, team and iRacing id, and the client's id, are
+ * replaced (the other drivers are the game's AI). Everything telemetry stays as recorded.
+ */
+export function anonymiseRecording(lines) {
+  const CLIENT = 'fixture-client';
+  return lines.map((p) => {
+    if (p.kind === 'live_entry' || p.kind === 'session_entry') {
+      return '_client' in p.fields ? { ...p, fields: { ...p.fields, _client: CLIENT } } : p;
+    }
+    if (p.kind === 'connection') return { ...p, payload: { ...p.payload, client_id: CLIENT } };
+    if (p.kind !== 'session_event') return p;
+    const drivers = p.payload.drivers?.map((d) => {
+      const { abbrev_name: _abbrev, ...rest } = d;
+      return {
+        ...rest,
+        user_name: `Driver ${d.car_idx}`,
+        team_name: `Driver ${d.car_idx}`,
+        user_id: 1000 + d.car_idx,
+      };
+    });
+    return { ...p, payload: { ...p.payload, client_id: CLIENT, drivers } };
+  });
+}
+
+const positive = (v) => v !== undefined && v !== '' && Number(v) > 0;
+const at = (json, i) => {
+  try {
+    return JSON.parse(json)?.[i];
+  } catch {
+    return undefined;
+  }
+};
+/** What an entry says about the state of the player's incident, not its continuous values. */
+function stateOf(p, carIdx) {
+  const f = p.fields;
+  return JSON.stringify(
+    p.kind === 'live_entry'
+      ? [
+          'Speed' in f,
+          f.IsOnTrack,
+          f.OnPitRoad,
+          f.PlayerCarInPitStall,
+          f.PitstopActive,
+          f.PlayerCarMyIncidentCount,
+          f.PlayerCarTeamIncidentCount,
+          f.PlayerCarDriverIncidentCount,
+          positive(f.PlayerCarTowTime),
+          at(f.CarIdxTrackSurface, carIdx),
+          f.SessionState,
+        ]
+      : [
+          'PitRepairLeft' in f,
+          positive(f.PitRepairLeft),
+          positive(f.PitOptRepairLeft),
+          at(f.CarIdxOnPitRoad, carIdx),
+        ],
+  );
+}
+
+/**
+ * Drops entries where nothing changes: full rate within `aroundS` of any change of state (the
+ * car's flags, surface, the counters starting or ending, fields appearing or going), otherwise at
+ * most one entry per `everyS` per stream. Only the player's car counts as a change: the other cars
+ * move all the time. The entries keep their `_ts`, so the timing stays real.
+ */
+export function thinRecording(lines, { aroundS = 1.5, everyS = 2 } = {}) {
+  const carIdx = Number(
+    lines.find((p) => p.kind === 'live_entry' && p.fields.PlayerCarIdx !== undefined)?.fields
+      .PlayerCarIdx ?? 0,
+  );
+  const msOf = (p) => (Number(p.fields?._ts) > 0 ? Number(p.fields._ts) : p.t);
+  const isEntry = (p) => p.kind === 'live_entry' || p.kind === 'session_entry';
+  const changes = [];
+  const last = new Map();
+  for (const p of lines) {
+    if (!isEntry(p)) continue;
+    const state = stateOf(p, carIdx);
+    if (last.has(p.kind) && last.get(p.kind) !== state) changes.push(msOf(p));
+    last.set(p.kind, state);
+  }
+  const keptAt = new Map();
+  // The client repeats the session info (the driver list) on every update; keep it when it changes.
+  let lastInfo = null;
+  return lines.filter((p) => {
+    if (p.kind === 'session_event') {
+      const info = JSON.stringify({ ...p.payload, ts: 0, wall_clock_time: 0 });
+      if (info === lastInfo) return false;
+      lastInfo = info;
+      return true;
+    }
+    if (!isEntry(p)) return true;
+    const ms = msOf(p);
+    const near = changes.some((c) => Math.abs(c - ms) <= aroundS * 1000);
+    const prev = keptAt.get(p.kind);
+    if (near || prev === undefined || ms - prev >= everyS * 1000) {
+      keptAt.set(p.kind, ms);
+      return true;
+    }
+    return false;
+  });
+}
 
 /**
  * The lines of a recording inside [fromS, toS] (seconds from its first entry), for a fixture:

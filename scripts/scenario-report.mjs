@@ -19,24 +19,34 @@
  *                     repair, or a number of seconds into the recording [contact]
  *   --before S        seconds of the fixture before the anchor [10]
  *   --after S         seconds of the fixture after the anchor [50]
+ *   --keep-fields     the fixture keeps only the fields the server decodes (scripts/lib/app-fields.mjs, less its bulky arrays)
+ *   --anonymise       the fixture has the driver's name and ids, and the client id, replaced
+ *   --thin            the fixture drops entries where nothing changes (1 per second, full rate near a change)
+ *   --labels-out F    write the fixture's phase times, read from the fixture itself, to F as JSON
  */
 import { closeSync, mkdirSync, openSync, readFileSync, readSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import {
   analyse,
+  anonymiseRecording,
   ibtCountdowns,
+  keepFields,
   readRecording,
   renderMarkdown,
+  thinRecording,
   trimRecording,
 } from './lib/scenario-analysis.mjs';
+import { FIXTURE_FIELDS } from './lib/app-fields.mjs';
 
 const argv = process.argv.slice(2);
 const flags = new Map();
+const SWITCHES = new Set(['keep-fields', 'thin', 'anonymise']);
 let file = null;
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i];
   if (a === '-h' || a === '--help') usage(0);
-  if (a.startsWith('--')) {
+  if (a.startsWith('--') && SWITCHES.has(a.slice(2))) flags.set(a.slice(2), true);
+  else if (a.startsWith('--')) {
     if (i + 1 >= argv.length) fail(`${a} needs a value`);
     flags.set(a.slice(2), argv[++i]);
   } else if (!file) file = a;
@@ -50,7 +60,7 @@ function fail(msg) {
 }
 function usage(code) {
   console.error(
-    'usage: node scripts/scenario-report.mjs <recording.jsonl> [--car N] [--track-m M] [--ibt DIR] [--out DIR] [--fixture-out FILE --around contact|tow|repair|SECONDS --before S --after S]',
+    'usage: node scripts/scenario-report.mjs <recording.jsonl> [--car N] [--track-m M] [--ibt DIR] [--out DIR] [--fixture-out FILE --around contact|tow|repair|SECONDS --before S --after S [--keep-fields] [--thin] [--anonymise] [--labels-out FILE]]',
   );
   process.exit(code);
 }
@@ -122,8 +132,26 @@ if (flags.has('fixture-out')) {
   }
   const before = numFlag('before', 10);
   const after = numFlag('after', 50);
-  const trimmed = trimRecording(lines, Math.max(0, at - before), at + after);
+  let trimmed = trimRecording(lines, Math.max(0, at - before), at + after);
+  if (flags.has('keep-fields')) trimmed = keepFields(trimmed, FIXTURE_FIELDS);
+  if (flags.has('thin')) trimmed = thinRecording(trimmed);
+  if (flags.has('anonymise')) trimmed = anonymiseRecording(trimmed);
   writeFileSync(flags.get('fixture-out'), `${trimmed.map((l) => JSON.stringify(l)).join('\n')}\n`);
+  if (flags.has('labels-out')) {
+    // Read back from the fixture itself, so the times are in its own frame (seconds from its first entry).
+    const own = analyse(readRecording(trimmed), {
+      carIdx: report.carIdx,
+      trackM: report.trackM,
+      gapMinS: 5, // a thinned fixture has 2 s between quiet entries
+    });
+    const labels = {
+      source: { recording: basename(file), fromS: Math.max(0, at - before), toS: at + after },
+      durationS: own.durationS,
+      anchors: own.anchors.map((a) => ({ ...a, time: Number(a.time.toFixed(2)) })),
+      gaps: own.gaps.map((g) => ({ from: Number(g.from.toFixed(2)), to: Number(g.to.toFixed(2)) })),
+    };
+    writeFileSync(flags.get('labels-out'), `${JSON.stringify(labels, null, 2)}\n`);
+  }
   console.error(
     `scenario-report: wrote ${trimmed.length} lines to ${flags.get('fixture-out')} (${before} s before, ${after} s after ${around} at ${at.toFixed(1)} s)`,
   );
