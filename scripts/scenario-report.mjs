@@ -20,7 +20,7 @@
  *   --before S        seconds of the fixture before the anchor [10]
  *   --after S         seconds of the fixture after the anchor [50]
  */
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { closeSync, mkdirSync, openSync, readFileSync, readSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import {
   analyse,
@@ -54,6 +54,27 @@ function usage(code) {
   );
   process.exit(code);
 }
+/** In chunks: a long recording is larger than the one string readFileSync(…, 'utf8') can return. */
+function readLines(path) {
+  const fd = openSync(path, 'r');
+  const buf = Buffer.alloc(1 << 24);
+  const out = [];
+  let rest = Buffer.alloc(0);
+  try {
+    for (let n; (n = readSync(fd, buf, 0, buf.length, null)) > 0; ) {
+      let chunk = Buffer.concat([rest, buf.subarray(0, n)]);
+      for (let nl; (nl = chunk.indexOf(10)) >= 0; chunk = chunk.subarray(nl + 1)) {
+        const line = chunk.toString('utf8', 0, nl);
+        if (line.trim()) out.push(line);
+      }
+      rest = Buffer.from(chunk);
+    }
+  } finally {
+    closeSync(fd);
+  }
+  if (rest.length && rest.toString('utf8').trim()) out.push(rest.toString('utf8'));
+  return out;
+}
 const numFlag = (name, def) => {
   if (!flags.has(name)) return def;
   const v = Number(flags.get(name));
@@ -61,9 +82,7 @@ const numFlag = (name, def) => {
   return v;
 };
 
-const lines = readFileSync(file, 'utf8')
-  .split('\n')
-  .filter((l) => l.trim());
+const lines = readLines(file);
 const recording = readRecording(lines);
 const report = analyse(recording, {
   carIdx: flags.has('car') ? numFlag('car') : undefined,

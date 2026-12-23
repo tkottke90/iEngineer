@@ -13,12 +13,23 @@ export const driving = { speed: 55, surface: 3, onPit: false };
 
 /** The player's car as a function of the second, for each scenario. */
 export const scripts = {
-  // Crash at 20 s, stopped to 25 s, towed to 45 s, repaired in its stall to 75 s, back on track at 80 s.
+  // Crash at 20 s, stopped to 25 s, then (as in the staged runs) out of the world for 0.2 s and in
+  // its stall, where the tow counts down to 45 s and the repair to 75 s; back on track at 80 s.
   crash(t) {
     if (t < 20) return driving;
     const inc = { incidents: 4 };
     if (t < 25) return { ...inc, speed: 0, surface: 0, onPit: false };
-    if (t < 45) return { ...inc, speed: 0, surface: -1, onPit: false, tow: 45 - t };
+    if (t < 25.2) return { ...inc, speed: 0, surface: -1, onPit: false, tow: 45 - t };
+    if (t < 45)
+      return {
+        ...inc,
+        pct: 0.97,
+        speed: 0,
+        surface: 1,
+        onPit: true,
+        inStall: true,
+        tow: 45 - t,
+      };
     if (t < 75)
       return {
         ...inc,

@@ -25,6 +25,11 @@ export const DEFAULTS = {
   stopMinS: 3,
   /** A stall dwell longer than this is flagged as a probable repair even with no incident before it. */
   longDwellS: 90,
+  /** A long stall dwell this soon after a car recovered from an incident is its repair. */
+  linkS: 300,
+  /** An inferred incident belongs to a direct one when it stopped no more than this before it, or this long after it. A tow is the driver's choice, so the wait can be long. */
+  matchBeforeS: 5,
+  matchAfterS: 180,
   /** Track length when it cannot be estimated from the player's Speed. */
   fallbackTrackM: 5000,
 };
@@ -185,11 +190,23 @@ export function carSeries(samples, carIdx, trackM, windowS = DEFAULTS.windowS) {
 
 // ---------------------------------------------------------------- inferred view
 
+/** The car is in its stall without having come through the approach to the pits. */
+const arrivedByTeleport = (prev, s) =>
+  s.surface === SURFACE.inPitStall &&
+  prev !== undefined &&
+  prev.surface !== SURFACE.inPitStall &&
+  prev.surface !== SURFACE.approachingPits &&
+  !prev.onPit;
+
 /**
  * Incidents seen in one car's CarIdx series alone. An incident opens when a car that has been
- * moving stops on track for `stopMinS` (or vanishes from the world), and closes when it is
- * moving on track again. Its outcome is 'recovered' (no tow, no stall), 'pitted' (a stall
- * with no tow) or 'towed' (it left the world); 'open' while it is still going on.
+ * moving stops on track for `stopMinS`, vanishes from the world, or turns up in its stall
+ * without driving there. It closes when the car is moving on track again. Its outcome is
+ * 'recovered' (no tow, no stall), 'pitted' (a stall with no tow) or 'towed' (it left the world
+ * or arrived in the stall by itself); 'open' while it is still going on. The stall says how the
+ * car arrived (`arrivedBy`: 'teleport' after a tow, 'drove'). The tow's wait and the repair
+ * after it both happen in the stall, so the stall's end is all the CarIdx data shows of them;
+ * `linkPitRepairs` adds a repair the car drove in for.
  */
 export function inferIncidents(series, opts = {}) {
   const o = { ...DEFAULTS, ...opts };
@@ -203,7 +220,8 @@ export function inferIncidents(series, opts = {}) {
   const onTrackish = (s) =>
     (s.surface === SURFACE.onTrack || s.surface === SURFACE.offTrack) && !s.onPit;
 
-  for (const s of series) {
+  for (const [k, s] of series.entries()) {
+    const prev = series[k - 1];
     const moving = s.speed !== null && Math.abs(s.speed) > o.movingMps;
     const stopped = s.speed !== null && Math.abs(s.speed) < o.stoppedMps;
 
@@ -241,19 +259,45 @@ export function inferIncidents(series, opts = {}) {
         };
         incidents.push(cur);
       }
+      // A tow puts the car in its stall at once, from the track: it never passes the
+      // approach to the pits, which is where every stop it drives to goes through.
+      if (!cur && arrivedByTeleport(prev, s) && lastMoving !== null) {
+        cur = {
+          contactAt: lastMoving,
+          stoppedAt: null,
+          opened: 'teleport',
+          towed: { start: s.time, end: null },
+          stall: null,
+          rejoinAt: null,
+          outcome: 'towed',
+        };
+        incidents.push(cur);
+      }
       if (!cur) continue;
     }
 
     if (s.surface === SURFACE.notInWorld) {
-      cur.towed ??= { start: s.time, end: null };
-      cur.outcome = 'towed';
+      // Leaving the world from the stall ends the stall; otherwise it is the tow beginning.
+      if (cur.stall) cur.stall.end ??= s.time;
+      else {
+        cur.towed ??= { start: s.time, end: null };
+        cur.outcome = 'towed';
+      }
       movingSince = null;
       continue;
     }
-    if (cur.towed && cur.towed.end === null) cur.towed.end = s.time;
+    // A tow that ends in the stall has no end the CarIdx data shows: the wait is in the stall.
+    if (cur.towed && cur.towed.end === null && !cur.stall && !stalled(s)) cur.towed.end = s.time;
 
     if (stalled(s) || (s.onPit && stopped)) {
-      cur.stall ??= { start: s.time, end: null };
+      if (!cur.stall) {
+        const teleported = arrivedByTeleport(prev, s) || cur.towed !== null;
+        if (teleported) {
+          cur.towed ??= { start: s.time, end: null };
+          cur.outcome = 'towed';
+        }
+        cur.stall = { start: s.time, end: null, arrivedBy: teleported ? 'teleport' : 'drove' };
+      }
       if (cur.outcome === 'open') cur.outcome = 'pitted';
       movingSince = null;
       continue;
@@ -271,6 +315,50 @@ export function inferIncidents(series, opts = {}) {
         movingSince = null;
       }
     } else movingSince = null;
+  }
+  return incidents;
+}
+
+/** When the car is next moving on track for 2 s at or after `from`, else null. */
+function rejoinAfter(series, from, o) {
+  let since = null;
+  for (const s of series) {
+    if (s.time < from) continue;
+    const moving = s.speed !== null && Math.abs(s.speed) > o.movingMps;
+    if ((s.surface === SURFACE.onTrack || s.surface === SURFACE.offTrack) && !s.onPit && moving) {
+      since ??= s.time;
+      if (s.time - since >= 2) return since;
+    } else since = null;
+  }
+  return null;
+}
+
+/**
+ * A car that is damaged but can drive recovers on track, then pits for the repair. Such an
+ * incident has no stall of its own; the first dwell longer than a normal stop that starts within
+ * `linkS` of its recovery, before the next incident, is its repair. The incident becomes
+ * 'pitted' with the stall (arrived by driving), and its rejoin is the one after the stall.
+ */
+export function linkPitRepairs(series, incidents, dwells, opts = {}) {
+  const o = { ...DEFAULTS, ...opts };
+  const claimed = new Set(incidents.filter((i) => i.stall).map((i) => i.stall.start));
+  for (const [n, inc] of incidents.entries()) {
+    if (inc.stall || inc.rejoinAt === null) continue;
+    const next = incidents[n + 1]?.contactAt ?? Infinity;
+    const dwell = dwells.find(
+      (d) =>
+        d.longDwell &&
+        !claimed.has(d.start) &&
+        d.start >= inc.rejoinAt &&
+        d.start - inc.rejoinAt <= o.linkS &&
+        d.start < next,
+    );
+    if (!dwell) continue;
+    claimed.add(dwell.start);
+    inc.recoveredAt = inc.rejoinAt;
+    inc.stall = { start: dwell.start, end: dwell.end, arrivedBy: 'drove', linked: true };
+    inc.outcome = 'pitted';
+    inc.rejoinAt = dwell.end === null ? null : rejoinAfter(series, dwell.end, o);
   }
   return incidents;
 }
@@ -326,6 +414,7 @@ export function directIncidents(samples, opts = {}) {
         contactAt: s.time,
         stoppedAt: null,
         towed: null,
+        stall: null,
         repair: null,
         rejoinAt: null,
         repairPeak: null,
@@ -345,6 +434,9 @@ export function directIncidents(samples, opts = {}) {
 
     const left = repairOf(s);
     if (left !== null && left > (cur.repairPeak ?? 0)) cur.repairPeak = left;
+    if (s.live.PlayerCarInPitStall === true) cur.stall ??= { start: s.time, end: null };
+    else if (cur.stall && cur.stall.end === null && s.live.PlayerCarInPitStall === false)
+      cur.stall.end = s.time;
     const inStall = s.live.PlayerCarInPitStall === true || s.live.PitstopActive === true;
     if (!cur.repair && inStall && left !== null && left > 0)
       cur.repair = { start: s.time, end: null, leftAtStart: left };
@@ -356,8 +448,7 @@ export function directIncidents(samples, opts = {}) {
       cur.repair.end = s.time;
 
     if (
-      cur.repair &&
-      cur.repair.end !== null &&
+      cur.stall?.end != null &&
       cur.rejoinAt === null &&
       s.live.OnPitRoad === false &&
       speed !== null &&
@@ -381,22 +472,35 @@ export function compareIncident(direct, inferred) {
   return [
     pair('stopped', direct.stoppedAt, inferred.stoppedAt),
     pair('towStart', direct.towed?.start, inferred.towed?.start),
+    // The tow's end and the repair's end happen in the stall: CarIdx shows only the car leaving it.
     pair('towEnd', direct.towed?.end, inferred.towed?.end),
-    pair('repairStart', direct.repair?.start, inferred.stall?.start),
-    pair('repairEnd', direct.repair?.end, inferred.stall?.end),
+    pair('stallIn', direct.stall?.start, inferred.stall?.start),
+    pair(
+      'repairStart',
+      direct.repair?.start,
+      inferred.stall?.arrivedBy === 'drove' ? inferred.stall.start : null,
+    ),
+    pair('repairEnd', direct.repair?.end, null),
+    pair('stallOut', direct.stall?.end, inferred.stall?.end),
     pair('rejoin', direct.rejoinAt, inferred.rejoinAt),
   ];
 }
 
-/** Pairs each direct incident with the inferred one that opened nearest after (or before) it. */
-export function matchIncidents(direct, inferred, withinS = 30) {
+/**
+ * Pairs each direct incident with the inferred one that stopped nearest after it (up to
+ * `matchAfterS`, since a tow is the driver's choice and the car can sit a while) or just before.
+ */
+export function matchIncidents(direct, inferred, opts = {}) {
+  const o = { ...DEFAULTS, ...opts };
   const used = new Set();
   return direct.map((d) => {
     let best = null;
     for (const [idx, i] of inferred.entries()) {
       if (used.has(idx)) continue;
-      const dist = Math.abs((i.stoppedAt ?? i.contactAt) - d.contactAt);
-      if (dist <= withinS && (!best || dist < best.dist)) best = { idx, dist, i };
+      const after = (i.stoppedAt ?? i.towed?.start ?? i.contactAt) - d.contactAt;
+      if (after < -o.matchBeforeS || after > o.matchAfterS) continue;
+      const dist = Math.abs(after);
+      if (!best || dist < best.dist) best = { idx, dist, i };
     }
     if (best) used.add(best.idx);
     return { direct: d, inferred: best?.i ?? null };
@@ -613,8 +717,31 @@ export function analyse(recording, opts = {}) {
   const series = carSeries(samples, carIdx, trackM, opts.windowS);
   const direct = directIncidents(samples, opts);
   const inferred = inferIncidents(series, opts);
-  const matched = matchIncidents(direct, inferred);
   const dwells = stallDwells(series, inferred, opts);
+  linkPitRepairs(series, inferred, dwells, opts);
+  const matched = matchIncidents(direct, inferred, opts);
+  // A car that never stopped on track (it hit on pit road) is seen only as a long dwell.
+  const o = { ...DEFAULTS, ...opts };
+  for (const m of matched) {
+    if (m.inferred) continue;
+    const dwell = dwells.find(
+      (d) =>
+        d.longDwell &&
+        !inferred.some((i) => i.stall?.start === d.start) &&
+        d.start - m.direct.contactAt >= -o.matchBeforeS &&
+        d.start - m.direct.contactAt <= o.linkS,
+    );
+    if (!dwell) continue;
+    m.inferred = {
+      contactAt: dwell.start,
+      stoppedAt: null,
+      opened: 'dwell',
+      towed: null,
+      stall: { start: dwell.start, end: dwell.end, arrivedBy: 'drove' },
+      rejoinAt: dwell.end === null ? null : rejoinAfter(series, dwell.end, o),
+      outcome: 'pitted',
+    };
+  }
   const anchors = findAnchors(samples, carIdx, series);
   const countdowns = {};
   for (const [name, stream] of [
@@ -681,7 +808,7 @@ export function renderMarkdown(r, title = 'Scenario report') {
     if (!inc.comparison) L.push('The inferred rules saw nothing for this one.', '');
     else {
       L.push(
-        `Inferred outcome: **${inc.inferred.outcome}**.`,
+        `Inferred outcome: **${inc.inferred.outcome}**, opened by ${inc.inferred.opened}${inc.inferred.stall ? `, stall reached by ${inc.inferred.stall.arrivedBy === 'drove' ? 'driving' : 'a tow'}${inc.inferred.stall.linked ? ` (a long dwell after recovering at ${f1(inc.inferred.recoveredAt)} s)` : ''}` : ''}.`,
         '',
         '| Phase | Direct (s) | Inferred (s) | Lag (s) |',
         '| --- | --- | --- | --- |',
@@ -702,7 +829,7 @@ export function renderMarkdown(r, title = 'Scenario report') {
     );
     for (const i of r.inferredOnly)
       L.push(
-        `| ${f1(i.stoppedAt ?? i.contactAt)} | ${i.outcome} | ${i.opened} | ${i.towed ? `${f1(i.towed.start)}–${f1(i.towed.end)}` : '–'} | ${i.stall ? `${f1(i.stall.start)}–${f1(i.stall.end)}` : '–'} |`,
+        `| ${f1(i.stoppedAt ?? i.contactAt)} | ${i.outcome} | ${i.opened} | ${i.towed ? `${f1(i.towed.start)}–${f1(i.towed.end)}` : '–'} | ${i.stall ? `${f1(i.stall.start)}–${f1(i.stall.end)} (${i.stall.arrivedBy})` : '–'} |`,
       );
     L.push('');
   }

@@ -64,7 +64,7 @@ describe('derived speed', () => {
   it('has no speed for a car that is not in the world', () => {
     const crash = buildSamples(readRecording(makeRecording(scripts.crash)).entries);
     const series = carSeries(crash, 0, TRACK_M);
-    const towed = series.find((s) => s.time > 30);
+    const towed = series.find((s) => s.surface === -1);
     assert.equal(towed.surface, -1);
     assert.equal(towed.speed, null);
   });
@@ -89,18 +89,22 @@ describe('a crash, tow, repair and rejoin', () => {
     assert.equal(inferred.outcome, 'towed');
     near(direct.towed.start, 25, 0.1, 'direct tow start');
     near(inferred.towed.start, 25, 0.1, 'inferred tow start');
-    near(inferred.towed.end, 45, 0.1, 'inferred tow end');
+    assert.equal(inferred.towed.end, null, 'the tow wait is in the stall: no end to see');
+    assert.equal(inferred.stall.arrivedBy, 'teleport');
     assert.equal(direct.repairPeak, 30);
   });
-  it('agrees on every phase to within two seconds', () => {
-    for (const c of r.incidents[0].comparison) {
-      assert.notEqual(c.inferred, null, `${c.name} is missing from the inferred view`);
-      near(c.lagS, 0, 2, `${c.name} lag`);
+  it('agrees to within two seconds on every phase CarIdx can show', () => {
+    const rows = Object.fromEntries(r.incidents[0].comparison.map((c) => [c.name, c]));
+    for (const name of ['stopped', 'towStart', 'stallIn', 'stallOut', 'rejoin']) {
+      assert.notEqual(rows[name].inferred, null, `${name} is missing from the inferred view`);
+      near(rows[name].lagS, 0, 2, `${name} lag`);
     }
+    for (const name of ['towEnd', 'repairStart', 'repairEnd'])
+      assert.equal(rows[name].inferred, null, `${name} is not visible in CarIdx`);
   });
   it('sees the repair as a stall dwell that followed a tow', () => {
     assert.equal(r.stallDwells.length, 1);
-    near(r.stallDwells[0].duration, 31, 2, 'dwell');
+    near(r.stallDwells[0].duration, 50, 2, 'dwell');
     assert.equal(r.stallDwells[0].afterTow, true);
   });
   it('reads the counting variables: seconds, counting down', () => {
@@ -132,8 +136,65 @@ describe('with only the CarIdx entries (a teammate driving)', () => {
     const [inc] = r.inferredOnly;
     assert.equal(inc.outcome, 'towed');
     near(inc.towed.start, 25, 0.1, 'tow start');
-    near(inc.stall.start, 45, 0.1, 'stall start');
+    near(inc.stall.start, 25.2, 0.1, 'stall start');
     near(inc.rejoinAt, 80, 1.5, 'rejoin');
+  });
+});
+
+describe('patterns seen in the staged runs', () => {
+  const inStall = { pct: 0.97, speed: 0, surface: 1, onPit: true, inStall: true };
+  it('a tow from the track straight into the stall is an incident of its own', () => {
+    const r = analyseRun((t) => (t < 20 ? driving : { ...inStall, incidents: 2, tow: 60 - t }), {
+      durationS: 60,
+    });
+    assert.equal(r.inferredOnly.length + r.incidents.filter((i) => i.inferred).length, 1);
+    const inc = r.incidents[0].inferred;
+    assert.equal(inc.opened, 'teleport');
+    assert.equal(inc.outcome, 'towed');
+    assert.equal(inc.stall.arrivedBy, 'teleport');
+  });
+  it('matches a direct contact to the stop that comes up to 3 minutes later', () => {
+    const late = (t) => {
+      if (t < 20) return driving;
+      if (t < 60) return { ...driving, incidents: 4 };
+      if (t < 70) return { speed: 0, surface: 0, onPit: false, incidents: 4 };
+      return { ...inStall, incidents: 4, tow: 100 - t };
+    };
+    const r = analyseRun(late, { durationS: 100 });
+    assert.equal(r.incidents.length, 1);
+    assert.ok(r.incidents[0].inferred, 'the stop 40 s after the contact is the same incident');
+    assert.equal(r.incidents[0].inferred.outcome, 'towed');
+  });
+  it('a car that recovers and then sits in the stall for a long repair was pitted for it', () => {
+    const drivenIn = (t) => {
+      if (t < 20) return driving;
+      if (t < 25) return { speed: 0, surface: 0, onPit: false, incidents: 4 };
+      if (t < 40) return { ...driving, incidents: 4 };
+      if (t < 42) return { speed: 20, surface: 2, onPit: true, incidents: 4 };
+      if (t < 160) return { ...inStall, incidents: 4, repair: 160 - t };
+      if (t < 164) return { speed: (t - 160) * 5, surface: 2, onPit: true, incidents: 4 };
+      return { ...driving, incidents: 4 };
+    };
+    const r = analyseRun(drivenIn, { durationS: 200 });
+    const { direct, inferred } = r.incidents[0];
+    assert.equal(inferred.outcome, 'pitted');
+    assert.equal(inferred.stall.arrivedBy, 'drove');
+    assert.equal(inferred.stall.linked, true);
+    near(inferred.stall.start, 42, 1, 'stall start');
+    near(inferred.rejoinAt, 165, 3, 'rejoin after the repair');
+    near(direct.rejoinAt, 165, 3, 'direct rejoin');
+  });
+  it('a long dwell after a hit on pit road (the car never stopped on track) is still the repair', () => {
+    const pitRoad = (t) => {
+      if (t < 20) return driving;
+      if (t < 22) return { speed: 20, surface: 2, onPit: true, incidents: 2 };
+      if (t < 130) return { ...inStall, incidents: 2 };
+      if (t < 134) return { speed: (t - 130) * 5, surface: 2, onPit: true, incidents: 2 };
+      return { ...driving, incidents: 2 };
+    };
+    const r = analyseRun(pitRoad, { durationS: 170 });
+    assert.equal(r.incidents[0].inferred.opened, 'dwell');
+    assert.equal(r.incidents[0].inferred.outcome, 'pitted');
   });
 });
 
