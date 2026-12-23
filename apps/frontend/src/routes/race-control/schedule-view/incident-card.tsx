@@ -10,8 +10,8 @@ import { incidentView, type IncidentFact, type IncidentTile } from './schedule-v
 // one (`shownIncident`) and shows it in Now and Next's place (Docs/Specs/schedule-incident-layout.md). Its cost is as of
 // the last push; it does not count on the page's clock.
 
-/** The theme has one danger shade; the mockup's softer red for text on the red plate is mixed from it. */
-const SOFT_RED = 'text-[color-mix(in_srgb,var(--color-danger-500)_45%,var(--color-text))]';
+/** The mockup's light red for text on the red plate (`--incident-soft`, set on the panel in index.css). */
+const SOFT_RED = 'text-(--incident-soft)';
 const STRIPES =
   'bg-[repeating-linear-gradient(135deg,color-mix(in_srgb,var(--color-danger-500)_22%,transparent)_0_8px,color-mix(in_srgb,var(--color-danger-500)_8%,transparent)_8px_16px)]';
 
@@ -39,7 +39,12 @@ export function IncidentCard({
 }) {
   const v = incidentView(inc, actuals, forecast, d);
   return (
-    <section aria-label="Incident" data-flag="red" class="ht-plate flex flex-col gap-3 p-4">
+    <section
+      aria-label="Incident"
+      data-flag="red"
+      data-tone="incident"
+      class="ht-plate flex flex-col gap-3 p-4"
+    >
       <h2 class={`ht-plate-title m-0 ${SOFT_RED}`}>
         {v.title ? `Incident · ${v.title}` : 'Incident'}
       </h2>
@@ -49,7 +54,7 @@ export function IncidentCard({
             key={t.label}
             aria-current={t.active ? 'step' : undefined}
             class={`flex min-w-0 flex-col gap-1 rounded-theme-sm border px-3.5 py-3 ${
-              t.active ? `border-danger-500 ${STRIPES}` : 'border-border'
+              t.active ? `border-danger-500 ${STRIPES}` : 'border-(--incident-line)'
             }`}
           >
             <span

@@ -219,6 +219,10 @@ A previewed way was only a thin green edge on its card, and nothing was selected
 - **`WaysToAdjust` (`ways-to-adjust.model.ts`):** `selected` (a kind, null while nothing is offered); `previewing` is the selected suggestion unless it is the default; `preview(kind)` selects it and no longer toggles off.
 - **Tests:** the model (the default selected at first, a non-default previewed, choosing the selected one, the fall back, apply resetting it); the panel (one checked, the card marked, the selection moving by tap and by arrow keys with the tab order); suite 004 chooses the alternative on the 30 min repair, checks that the incident is followed at once by the next driver's block and not by the running driver's, and takes `race-control-schedule-preview-desktop.png` (the bars and the cards). `barsOf`: the preview's slots as the forecast row with the plan row unchanged, its conflicts on its own row, and the sub-minute piece.
 
+## 11. The panel's red
+
+The theme's danger shade (`#e0573c`) mixed into the plate's fill reads brown-orange. The mockup's panel is a truer red on a near-black warm fill, so the panel takes the mockup's own colours: edge, stripes and active border `#e8452c`; fill `#1c1210`; tile borders `#3a2a22`; title and highlighted text `#ffb4a8`. They are set on `.ht-plate[data-tone='incident']` in `index.css` (`--color-danger-500`, `--incident-soft`, `--incident-line`, and the fill after the red plate's own), so only this panel changes: the rest of the app, and the hatched repair block on Plan vs forecast, keep the theme's danger colour for now.
+
 ## Results
 
 - `incidentView` returns tiles and facts; `driverChangeOf` and `ordinal` are new. `IncidentCard` renders its own red plate. 63 Vitest tests in the view pass.

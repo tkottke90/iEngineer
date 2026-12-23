@@ -668,6 +668,8 @@ describe('ScheduleView', () => {
       const card = section('Incident');
       expect(card?.querySelector('h2')?.textContent).toBe('Incident · Ben · stint 2, 20 min in');
       expect(card?.getAttribute('data-flag')).toBe('red');
+      // Its red is the mockup's, not the theme's danger shade (`.ht-plate[data-tone='incident']` in index.css).
+      expect(card?.getAttribute('data-tone')).toBe('incident');
       expect(text('Incident')).toContain('Cost so far 5 min of a 10 min threshold');
       // The cost reads as text; the mockup has no bar.
       expect(card?.querySelector('[role="meter"]')).toBe(null);
