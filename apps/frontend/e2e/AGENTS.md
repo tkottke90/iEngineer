@@ -47,8 +47,10 @@ The settings are in `../playwright.config.ts`:
 - Redis and PostgreSQL must be up first (the dev containers: `docker compose -f infra/docker-compose.yml up -d redis postgres`). The dev server and its database are never touched.
 - `E2E_BASE_URL` points the suites at a running stack instead: nothing is started or seeded.
 - Every suite runs in two projects, `desktop` and `phone` (390 × 844, touch), except Functional suites: they check a mechanism, not a layout, so they run once, on `desktop`, and two runs never act on the same data at once. Both skip `TAGS.screenshots` suites.
+- Suites tagged `TAGS.liveRace` drive a Live race with the simulator (002 drives Sebring; 010 crashes Bathurst's car). They run only in the `live-race` project: desktop, one worker, so two never publish the same car at once.
 - `npm run e2e:screenshots` runs the `TAGS.screenshots` suites and rewrites the images in `Docs/screenshots/` (design: `Docs/Specs/e2e-screenshots.md`). Their projects, `screenshots` (1440 × 900 at 2×) and `screenshots-phone`, exist only when `E2E_SCREENSHOTS=1` is set, so CI and a plain `npm run e2e` never run them. A screenshot run uses one worker, because both projects drive the Live race with the simulator. `npm run e2e:screenshots -- --grep "Race Control Schedule"` runs one suite, and rewrites only its images. Look at the images before committing them.
 - Credentials, the OIDC client and `E2E_USER_SUB` come from `e2e/.env` (copy `.env.example`), one per environment.
+- `npm run e2e:record` runs suite 010 (Spotter Sees An Accident) with `E2E_RECORD=1`: it films the Schedule view and the Spotter as the car crashes, is towed and repaired, and saves `accident-schedule-view.webm` and `accident-spotter-view.webm` to `e2e-recordings/` (gitignored, local only). The suite records from a browser context of its own, so the runner's pause before every step stays off.
 - Video is off unless a suite sets `recordVideo`. A failing run keeps its trace in `test-results/`, and the HTML report goes to `playwright-report/` (`npx playwright show-report`).
 
 ## Signing in

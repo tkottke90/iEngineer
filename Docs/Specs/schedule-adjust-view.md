@@ -43,12 +43,9 @@ When something goes wrong in the race, the team needs to see what happened and w
 
 1. **The applied notice** (`applied-notice.tsx`), under the race strip after an Apply: "Applied: Keep Ben in the car. The plan now follows it.", with **Undo** (a refusal's reason shows) and ✕. Only for the member who applied; everyone sees the change in Changes, with Undo in the setup page's history.
 2. **The incident card** (`incident-card.tsx`, A6c, A7): the running incident; else, while off plan, the latest one. It takes Now and Next's place above Plan vs forecast, and Now and Next are hidden while it shows (`Docs/Specs/schedule-incident-layout.md`).
-   - Title: "Ben · stint 4, 12 min in": the driver of the period holding that stint; none when neither is known (the panel is titled Incident).
-   - Detected: the time, and what was seen (contact: the incident count rose, then slow or off track; a tow; a repair stop).
-   - Tow: its duration, confirmed or probable. Repair: its duration so far and the game's repair time left.
-   - Back on track: when it ended; while running, "~15:32" from `expectedBackAt`, else "not known yet".
-   - Cost: "11 min of a 10 min threshold" with a meter at `plan.running.ofThreshold` (the cost against the threshold for an ended one); "Off plan since 15:03" while off plan.
-   - Laps lost "~17 laps", and "10 min of end-of-race slack used up first" when `slackUsedMin > 0`, from the plan state's entry with the incident's start.
+   - Its look and texts are `Docs/Specs/schedule-incident-panel.md`'s: a red plate titled "Incident · Ben · stint 4, 12 min in" (the driver of the period holding that stint; "Incident" when neither is known).
+   - Tiles for the phases that happened, the one under way lit: Incident detected (the time, what was seen and the lap of the stint), Tow (confirmed or probable), Repair (its duration so far and the game's repair time left), Back on track (when it ended; while running "~15:32" from `expectedBackAt`, else not known yet).
+   - Facts: the laps of running lost, "Cost so far 11 min of a 10 min threshold" (red at or past it, from `plan.running.ofThreshold`; for an ended one, its cost against the threshold) with "Off plan since 15:03" while off plan, the end-of-race slack used and the laps it costs after that when `slackUsedMin > 0`, and "Driver change due" when the next slot has another driver.
    - The cost is as of the last push (at most 5 s old while the car is in the pits, since samples keep arriving); it does not count on the page's clock.
 3. **Ways to adjust** (`ways-to-adjust.tsx`, A10–A12): only while off plan, under Plan vs forecast and above the slot list, one card per suggestion, the default first.
    - The title, tagged "Default · if nobody decides" or "Alternative".
@@ -105,4 +102,5 @@ Stacked PRs on `feat/endurance-schedule`:
 - **Dropped slots are not sent:** this spec first had Apply send the names on dropped slots as `userId: null`, but `POST /replan` refuses a position on a slot past the new list and clears those names itself (`Docs/Specs/schedule-replan.md` §1).
 - **The slot list takes forecast-shaped rows:** a preview's slots are given as `ForecastSlot`s (`previewRowsOf`), whose `diffMin` is then the move from the current plan, rather than a new row type.
 - **The incident and Ways to adjust moved into the grid** (`Docs/Specs/schedule-incident-layout.md`): they first sat full width above it and pushed Plan vs forecast below the first screen.
+- **The incident card follows the mockup** (`Docs/Specs/schedule-incident-panel.md`): phase tiles and a row of facts replace the list and the cost meter, and the title names the driver and the stint after "Incident".
 - **Every refusal fetches the plan again,** not only `conflict`: the page's `Outcome` carries the message, not the code, and the Generate page does the same. A refresh after any refusal is harmless.

@@ -1,6 +1,6 @@
 # Design: the Incident panel, as the mockup draws it
 
-**Status:** designed 2026-12-22, on `feat/schedule-incident-panel`.
+**Status:** implemented 2026-12-22, on `feat/schedule-incident-panel`.
 **Builds on:** `Docs/Specs/schedule-adjust-view.md` §2.2 (the incident card), `Docs/Specs/schedule-incident-layout.md` (where it sits), `Docs/Specs/schedule-off-plan.md` (the plan state, `lapsLost`, `slackUsedMin`).
 **Mockup:** `Docs/Product/endurance-schedule-mockups/schedule-off-plan.html`, the Incident panel.
 **Scope:** `apps/frontend` (the card, its view model, its tests, a new e2e suite, the Playwright config), `scripts/simulate-session.mjs`, `.gitignore`, docs. No server, contract or `packages/types` change.
@@ -11,17 +11,17 @@ The incident card in Race Control's Schedule view is a grey plate with a list of
 
 ## Decisions
 
-| Question                           | Decision                                                                                                                                                                   |
-| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| How much of the mockup             | All of it: the look, plus "Lap N of the stint", the minutes off track, the laps before and after the slack, and "Driver change due".                                       |
-| The cost bar                       | Dropped, as in the mockup. "Cost so far 11 min of a 10 min threshold", coloured by where it stands, carries the same.                                                      |
-| When "Driver change due" shows     | Only when one is due: the forecast's next slot has a different driver from the slot the incident started in.                                                               |
-| Where the new facts are worked out | In the browser, in `incidentView`, from the forecast it already has. Nothing else needs them yet; if Discord alerts do, the helper moves to `packages/types` then.         |
-| Styling                            | The existing `.ht-plate[data-flag='red']` and Tailwind utilities. `index.css` does not change, so its copy in `packages/shared-styles` does not either.                    |
-| The card's container               | Its own `<section aria-label="Incident">`, not `Panel`: the visible title carries the driver and stint, and the region's name stays "Incident".                            |
-| The scenario's race                | Bathurst 12 Hour (`SCHEDULES.liveOnPlan`), not Sebring: the accident adds a stop, which would end the running stint suite 008 checks on Sebring.                           |
-| How the scenario runs              | In every e2e run, on desktop, as a check. With `E2E_RECORD=1` it also saves a video of each view to a gitignored folder.                                                   |
-| The accident's clock               | Real time, whatever `--speed` is: the server times an incident by the wall clock. Short phases (5 s stopped, 20 s tow, 40 s repair) keep the run near a minute and a half. |
+| Question                           | Decision                                                                                                                                                            |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| How much of the mockup             | All of it: the look, plus "Lap N of the stint", the minutes off track, the laps before and after the slack, and "Driver change due".                                |
+| The cost bar                       | Dropped, as in the mockup. "Cost so far 11 min of a 10 min threshold", coloured by where it stands, carries the same.                                               |
+| When "Driver change due" shows     | Only when one is due: the forecast's next slot has a different driver from the slot the incident started in.                                                        |
+| Where the new facts are worked out | In the browser, in `incidentView`, from the forecast it already has. Nothing else needs them yet; if Discord alerts do, the helper moves to `packages/types` then.  |
+| Styling                            | The existing `.ht-plate[data-flag='red']` and Tailwind utilities. `index.css` does not change, so its copy in `packages/shared-styles` does not either.             |
+| The card's container               | Its own `<section aria-label="Incident">`, not `Panel`: the visible title carries the driver and stint, and the region's name stays "Incident".                     |
+| The scenario's race                | Bathurst 12 Hour (`SCHEDULES.liveOnPlan`), not Sebring: the accident adds a stop, which would end the running stint suite 008 checks on Sebring.                    |
+| How the scenario runs              | In every e2e run, on desktop, as a check. With `E2E_RECORD=1` it also saves a video of each view to a gitignored folder.                                            |
+| The accident's clock               | Real time, whatever `--speed` is: the server times an incident by the wall clock. Short phases (5 s stopped, 20 s tow, 60 s repair) keep the run under two minutes. |
 
 ## 1. What the panel shows
 
@@ -42,7 +42,7 @@ The incident card in Race Control's Schedule view is a grey plate with a list of
 
 **Facts:** a row that wraps, each a bold lead and muted text after it.
 
-1. **~17 laps** of running lost. The cost so far (`costS`) over the forecast's working lap time (`lapTime.workingMs`), rounded. Left out without a working lap time.
+1. **~17 laps** of running lost. The cost so far (`costS`) over the forecast's working lap time (`lapTime.workingMs`), rounded. Left out without a working lap time, and under one lap. One lap is "~1 lap" (likewise "about 1 lap" in 3).
 2. **Cost so far 11 min** of a 10 min threshold. While off plan it goes on: "Off plan since 15:03, when the forecast passed it." The lead is red at or past the threshold and amber below it. Once the incident has ended the lead is "Cost 11 min".
 3. **10 min** of end-of-race slack used up first, so the cost is about 11 laps. Only when the plan state's entry for the incident has `slackUsedMin > 0`; the laps are that entry's `lapsLost`, already counted after the slack.
 4. **Driver change due** after this slot (Mark's 2nd in a row). Only when one is due (§2, `driverChangeOf`). The part in brackets only from the 2nd slot in a row.
@@ -63,7 +63,7 @@ The threshold's ratio for colouring is the plan state's `running.ofThreshold` wh
       label: string;
       value: string;
       caption: string;
-      tone: 'muted' | 'good' | 'alert';
+      tone: 'muted' | 'good';
       active: boolean;
     }[];
     facts: { lead: string; rest: string; tone: 'plain' | 'warn' | 'alert' }[];
@@ -83,7 +83,7 @@ The threshold's ratio for colouring is the plan state's `running.ofThreshold` wh
 
 ### 3.1 The simulator
 
-`scripts/simulate-session.mjs` gains `--accident-lap N`: halfway through lap N driven, the player's car plays out an accident, at real time whatever `--speed` is, while the other cars race on.
+`scripts/simulate-session.mjs` gains `--accident-lap N` and `--accident-pct P` [0.5]: `P` of the way through lap N driven, the player's car plays out an accident, at real time whatever `--speed` is, while the other cars race on.
 
 | Phase    | Lasts                 | Published                                                                                             |
 | -------- | --------------------- | ----------------------------------------------------------------------------------------------------- |
@@ -93,19 +93,19 @@ The threshold's ratio for colouring is the plan state's `running.ofThreshold` wh
 | Repair   | `--repair-s` [40]     | In its pit stall: on pit road, `TrackSurface` 1, `PitRepairLeft` counting down from `--repair-s` to 0 |
 | Rejoin   | The rest of the drive | Leaves pit road and drives on at its lap time                                                         |
 
-The stop at the contact (stopped within 10 s of the rise) is what makes it a contact incident; the tow and the repair stop join it (`Docs/Specs/schedule-off-plan.md` §1). The header comment lists the new options. `e2e/Utilities/simulator.ts`'s `Drive` gains `accidentLap`, `stoppedS`, `towS` and `repairS`.
+The stop at the contact (stopped within 10 s of the rise) is what makes it a contact incident; the tow and the repair stop join it (`Docs/Specs/schedule-off-plan.md` §1). The header comment lists the new options. `e2e/Utilities/simulator.ts`'s `Drive` gains `accidentLap`, `accidentPct`, `stoppedS`, `towS` and `repairS`.
 
 ### 3.2 The suite
 
 `e2e/UserWorkflow/010-SpotterSeesAnAccident.ts`, suite 10, "Spotter Sees An Accident", tagged `UserWorkflow` and `@live-race`. Purpose: a team member watching Race Control sees a crash, the tow and the repair as they happen.
 
 - It opens its own browser context, signed in as the main test user (`MAIN_USER.storageState`), with two pages: Race Control's Schedule view and its Spotter view, both on Bathurst 12 Hour.
-- Before the drive it sets Bathurst's repair threshold to 30 s (the lowest allowed) through the schedule's settings API, so the 40 s repair stop counts as a repair. Each run re-seeds, so nothing is left behind.
-- It starts a drive as suite 004 does (its own client id `e2e-racing-pc-bathurst`, from the race's next lap, the race's time left), at the simulator's usual compression for the laps, with `accidentLap: 1` and `laps: 3`. The accident comes a few seconds in and plays out at real time; the whole run is about a minute and a half.
+- Before the drive it sets Bathurst's repair threshold to 50 s through the schedule's settings API, and the drive's repair lasts 60 s, so the repair stop counts as one while Bathurst's routine stops (40 to 48 s) stay routine. A lower threshold turns those into repairs and puts the race off plan. Each run re-seeds, so nothing is left behind.
+- It starts a drive as suite 004 does (its own client id `e2e-racing-pc-bathurst`, from the race's next lap, the race's time left) at real speed, so the laps add no drift from the plan, with `accidentLap: 1`, `accidentPct: 0.1` and `repairS: 60`. The crash comes about 12 s in; the whole run is under two minutes, and the suite stops the drive once the car is back.
 
 Steps:
 
-1. **The car crashes.** The Incident panel takes Now and Next's place; its title names Jordan Hayes; the Detected tile shows, its caption saying the incident count rose. The Spotter shows car 7 as OFF or STP.
+1. **The car crashes.** The Incident panel takes Now and Next's place; its title names Jordan Hayes; the Detected tile shows, its caption saying the incident count rose. The Spotter's Around us shows our car as OFF or STP.
 2. **It is towed.** The Tow tile shows and is active (`aria-current="step"`). The Spotter shows car 7 as TOW.
 3. **It is repaired in the pits.** The Repair tile shows and is active, with time left; Back on track shows an expected time. The Spotter shows car 7 as PIT.
 4. **It rejoins.** Once the car is back at race pace the incident has ended. Its cost (a little over a minute) is under the 10 min threshold and the schedule is on plan, so the card gives way to Now and Next (`shownIncident`).
@@ -146,3 +146,15 @@ The ended card (no tile lit, "Cost" without "so far") is covered by the develope
 - `schedule-adjust-view.md` §2.2: the card's tiles and facts; a Deviations entry linking this spec for the dropped cost bar and the title, which now names the driver and stint after "Incident".
 - `apps/frontend/e2e/AGENTS.md`: suite 010 in the tree, the `live-race` project, `npm run e2e:record` and `e2e-recordings/`.
 - `Docs/screenshots/README.md`: the off-plan caption, if it describes the card.
+
+## Results
+
+- `incidentView` returns tiles and facts; `driverChangeOf` and `ordinal` are new. `IncidentCard` renders its own red plate. 63 Vitest tests in the view pass.
+- The simulator's `--accident-lap`, `--accident-pct`, `--stopped-s`, `--tow-s` and `--repair-s` play out the crash at real time; the field drives on.
+- Suite 010 passes in the `live-race` project with suite 002. `npm run e2e:record` writes both videos to `apps/frontend/e2e-recordings/` (about 105 s each).
+
+### Seen in the recording, outside this spec's scope
+
+- **The forecast treats the open repair stop as the end of the slot.** While the car is in its stall, mid-slot, the race reads "Off plan · Ahead of plan −44 min", the driver's projected laps drop, and history records "The schedule went off plan". It goes back on plan once the car rejoins.
+- **The incident shows as ended for a moment between the tow and the repair.** The tow's end is pushed at once, before the stop is recorded, so the card briefly reads Back on track with a cost of 0 min.
+- **History writes the repair threshold unrounded:** "set the repair threshold to 0.8333333333333334 min" for 50 s.
