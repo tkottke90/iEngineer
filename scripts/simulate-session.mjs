@@ -65,10 +65,11 @@
  *   --repair-left S     seconds of required repairs in the pit menu (PitRepairLeft), held
  *                       for the whole drive [0]
  *   --opt-repair-left S seconds of optional repairs (PitOptRepairLeft) [0]
- *   --accident-lap N    halfway through lap N the player's car crashes: +4 incidents, stopped off track,
+ *   --accident-lap N    --accident-pct into lap N the player's car crashes: +4 incidents, stopped off track,
  *                       towed to its pit stall, repaired, then on its way [0 = never]. The accident runs
  *                       at real time whatever --speed is (the server times incidents by the wall clock),
  *                       and the field drives on meanwhile
+ *   --accident-pct P    how far into the lap the crash comes, 0 to 1 [0.5]
  *   --stopped-s S       seconds the car sits stopped off track after the crash [5]
  *   --tow-s S           seconds of tow (PlayerCarTowTime, the car out of the world) [20]
  *   --repair-s S        seconds of repair in the pit stall (PitRepairLeft counting down) [40]
@@ -116,6 +117,7 @@ const repairLeft = Number(opt('repair-left', 0));
 const optRepairLeft = Number(opt('opt-repair-left', 0));
 const outOfCarFromLap = Number(opt('out-of-car-from-lap', 0));
 const accidentLap = Number(opt('accident-lap', 0));
+const accidentPct = Number(opt('accident-pct', 0.5));
 const stoppedS = Number(opt('stopped-s', 5));
 const towS = Number(opt('tow-s', 20));
 const repairS = Number(opt('repair-s', 40));
@@ -385,7 +387,12 @@ async function main() {
       const pct = i / stepsPerLap;
       const playerOut = playerOutLap > 0 && lap > playerOutLap;
       const lean = leanAt(lap);
-      if (fresh && lap === accidentLap && i === Math.floor(stepsPerLap / 2) && !playerOut) {
+      if (
+        fresh &&
+        lap === accidentLap &&
+        i === Math.floor(accidentPct * stepsPerLap) &&
+        !playerOut
+      ) {
         accidentAt = Date.now();
         myIncidents += 4;
         teamIncidents += 4;

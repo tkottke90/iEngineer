@@ -155,6 +155,8 @@ target/
 # Playwright output (apps/frontend e2e)
 test-results/
 playwright-report/
+# Videos of the accident suite (npm run e2e:record in apps/frontend): local only.
+apps/frontend/e2e-recordings/
 blob-report/
 # Signed-in browser state: live session tokens for the test accounts.
 .auth/

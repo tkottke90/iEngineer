@@ -17,6 +17,7 @@ const apiURL = 'http://localhost:3100';
 const fakeGitHubURL = 'http://127.0.0.1:3199';
 const screenshots = new RegExp(TAGS.screenshots);
 const functional = new RegExp(TAGS.Functional);
+const liveRace = new RegExp(TAGS.liveRace);
 // Every suite starts signed in as the main test user, saved by the setup project.
 const signedIn = { storageState: MAIN_USER.storageState };
 // The sign-in and sign-out steps handle the test password and live tokens: no trace or screenshot keeps them.
@@ -64,7 +65,16 @@ export default defineConfig({
     {
       name: 'desktop',
       use: { ...devices['Desktop Chrome'], ...signedIn },
+      grepInvert: [screenshots, liveRace],
+      dependencies: ['setup'],
+    },
+    // The suites that drive a Live race with the simulator, one at a time, on desktop only.
+    {
+      name: 'live-race',
+      use: { ...devices['Desktop Chrome'], ...signedIn },
+      grep: liveRace,
       grepInvert: screenshots,
+      workers: 1,
       dependencies: ['setup'],
     },
     // M6: the race is run from phones (Docs/Specs/schedule-phone.md §3). Functional suites check a mechanism, not a
@@ -72,7 +82,7 @@ export default defineConfig({
     {
       name: 'phone',
       use: { ...phone, ...signedIn },
-      grepInvert: [screenshots, functional],
+      grepInvert: [screenshots, functional, liveRace],
       dependencies: ['setup'],
     },
     ...(shooting

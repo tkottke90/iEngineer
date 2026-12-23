@@ -55,8 +55,10 @@ export interface Drive {
   /** Seconds of required and of optional repairs in the pit menu, for the whole drive [0]. */
   repairLeftS?: number;
   optRepairLeftS?: number;
-  /** A crash halfway through this lap driven: stopped off track, towed, repaired in the stall (real time). */
+  /** A crash on this lap driven: stopped off track, towed, repaired in the stall (real time). */
   accidentLap?: number;
+  /** How far into the lap it comes, 0 to 1 [0.5]. */
+  accidentPct?: number;
   /** The accident's phases, in seconds [5, 20, 40]. */
   stoppedS?: number;
   towS?: number;
@@ -98,6 +100,7 @@ export function startDrive(drive: Drive): RunningDrive {
     ...optional('--repair-left', drive.repairLeftS),
     ...optional('--opt-repair-left', drive.optRepairLeftS),
     ...optional('--accident-lap', drive.accidentLap),
+    ...optional('--accident-pct', drive.accidentPct),
     ...optional('--stopped-s', drive.stoppedS),
     ...optional('--tow-s', drive.towS),
     ...optional('--repair-s', drive.repairS),
