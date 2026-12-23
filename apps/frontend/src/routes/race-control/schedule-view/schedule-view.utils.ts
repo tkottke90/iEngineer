@@ -182,6 +182,8 @@ const TRIGGERS: Record<ActualIncident['trigger'], string> = {
   repair: 'Repair stop',
 };
 
+const laps = (n: number) => `${n} ${n === 1 ? 'lap' : 'laps'}`;
+
 /** A count as an ordinal: `1st`, `2nd`, `11th`, `23rd`. */
 export function ordinal(n: number): string {
   const teen = n % 100 >= 11 && n % 100 <= 13;
@@ -307,12 +309,10 @@ export function incidentView(
 
   const facts: IncidentFact[] = [];
   const workingMs = forecast.lapTime.workingMs;
-  if (workingMs !== null && workingMs > 0) {
-    facts.push({
-      lead: `~${Math.round((inc.costS * 1000) / workingMs)} laps`,
-      rest: 'of running lost',
-      tone: 'plain',
-    });
+  const lapsOfRunning =
+    workingMs !== null && workingMs > 0 ? Math.round((inc.costS * 1000) / workingMs) : 0;
+  if (lapsOfRunning > 0) {
+    facts.push({ lead: `~${laps(lapsOfRunning)}`, rest: 'of running lost', tone: 'plain' });
   }
   const ratio =
     running && plan.running
@@ -333,7 +333,7 @@ export function incidentView(
   if (entry && entry.slackUsedMin > 0) {
     facts.push({
       lead: `${entry.slackUsedMin} min`,
-      rest: `of end-of-race slack used up first, so the cost is about ${entry.lapsLost} laps`,
+      rest: `of end-of-race slack used up first, so the cost is about ${laps(entry.lapsLost)}`,
       tone: 'plain',
     });
   }

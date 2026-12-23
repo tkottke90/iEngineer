@@ -349,7 +349,7 @@ describe('the incident card', () => {
     });
   });
 
-  it('counts the laps of running lost, and leaves them out without a lap time', () => {
+  it('counts the laps of running lost, and leaves them out without a lap time or under one lap', () => {
     // 11 min over a 1:45.3 lap.
     expect(fact(view(incident()), /laps$/)).toEqual({
       lead: '~6 laps',
@@ -357,6 +357,8 @@ describe('the incident card', () => {
       tone: 'plain',
     });
     expect(fact(view(incident(), { workingMs: null }), /laps$/)).toBe(undefined);
+    expect(fact(view(incident({ costS: 40 })), /laps?$/)).toBe(undefined);
+    expect(fact(view(incident({ costS: 100 })), /laps?$/)?.lead).toBe('~1 lap');
   });
 
   it('weighs the cost so far against the threshold, and says since when the race is off plan', () => {
@@ -398,6 +400,12 @@ describe('the incident card', () => {
       plan: { incidents: [{ startedAt: iso(70), costS: 660, slackUsedMin: 0, lapsLost: 6 }] },
     });
     expect(none.facts.map((f) => f.lead)).toEqual(['~6 laps', 'Cost so far 11 min']);
+    const one = view(incident(), {
+      plan: { incidents: [{ startedAt: iso(70), costS: 660, slackUsedMin: 10, lapsLost: 1 }] },
+    });
+    expect(fact(one, /^10 min$/)?.rest).toBe(
+      'of end-of-race slack used up first, so the cost is about 1 lap',
+    );
   });
 
   it('says a driver change is due when the next slot has another driver', () => {
