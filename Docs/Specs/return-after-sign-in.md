@@ -1,6 +1,6 @@
 # Design: stay on your page through a token refresh and a sign-in
 
-**Status:** Approved 2026-12-24. Plan: `Docs/plans/return-after-sign-in-plan.md`.
+**Status:** Implemented 2026-12-24; not yet checked against a real provider. Plan: `Docs/plans/return-after-sign-in-plan.md`.
 **Scope:** `apps/frontend` only. No server, config or wire-contract change.
 
 ## Intent
@@ -39,11 +39,11 @@ survives a change of tab, needs server work and open-redirect protection. **Pick
 
 On `system:error:unauthorized`, close the socket and ask `GET /api/v1/auth/me` (plain `fetch`, not `apiFetch`):
 
-| Answer                        | Action                                  |
-| ----------------------------- | --------------------------------------- |
-| 200                           | reconnect with backoff and resubscribe  |
-| 401                           | sign out, as today                      |
-| anything else, or no response | reconnect with backoff                  |
+| Answer                        | Action                                 |
+| ----------------------------- | -------------------------------------- |
+| 200                           | reconnect with backoff and resubscribe |
+| 401                           | sign out, as today                     |
+| anything else, or no response | reconnect with backoff                 |
 
 - One check at a time; no new socket opens while it runs, and late messages from the closed socket are ignored.
 - The backoff resets on the first message that is not `unauthorized`, not on open. A server that keeps refusing a valid
@@ -73,3 +73,12 @@ expiry, failed sign-in, rejected paths and blocked storage; the join page's sign
 
 `apps/frontend/AGENTS.md` (joining while signed out), `schedule-core.md` (join resume), and a note in
 `auth-redirects.md` that its "return to the page" non-goal is now covered here.
+
+## Results
+
+- Before the fix, the new socket tests failed: the client signed out on the first `unauthorized` reply with a session
+  that was still good.
+- After it, the frontend's Vitest suite passes (2034 tests).
+- In Chromium against the Vite app, with the API, socket and provider stubbed: a refused socket with a good session
+  reconnected without a page load, and an ended session came back to the same page and query after sign-in.
+- Not done: the manual check with a real provider (plan, step 5).

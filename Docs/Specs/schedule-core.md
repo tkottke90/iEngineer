@@ -247,10 +247,10 @@ The Schedule section already exists in `src/sections.ts`, routed to `NotFound`. 
 
 ### Join (SU13)
 
-1. On mount, the page writes the token to `sessionStorage` (`iengineer.schedule.join`) before any API call, because a 401 sends the browser to sign in (`services/api.ts`).
-2. It calls `POST /join/:token`. On success it clears the key and replaces the URL with `/schedule/:id`.
-3. On `not_found` it clears the key and says the link does not open a schedule. On `read_only` it clears the key and says the race has finished.
-4. After sign-in the browser lands on the app root (`Docs/Specs/auth-redirects.md`). On load, `app.tsx` checks the key, and if it is set and the page is not already a join page, routes to `/schedule/join/<token>`. A sign-in the user abandons leaves the key in that tab, so the next load there resumes the join; the join page's success or error clears it.
+1. On mount, the page calls `POST /join/:token`.
+2. On success it replaces the URL with `/schedule/:id`.
+3. On `not_found` it says the link does not open a schedule. On `read_only` it says the race has finished.
+4. A link opened while signed out comes back after sign-in like any other page (`Docs/Specs/return-after-sign-in.md`).
 
 ### Setup (`schedule-setup.html`, cut to this sub-project)
 
@@ -299,7 +299,7 @@ The Schedule section already exists in `src/sections.ts`, routed to `NotFound`. 
 - `schedule.utils.ts`: every helper.
 - The list model and page: filters and their counts, `?status=` in the URL, Copy shown only to the owner, the notice after New and Copy.
 - The setup model: a save that fails restores the value; the debounce; read-only for a non-owner.
-- The join page: the token is saved before the call, cleared on success and on each error, and resumed from `app.tsx`.
+- The join page: success opens the schedule, each error says why, and a 401 shows nothing.
 
 ## 5. Rollout
 
@@ -318,7 +318,7 @@ Four PRs, stacked onto `feat/endurance-schedule`, each passing the gates:
   - 82 new tests: unit, orchestration, DAO and router;
   - `test/integration/schedules.test.ts`, which is written but has not run yet, because it needs a disposable `*_test` database.
 - **Frontend:**
-  - `/schedule` (`list-page.tsx`), `/schedule/join/:token` (`join-page.tsx`, `join-resume.ts`) and `/schedule/:id` (`setup-page.tsx`, `setup-fields.tsx`);
+  - `/schedule` (`list-page.tsx`), `/schedule/join/:token` (`join-page.tsx`) and `/schedule/:id` (`setup-page.tsx`, `setup-fields.tsx`);
   - `ScheduleList` and `ScheduleSetup` models;
   - Vitest tests for the service, the helpers, both models and the three pages.
 
@@ -332,7 +332,7 @@ Four PRs, stacked onto `feat/endurance-schedule`, each passing the gates:
 - **The list's new Draft.** A new or copied Draft is shown first while its notice is up (P16), wherever its status would sort it. The server's order (P15) applies once the notice is dismissed or the page reloads.
 - **Steppers.** Each stepper is a number field between − and +. A typed value commits when the field is left.
 - **Units.** Duration, rest, and the repair threshold are shown in hours or minutes and stored in minutes or seconds.
-- **Join errors** that are not `not_found` show the server's message. A 401 keeps the token for the resume after sign-in.
+- **Join errors** that are not `not_found` show the server's message.
 - **The pages' header moved to the sub-header** (`Docs/Specs/schedule-sub-header.md`). The setup page's "← Schedules", name, status tag and status buttons, and the owner's Copy and Delete panel, are now in `ScheduleLayout`'s sub-header, with the name edited in the Setup panel. The list's title, count, filters and "+ New schedule" moved there too.
 - **Share sits under Setup.** The Share panel is in the left column between Setup and Roster, rather than after Roster (§3, Setup), so the join link comes right after the setup and, on a phone, before the signup list.
 - **Setup and rules are a summary and a drawer** (`Docs/Specs/schedule-setup-drawer.md`). The Setup panel summarises the setup and states each rule as a sentence with its value, and the Rules panel is gone. Edit opens a drawer with the fields and rule steppers, edited as a draft and saved with one `PATCH` of the changed fields; fields no longer save as you go (§3). A shorter race asks before clearing names at Save.

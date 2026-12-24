@@ -18,7 +18,7 @@ Each one lands on `localhost:3000`, the API's own page, and the developer has to
 
 ## Non-goals
 
-- Returning to the page the user was on before signing in.
+- Returning to the page the user was on before signing in. (Since added in the web app: `return-after-sign-in.md`.)
 - Moving the OIDC callback through Vite.
 - Changes to Authentik. One is needed only if its provider does not allow the post-logout address (see §3).
 
