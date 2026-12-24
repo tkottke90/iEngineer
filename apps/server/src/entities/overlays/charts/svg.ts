@@ -91,6 +91,8 @@ function withLegend(entries: readonly { label: string; colour: string }[], size:
   const plot = { left: 76, right: width - 16, top: 68, bottom: height - 30 };
   // As wide as the longest name needs, at about 7.5 a character, so the plot keeps the rest.
   const longest = Math.max(0, ...entries.map((e) => e.label.length));
+  // Space that sets a row legend apart from the plot; less on a short chart, which has none to spare.
+  const margin = Math.min(18, height * 0.05);
   const column = Math.min(width * 0.28, 180, longest * 7.5 + 32);
   const rowStep = (width - 32) / Math.max(entries.length, 3);
   let place: (i: number) => { x: number; y: number };
@@ -105,7 +107,9 @@ function withLegend(entries: readonly { label: string; colour: string }[], size:
   } else {
     if (at === 'below') {
       plot.top = 48;
-      plot.bottom = height - 54;
+      plot.bottom = height - 54 - margin;
+    } else {
+      plot.top += margin;
     }
     const y = at === 'below' ? height - 16 : 45;
     place = (i) => ({ x: 16 + rowStep * i, y });

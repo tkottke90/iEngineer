@@ -279,6 +279,21 @@ describe('legend position', () => {
     });
   }
 
+  it(`should leave clear space between a row legend and the plot ${TestTypes.UNIT}`, () => {
+    const edges = (legend: 'above' | 'below') => {
+      const svg = charts.line(legend);
+      const ys = [...svg.matchAll(/<line x1="[\d.]+" y1="([\d.]+)"/g)].map((m) => +m[1]);
+      return { legend: layout(svg).y, top: Math.min(...ys), bottom: Math.max(...ys) };
+    };
+
+    const above = edges('above');
+    const below = edges('below');
+
+    expect(above.top - above.legend).to.be.at.least(30);
+    // The x labels sit 20 under the plot.
+    expect(below.legend - (below.bottom + 20)).to.be.at.least(30);
+  });
+
   it(`should say what it takes when the position is unknown ${TestTypes.ORCHESTRATION}`, async () => {
     const svg = await service().render('line', { metric: 'avg_by_stint', legend: 'top' }, VIEWER);
 
