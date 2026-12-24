@@ -1,6 +1,6 @@
 # Design: Data Explorer panels
 
-**Status:** Proposed 2026-12-24.
+**Status:** Implemented 2026-12-24 (see Results).
 **Scope:** `apps/frontend`: the Data Explorer's Metrics page (`routes/data-explorer/metrics-page.tsx`) and Reference page (`reference-page.tsx`).
 
 **Builds on:** `data-reference.md` (the Reference page), `metric-builder.md` §4 (the Metrics page). The panel style is the schedule pages' (`routes/schedule/setup-panels.tsx`).
@@ -26,13 +26,13 @@ On both pages the content sits directly on the textured page background: heading
 
 One panel per entry:
 
-| Entry | Panel |
-| --- | --- |
-| Index nav | one plate, still sticky from `md` |
-| Source | one plate: title, description, written/kept text, field table (phone cards unchanged) |
-| Building a query: Groups, Axes, Aggregations, Layers | one plate each, with its title |
-| Concept | one plate each; the `border-l-2` quote style is dropped |
-| Overlay group (`metrics`, …) | one plate each, with its table; the metrics alias note stays inside |
+| Entry                                                | Panel                                                                                 |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Index nav                                            | one plate, still sticky from `md`                                                     |
+| Source                                               | one plate: title, description, written/kept text, field table (phone cards unchanged) |
+| Building a query: Groups, Axes, Aggregations, Layers | one plate each, with its title                                                        |
+| Concept                                              | one plate each; the `border-l-2` quote style is dropped                               |
+| Overlay group (`metrics`, …)                         | one plate each, with its table; the metrics alias note stays inside                   |
 
 - The search input is unchanged (it has its own surface).
 - Each section's heading (Sources, Building a query, Concepts, Overlay fields) stays on the background as a small label above its panels.
@@ -47,4 +47,8 @@ One panel per entry:
 
 ## Results
 
-(To fill in when implemented.)
+Both pages use `ht-plate` panels as specified, with a local `PANEL` constant in each file.
+
+- **Phone:** the spec left "no fill below `md`" open. `ht-plate` draws its fill in pseudo-elements, so it cannot be turned off per breakpoint without new CSS. The phone cards (metrics, and fields in a source) drop `ht-plate` instead and become divided rows inside their section's panel, so no plate nests in another.
+- Tests added: the Metrics lists, and the Reference index, sources, building-a-query groups, concepts and overlay groups, render as `ht-plate` elements that keep their anchor ids.
+- Not yet checked by eye in the browser at desktop and phone width.

@@ -147,6 +147,21 @@ describe('ReferencePage', () => {
     expect(metrics).toContain('classLeader');
   });
 
+  it('shows the index, each source, concept and overlay group on a panel', async () => {
+    await mount();
+    const panelIds = [
+      'source-car_samples',
+      'building-groups',
+      `concept-${CONCEPTS[0].id}`,
+      'overlay-metrics',
+    ];
+    for (const id of panelIds)
+      expect(host.querySelector(`[id="${id}"]`)!.classList.contains('ht-plate'), id).toBe(true);
+    expect(
+      host.querySelector('nav[aria-label="Reference index"]')!.parentElement!.className,
+    ).toContain('ht-plate');
+  });
+
   it('gives each field a card for phone widths', async () => {
     await mount();
     const cards = host.querySelector('ul[aria-label="Car samples fields"]')!;

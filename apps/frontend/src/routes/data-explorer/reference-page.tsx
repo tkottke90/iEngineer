@@ -28,6 +28,7 @@ import { DataExplorerLayout } from './data-explorer-layout';
 import { encodeQuery } from './explore-query.utils';
 
 const CELL = 'border-b border-border px-3 py-2 align-top';
+const PANEL = 'ht-plate flex flex-col gap-3 p-4';
 const H2 = 'mt-0 mb-3 text-xs font-semibold tracking-widest text-text-muted uppercase';
 const OVERLAY_GROUPS = overlayFieldGroups();
 
@@ -144,7 +145,7 @@ export function ReferencePage() {
         ) : (
           <div class="grid gap-6 md:grid-cols-[14rem_1fr]">
             <div class="md:sticky md:top-4 md:max-h-[calc(100vh-2rem)] md:self-start md:overflow-y-auto">
-              {index}
+              <div class={PANEL}>{index}</div>
             </div>
             <div class="flex min-w-0 flex-col gap-8">
               {sources.length > 0 && (
@@ -169,19 +170,21 @@ export function ReferencePage() {
                   <h2 id="building-title" class={H2}>
                     Building a query
                   </h2>
-                  {building.map((b) => (
-                    <div key={b.id} id={b.id} class="mb-3">
-                      <h3 class="m-0 mb-1 text-sm font-semibold">{b.title}</h3>
-                      <ul class="m-0 flex list-none flex-col gap-1 p-0 text-sm">
-                        {b.docs.map((d) => (
-                          <li key={d.name}>
-                            <strong>{d.label}</strong>{' '}
-                            <span class="text-text-muted">— {d.description}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  ))}
+                  <div class="flex flex-col gap-4">
+                    {building.map((b) => (
+                      <div key={b.id} id={b.id} class={PANEL}>
+                        <h3 class="ht-plate-title">{b.title}</h3>
+                        <ul class="m-0 flex list-none flex-col gap-1 p-0 text-sm">
+                          {b.docs.map((d) => (
+                            <li key={d.name}>
+                              <strong>{d.label}</strong>{' '}
+                              <span class="text-text-muted">— {d.description}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ))}
+                  </div>
                 </section>
               )}
               {concepts.length > 0 && (
@@ -189,20 +192,18 @@ export function ReferencePage() {
                   <h2 id="concepts-title" class={H2}>
                     Concepts
                   </h2>
-                  {concepts.map((c) => (
-                    <article
-                      key={c.id}
-                      id={conceptAnchor(c.id)}
-                      class="mb-4 border-l-2 border-border pl-3"
-                    >
-                      <h3 class="m-0 mb-1 text-sm font-semibold">{c.title}</h3>
-                      {c.body.map((p, i) => (
-                        <p key={i} class="m-0 mb-2 text-sm text-text-muted">
-                          {p}
-                        </p>
-                      ))}
-                    </article>
-                  ))}
+                  <div class="flex flex-col gap-4">
+                    {concepts.map((c) => (
+                      <article key={c.id} id={conceptAnchor(c.id)} class={PANEL}>
+                        <h3 class="ht-plate-title">{c.title}</h3>
+                        {c.body.map((p, i) => (
+                          <p key={i} class="m-0 text-sm text-text-muted">
+                            {p}
+                          </p>
+                        ))}
+                      </article>
+                    ))}
+                  </div>
                 </section>
               )}
               {overlays.length > 0 && (
@@ -210,45 +211,47 @@ export function ReferencePage() {
                   <h2 id="overlay-fields" class={H2}>
                     Overlay fields
                   </h2>
-                  {overlays.map((g) => (
-                    <div key={g.name} id={`overlay-${g.name}`} class="mb-4">
-                      <h3 class="m-0 mb-1 font-mono text-sm">{g.name}</h3>
-                      <div class="overflow-x-auto">
-                        <table class="w-full text-sm">
-                          <tbody>
-                            {g.fields.map((f) => (
-                              <tr key={f.path}>
-                                <td class={cn(CELL, 'font-mono')}>{f.path}</td>
-                                <td class={CELL}>
-                                  {f.type}
-                                  {f.nullable ? ' · nullable' : ''}
-                                </td>
-                                <td class={cn(CELL, 'text-text-muted')}>
-                                  {f.description}
-                                  {f.example !== undefined && (
-                                    <span class="ml-1 font-mono">e.g. {String(f.example)}</span>
-                                  )}
-                                </td>
-                              </tr>
+                  <div class="flex flex-col gap-4">
+                    {overlays.map((g) => (
+                      <div key={g.name} id={`overlay-${g.name}`} class={PANEL}>
+                        <h3 class="ht-plate-title normal-case">{g.name}</h3>
+                        <div class="overflow-x-auto">
+                          <table class="w-full text-sm">
+                            <tbody>
+                              {g.fields.map((f) => (
+                                <tr key={f.path}>
+                                  <td class={cn(CELL, 'font-mono')}>{f.path}</td>
+                                  <td class={CELL}>
+                                    {f.type}
+                                    {f.nullable ? ' · nullable' : ''}
+                                  </td>
+                                  <td class={cn(CELL, 'text-text-muted')}>
+                                    {f.description}
+                                    {f.example !== undefined && (
+                                      <span class="ml-1 font-mono">e.g. {String(f.example)}</span>
+                                    )}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                        {g.name === 'metrics' && (
+                          <p class="m-0 text-sm text-text-muted">
+                            <code>metrics.&lt;slug&gt;.&lt;alias&gt;</code> reads a saved or
+                            built-in metric for one car or driver:{' '}
+                            {[...ALL_ALIASES, TEAMMATES].map((a, i) => (
+                              <span key={a}>
+                                {i > 0 && ' · '}
+                                <code>{a}</code>
+                              </span>
                             ))}
-                          </tbody>
-                        </table>
+                            . A value metric gives <code>value</code>, a series <code>points</code>.
+                          </p>
+                        )}
                       </div>
-                      {g.name === 'metrics' && (
-                        <p class="m-0 mt-2 text-sm text-text-muted">
-                          <code>metrics.&lt;slug&gt;.&lt;alias&gt;</code> reads a saved or built-in
-                          metric for one car or driver:{' '}
-                          {[...ALL_ALIASES, TEAMMATES].map((a, i) => (
-                            <span key={a}>
-                              {i > 0 && ' · '}
-                              <code>{a}</code>
-                            </span>
-                          ))}
-                          . A value metric gives <code>value</code>, a series <code>points</code>.
-                        </p>
-                      )}
-                    </div>
-                  ))}
+                    ))}
+                  </div>
                 </section>
               )}
             </div>
@@ -299,23 +302,20 @@ function SourceSection({
     </a>
   );
   return (
-    <article id={sourceAnchor(source.name)}>
-      <h3 class="m-0 text-base font-semibold">{source.label}</h3>
+    <article id={sourceAnchor(source.name)} class={PANEL}>
+      <h3 class="ht-plate-title">{source.label}</h3>
       <p class="m-0 text-sm">{source.description}</p>
       <p class="m-0 text-xs text-text-muted">
         {source.written}
         {source.kept && ` ${source.kept}`}
       </p>
       {/* A phone gets a card per field: the table's columns would sit off-screen. */}
-      <ul
-        class="m-0 mt-2 flex list-none flex-col gap-2 p-0 md:hidden"
-        aria-label={`${source.label} fields`}
-      >
+      <ul class="m-0 flex list-none flex-col p-0 md:hidden" aria-label={`${source.label} fields`}>
         {fields.map((f) => (
           <li
             key={f.name}
             id={`${fieldAnchor(source.name, f.name)}-card`}
-            class="ht-plate flex flex-col gap-1 p-3 text-sm"
+            class="flex flex-col gap-1 border-b border-border py-3 text-sm first:pt-0 last:border-b-0 last:pb-0"
           >
             <span class="font-semibold">
               {f.label} <code class="text-xs text-text-muted">{f.name}</code>
@@ -329,7 +329,7 @@ function SourceSection({
           </li>
         ))}
       </ul>
-      <div class="mt-2 hidden overflow-x-auto md:block">
+      <div class="hidden overflow-x-auto md:block">
         <table class="w-full text-sm">
           <thead class="text-left text-xs tracking-widest text-text-muted uppercase">
             <tr>
