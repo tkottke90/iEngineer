@@ -30,7 +30,7 @@ function remember(open: UtilityGroup[]): void {
   }
 }
 
-/** Nunjucks' tags, tests, filters and functions and the app's filters, by group (Docs/Specs/stream-control-overlay-utilities.md §1). */
+/** The app's charts and filters and Nunjucks' tags, tests, filters and functions, by group (Docs/Specs/stream-control-overlay-utilities.md §1). */
 export function UtilityPanel({ onInsert }: { onInsert: (entry: OverlayUtility) => void }) {
   const open = useSignal<UtilityGroup[]>(readOpen());
 

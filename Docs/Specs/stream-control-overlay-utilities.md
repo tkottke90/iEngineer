@@ -29,6 +29,8 @@ Groups, each a collapsible section (a heading button with ▸/▾ and its count;
 | Filters        | Nunjucks' built-ins: `abs`, `batch`, `capitalize`, `center`, `default`, `dictsort`, `dump`, `escape`, `first`, `float`, `forceescape`, `groupby`, `indent`, `int`, `join`, `last`, `length`, `list`, `lower`, `nl2br`, `random`, `reject`, `rejectattr`, `replace`, `reverse`, `round`, `safe`, `select`, `selectattr`, `slice`, `sort`, `string`, `striptags`, `sum`, `title`, `trim`, `truncate`, `upper`, `urlencode`, `urlize`, `wordcount` |
 | Functions      | `range`, `cycler`, `joiner`                                                                                                                                                                                                                                                                                                                                                                                                                     |
 
+Added since (`overlay-charts.md`): a **Charts** group, listed first, with `compare_chart` and `stint_chart`.
+
 Each entry is a button showing its name and a short signature (`round(precision, method)`); its `title` tooltip is a one-line description and an example (`Rounds a number. 3.4567 | round(2) → 3.46`). A line at the top: `Click to insert at the cursor; hover for what it does.`
 
 ## 2. Inserting

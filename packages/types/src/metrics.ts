@@ -4,7 +4,13 @@
 export const METRIC_SLUG_PATTERN = /^[a-z][a-z0-9_]{0,39}$/;
 
 /** The built-ins' slugs. A user's metric may not take one, so `metrics.<slug>` names one metric in an overlay. */
-export const BUILTIN_SLUGS: readonly string[] = ['avg_lap', 'best_lap', 'stint_avg', 'avg_by_stint', 'pit_time'];
+export const BUILTIN_SLUGS: readonly string[] = [
+  'avg_lap',
+  'best_lap',
+  'stint_avg',
+  'avg_by_stint',
+  'pit_time',
+];
 
 /** A template-safe key from a metric name: "Stint pace (valid)" becomes "stint_pace_valid". */
 export function metricSlugFromName(name: string): string {

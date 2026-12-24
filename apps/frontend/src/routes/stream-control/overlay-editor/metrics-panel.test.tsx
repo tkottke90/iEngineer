@@ -80,6 +80,8 @@ describe('MetricsPanel', () => {
       'behind',
       'leader',
       'classLeader',
+      'classAhead',
+      'classBehind',
       'current',
       'cameraDriver',
       'session',

@@ -7,9 +7,17 @@
 // Templates mark placeholders as [[name]]: the first is selected after an
 // insert. [[selection]] is the selected text (or where the cursor goes).
 
-export type UtilityGroup = 'app-filters' | 'tags' | 'loop' | 'tests' | 'filters' | 'functions';
+export type UtilityGroup =
+  | 'charts'
+  | 'app-filters'
+  | 'tags'
+  | 'loop'
+  | 'tests'
+  | 'filters'
+  | 'functions';
 
 export const UTILITY_GROUPS: readonly { id: UtilityGroup; label: string }[] = [
+  { id: 'charts', label: 'Charts' },
   { id: 'app-filters', label: 'App filters' },
   { id: 'tags', label: 'Tags' },
   { id: 'loop', label: 'Loop variables' },
@@ -660,7 +668,39 @@ const FUNCTIONS: OverlayUtility[] = [
   },
 ];
 
+/** Drawn by the server as an image, read once per page load (Docs/Specs/overlay-charts.md). */
+const RELOAD_NOTE =
+  'Drawn once when the overlay loads: in OBS turn on "Refresh browser when scene becomes active".';
+
+function chart(name: string, signature: string, description: string, call: string): OverlayUtility {
+  return {
+    group: 'charts',
+    name,
+    signature,
+    description: `${description} ${RELOAD_NOTE}`,
+    example: `{{ ${unmark(call)} }}`,
+    inTag: call,
+    outside: `{{ ${call} }}`,
+  };
+}
+
+const CHARTS: OverlayUtility[] = [
+  chart(
+    'compare_chart',
+    'compare_chart(metric, who, width, height, title)',
+    'Lap times of two to four cars side by side, with the gap to the first.',
+    "compare_chart(metric='[[stint_avg]]', who=['player', 'classAhead'])",
+  ),
+  chart(
+    'stint_chart',
+    'stint_chart(metric, width, height, title)',
+    "Your car's pace in each stint, coloured by driver.",
+    "stint_chart(metric='[[avg_by_stint]]')",
+  ),
+];
+
 export const OVERLAY_UTILITIES: readonly OverlayUtility[] = [
+  ...CHARTS,
   ...APP_FILTERS,
   ...TAGS,
   ...LOOP,

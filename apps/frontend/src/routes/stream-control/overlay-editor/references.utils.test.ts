@@ -136,6 +136,8 @@ describe('metrics', () => {
       'behind',
       'leader',
       'classLeader',
+      'classAhead',
+      'classBehind',
       'current',
       'cameraDriver',
       'session',
