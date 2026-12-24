@@ -67,10 +67,10 @@ const heading = (size: ChartSize) =>
  * Maps lap times onto `from`…`to`. The domain never starts at zero (two lap times would look identical), and is at
  * least half a second wide so a dead heat still has a scale.
  */
-function scale(values: number[], from: number, to: number) {
+function scale(values: number[], from: number, to: number, minPad = 0.25) {
   const lo = Math.min(...values);
   const hi = Math.max(...values);
-  const pad = Math.max((hi - lo) * 0.25, 0.25);
+  const pad = Math.max((hi - lo) * 0.25, minPad);
   const min = lo - pad;
   const max = hi + pad;
   const at = (v: number) => from + ((v - min) / (max - min)) * (to - from);
@@ -181,4 +181,99 @@ export function stintSvg(
   });
 
   return frame(size, heading(size) + legend.join('') + ticks.join('') + marks.join(''));
+}
+
+export interface LinePoint {
+  x: number;
+  y: number;
+}
+
+export interface LineSeries {
+  label: string;
+  /** Oldest first, sparse: a missing x is a gap. */
+  points: readonly LinePoint[];
+  /** The newest point comes from the lap or stint in progress. */
+  partial: boolean;
+}
+
+export interface LineAxes {
+  /** `L` for laps, `S` for stints. */
+  x: 'L' | 'S';
+  /** How many of the newest x numbers are drawn. */
+  last: number;
+  format: (v: number) => string;
+  /** The least room above and below the values, in their unit. */
+  minPad: number;
+  /** Set when lower is faster. */
+  faster: boolean;
+}
+
+export function lineSvg(series: readonly LineSeries[], axes: LineAxes, size: ChartSize): string {
+  const all = series.flatMap((s) => s.points);
+  if (all.length === 0) return placeholderSvg('No data yet', size);
+  // Every line shares the axis: the newest `last` numbers up to the highest any entry has.
+  const newest = Math.max(...all.map((p) => p.x));
+  const oldest = Math.max(newest - axes.last + 1, Math.min(...all.map((p) => p.x)));
+  const shown = series.map((s) => ({ ...s, points: s.points.filter((p) => p.x >= oldest) }));
+
+  const { width, height } = size;
+  const plot = { left: 76, right: width - 16, top: 68, bottom: height - 30 };
+  const y = scale(
+    shown.flatMap((s) => s.points.map((p) => p.y)),
+    plot.bottom,
+    plot.top,
+    axes.minPad,
+  );
+  const span = newest - oldest;
+  const step = (plot.right - plot.left) / (span + 1);
+  const at = (x: number) => plot.left + step * (x - oldest) + step / 2;
+
+  const ticks = [y.min, (y.min + y.max) / 2, y.max].map(
+    (v) =>
+      `<line x1="${plot.left}" y1="${n(y.at(v))}" x2="${n(plot.right)}" y2="${n(y.at(v))}" stroke="${GRID}" stroke-opacity="0.6"/>` +
+      text(plot.left - 8, y.at(v) + 4, axes.format(v), { size: 11, fill: MUTED, anchor: 'end' }),
+  );
+  // Only as many x labels as fit.
+  const every = Math.max(1, Math.ceil((span + 1) / Math.max(1, (plot.right - plot.left) / 44)));
+  const xLabels = Array.from({ length: span + 1 }, (_, i) => oldest + i)
+    .filter((x) => (newest - x) % every === 0)
+    .map((x) =>
+      text(at(x), height - 10, `${axes.x}${x}`, { size: 11, fill: MUTED, anchor: 'middle' }),
+    );
+
+  const legendStep = (width - 32) / Math.max(series.length, 3);
+  const legend = shown.map((s, i) => {
+    const lx = 16 + legendStep * i;
+    const label = s.points.length ? s.label : `${s.label} · no data`;
+    return (
+      dot(lx + 5, 45, 5, DRIVER_COLOURS[i]) +
+      text(lx + 16, 50, cut(label, Math.max(10, Math.floor(legendStep / 8))), { size: 13 })
+    );
+  });
+
+  const lines = shown.map((s, i) => {
+    const colour = DRIVER_COLOURS[i];
+    // A new stroke after every missing number: a gap is never bridged.
+    const path = s.points
+      .map((p, k) => {
+        const join = k > 0 && p.x - s.points[k - 1].x === 1;
+        return `${join ? 'L' : 'M'}${n(at(p.x))} ${n(y.at(p.y))}`;
+      })
+      .join('');
+    const marks = s.points.map((p, k) =>
+      dot(at(p.x), y.at(p.y), 3, colour, s.partial && k === s.points.length - 1),
+    );
+    return (
+      (path ? `<path d="${path}" fill="none" stroke="${colour}" stroke-width="2"/>` : '') +
+      marks.join('')
+    );
+  });
+
+  const faster = axes.faster
+    ? text(width - 16, 28, '▼ faster', { size: 13, fill: MUTED, anchor: 'end' })
+    : '';
+  return frame(
+    size,
+    heading(size) + faster + legend.join('') + ticks.join('') + lines.join('') + xLabels.join(''),
+  );
 }

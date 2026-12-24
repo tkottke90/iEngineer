@@ -74,6 +74,7 @@ describe('ReferencePage', () => {
       ...CONCEPTS.map((c) => `#concept-${c.id}`),
       '#chart-compare_chart',
       '#chart-stint_chart',
+      '#chart-line_chart',
       ...overlayFieldGroups().map((g) => `#overlay-${g.name}`),
     ]);
     expect(links).toContain('#overlay-metrics');
@@ -86,7 +87,7 @@ describe('ReferencePage', () => {
       'compare_chart(metric=',
     );
     expect(host.querySelector('#chart-stint_chart')!.textContent).toContain('stint_chart(metric=');
-    for (const name of ['metric', 'who', 'width, height', 'title'])
+    for (const name of ['metric', 'who', 'last', 'width, height', 'title'])
       expect([...host.querySelectorAll('li code')].map((c) => c.textContent)).toContain(name);
   });
 

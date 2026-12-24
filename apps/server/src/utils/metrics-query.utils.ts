@@ -222,7 +222,10 @@ function prepare(
   const rollupField = rollup ? def.field : null;
   const params = newParams();
   const commonPace =
-    options.commonPace === true && def.source === 'laps' && def.filter.validForPace === true;
+    options.commonPace === true &&
+    def.source === 'laps' &&
+    def.field === 'lap_time' &&
+    def.filter.validForPace === true;
   const { where, partial, driverParam, stint } = whereFor(
     commonPace ? { ...def, filter: { ...def.filter, validForPace: undefined } } : def,
     target,

@@ -1,6 +1,6 @@
 # Design: `line_chart` in overlays
 
-**Status:** Proposed (2026-12-24), awaiting approval.
+**Status:** Implemented (2026-12-24).
 **Extends:** `overlay-charts.md`. Everything there holds unless this says otherwise (server-drawn SVG, `_chart/` route behind the URL key, drawn once per page load, placeholders, sample data).
 
 ## Intent

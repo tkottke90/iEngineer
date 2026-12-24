@@ -78,7 +78,8 @@ export const FILTERS = { laptime, duration, hms, gap, fixed, ordinal, pos, initi
 function chartImg(kind, args, page) {
   const q = new URLSearchParams();
   q.set('metric', String(args.metric ?? ''));
-  if (kind === 'compare') q.set('who', [args.who ?? []].flat().join(','));
+  if (kind !== 'stint') q.set('who', [args.who ?? []].flat().join(','));
+  if (args.last) q.set('last', String(args.last));
   if (args.width) q.set('w', String(args.width));
   if (args.height) q.set('h', String(args.height));
   if (args.title) q.set('title', String(args.title));
@@ -91,7 +92,7 @@ function chartImg(kind, args, page) {
   return `<img class="ie-chart" alt=""${size} src="${src}">`;
 }
 
-export const CHARTS = { compare_chart: 'compare', stint_chart: 'stint' };
+export const CHARTS = { compare_chart: 'compare', stint_chart: 'stint', line_chart: 'line' };
 
 /** Register every filter and chart function on a Nunjucks environment (server or browser). */
 export function registerFilters(env) {

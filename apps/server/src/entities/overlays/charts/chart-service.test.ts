@@ -4,7 +4,8 @@ import type { DriverView } from '@iracing-engineer/types';
 import { TestTypes } from '../../../../test/helpers/test-types.js';
 import { BUILTINS } from '../../metrics/builtins.js';
 import { ChartService, type ChartServiceDeps, type ChartSource } from './chart-service.js';
-import { compareSvg, stintSvg } from './svg.js';
+import { valueFormat } from './format.js';
+import { compareSvg, lineSvg, stintSvg } from './svg.js';
 
 const SIZE = { width: 640, height: 240, title: 'T' };
 const VIEWER = { userId: 1, ownerId: 1 };
@@ -175,4 +176,74 @@ describe('ChartService', () => {
         .and.include(message);
     });
   }
+});
+
+describe('line graphs', () => {
+  const axes = { x: 'L' as const, last: 20, format: String, minPad: 0.25, faster: false };
+  const line = (...xs: number[]) => ({
+    label: 'P1',
+    points: xs.map((x) => ({ x, y: 90 + x / 10 })),
+    partial: false,
+  });
+  /** How many strokes each path starts, and how many points it joins to the one before. */
+  const strokes = (svg: string) => {
+    const d = /<path d="([^"]*)"/.exec(svg)![1];
+    return [d.split('M').length - 1, d.split('L').length - 1];
+  };
+
+  it(`should break the line at a missing lap ${TestTypes.UNIT}`, () => {
+    expect(strokes(lineSvg([line(1, 2, 4, 5)], axes, SIZE))).to.deep.equal([2, 2]);
+  });
+
+  it(`should keep only the newest numbers, shared by every line ${TestTypes.UNIT}`, () => {
+    const svg = lineSvg([line(1, 2, 3, 4, 5), line(1, 2)], { ...axes, last: 3 }, SIZE);
+
+    expect(svg).to.include('>L3<').and.include('>L5<').and.not.include('>L2<');
+    expect(svg).to.include('P1 · no data');
+  });
+
+  it(`should write each unit its own way ${TestTypes.UNIT}`, () => {
+    const lap = BUILTINS[0].definition;
+    const of = (over: object, v: number) => valueFormat({ ...lap, ...over }).format(v);
+
+    expect([
+      of({}, 92.45),
+      of({ aggregation: 'stddev' }, 0.4),
+      of({ aggregation: 'count' }, 3),
+      of({ field: 'fuel_used' }, 2.5),
+      of({ source: 'stints', field: 'duration' }, 3725),
+    ]).to.deep.equal(['1:32.450', '0.40 s', '3', '2.50 L', '1:02:05']);
+  });
+
+  it(`should draw the player's series under the metric's name by default ${TestTypes.ORCHESTRATION}`, async () => {
+    const svg = await service().render('line', { metric: 'avg_by_stint' }, VIEWER);
+
+    expect(svg).to.include('AVERAGE BY STINT').and.include('P2 Me').and.include('>S2<');
+  });
+
+  it(`should name an entry with nobody in it ${TestTypes.ORCHESTRATION}`, async () => {
+    const svg = await service().render(
+      'line',
+      { metric: 'avg_by_stint', who: 'player,classBehind' },
+      VIEWER,
+    );
+
+    expect(svg).to.include('classBehind · no data');
+  });
+
+  it(`should refuse a metric that is not a series ${TestTypes.ORCHESTRATION}`, async () => {
+    const svg = await service().render('line', { metric: 'stint_avg' }, VIEWER);
+
+    expect(svg).to.include('stint_avg is not a series');
+  });
+
+  it(`should draw sample lines with no session ${TestTypes.ORCHESTRATION}`, async () => {
+    const svg = await service({ source: async () => null }).render(
+      'line',
+      { metric: 'anything', source: 'sample' },
+      VIEWER,
+    );
+
+    expect(svg).to.include('<path ').and.include('A. Rivera');
+  });
 });
