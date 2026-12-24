@@ -14,6 +14,7 @@ import { metricsApi, type MetricsApi, type MetricSummary } from '@/services/metr
 import type { Outcome } from '@/models/overlay-list.model';
 import {
   DEFAULT_QUERY,
+  referenceFits,
   saveRefusal,
   shapeOf,
   viewOf,
@@ -219,7 +220,13 @@ export class ExploreModel {
   }
 
   /** Runs a query; an answer to a run that a newer one replaced is dropped. */
-  async run(query: ExploreQuery): Promise<void> {
+  async run(asked: ExploreQuery): Promise<void> {
+    // An old link may hold a count or sum line, which the page no longer draws.
+    let query = asked;
+    if (query.reference && !referenceFits(query.reference.aggregation)) {
+      const { reference: _reference, ...rest } = query;
+      query = rest;
+    }
     const id = ++this.runs;
     batch(() => {
       this.query.value = query;

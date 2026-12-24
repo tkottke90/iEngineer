@@ -27,6 +27,8 @@ import {
   sourceOf,
   viewOf,
   viewsFor,
+  chartTitle,
+  parseYRange,
 } from './explore-query.utils';
 
 const q = (over: Partial<ExploreQuery>): ExploreQuery => ({ ...DEFAULT_QUERY, ...over });
@@ -264,6 +266,7 @@ describe('saveRefusal', () => {
 describe('axisName', () => {
   it('names the new axes in words', () => {
     expect(axisName('lapInStint')).toBe('lap in stint');
+    expect(axisName('driverStint')).toBe('driver stint');
     expect(axisName('lapDistance')).toBe('lap distance');
   });
 });
@@ -353,5 +356,59 @@ describe('live charts', () => {
       "Who's fading",
       'Driver pace',
     ]);
+  });
+});
+
+describe('chartTitle', () => {
+  const query = {
+    source: 'laps',
+    field: 'lap_time',
+    aggregation: 'avg',
+    sessions: ['1:0'],
+    filter: { validForPace: true, cars: ['player'] },
+    window: { kind: 'all' },
+    groupBy: ['driver'],
+    axis: 'driverStint',
+  } satisfies Parameters<typeof chartTitle>[0];
+  const sessions = [
+    { sessionKey: '1:0', trackName: 'Spa', startedAt: '2026-12-17T10:00:00Z' },
+  ] as Parameters<typeof chartTitle>[2];
+
+  it('says what is measured, then over what', () => {
+    expect(chartTitle(query, ['1:0'], sessions)).toEqual({
+      title: 'Average lap time per driver stint, by driver',
+      subtitle: 'Spa · 17 Dec · Your car · Valid-for-pace laps',
+    });
+  });
+
+  it('names no aggregation when each point is one lap', () => {
+    expect(chartTitle({ ...query, axis: 'lap' }, ['1:0'], sessions).title).toBe(
+      'Lap time per lap, by driver',
+    );
+    expect(chartTitle({ ...query, axis: 'lap', rolling: 5 }, ['1:0'], sessions).title).toBe(
+      'Average lap time per lap, by driver',
+    );
+  });
+
+  it('words a percentile and the pace filter the server adds by itself', () => {
+    const { title, subtitle } = chartTitle(
+      { ...query, aggregation: 'percentile', p: 0.9, filter: {}, groupBy: [], axis: undefined },
+      ['1:0'],
+      sessions,
+    );
+    expect(title).toBe('90th percentile lap time');
+    expect(subtitle).toBe('Spa · 17 Dec · Valid-for-pace laps');
+  });
+});
+
+describe('parseYRange', () => {
+  it.each([
+    ['90,100', [90, 100]],
+    ['100,90', null],
+    [',100', null],
+    ['a,b', null],
+    [undefined, null],
+  ])('reads %s', (raw, range) => {
+    expect(parseYRange(raw)).toEqual(range);
   });
 });

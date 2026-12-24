@@ -1,6 +1,7 @@
 import {
   queryToDefinition,
   type CarPick,
+  type ExploreAggregation,
   type ExploreAxis,
   type ExploreCatalogue,
   type ExploreCatalogueSource,
@@ -181,7 +182,12 @@ export function prune(query: ExploreQuery, catalogue: ExploreCatalogue): Explore
   ) {
     next.relativeTo = query.relativeTo;
   }
-  if (query.reference && axis && field.aggregations.includes(query.reference.aggregation)) {
+  if (
+    query.reference &&
+    axis &&
+    field.aggregations.includes(query.reference.aggregation) &&
+    referenceFits(query.reference.aggregation)
+  ) {
     next.reference =
       query.reference.aggregation === 'percentile'
         ? { aggregation: 'percentile', p: query.reference.p ?? 0.9 }
@@ -189,6 +195,10 @@ export function prune(query: ExploreQuery, catalogue: ExploreCatalogue): Explore
   }
   return next;
 }
+
+/** A count or a sum is not on the field's scale: as a line's level it would flatten the lines it sits by. */
+export const referenceFits = (aggregation: ExploreAggregation) =>
+  !['count', 'sum', 'first', 'last'].includes(aggregation);
 
 /** Markers go on a car's lines along the lap or the lap distance (Docs/Specs/live-session-charts.md §1). */
 export function markersApply(query: ExploreQuery): boolean {
@@ -207,8 +217,55 @@ export function flagsApply(query: ExploreQuery): boolean {
   );
 }
 
+/**
+ * Whether each point is one lap's own value, so there is nothing to aggregate: laps along the lap with a line per car
+ * or driver (or one picked car), or along the lap in the stint when the lines are also per stint. A rolling window or
+ * running total mixes laps, and a count or standard deviation is about the point rather than the lap.
+ */
+export function pointsAreLaps(query: ExploreQuery): boolean {
+  if (query.source !== 'laps' || query.rolling || query.cumulative) return false;
+  if (query.aggregation === 'count' || query.aggregation === 'stddev') return false;
+  const oneCar =
+    query.groupBy.some((d) => d === 'car' || d === 'driver') || query.filter.cars?.length === 1;
+  if (query.axis === 'lap') return oneCar;
+  return query.axis === 'lapInStint' && oneCar && query.groupBy.includes('stint');
+}
+
 /** How flagged laps are drawn: left out (a gap in the line), or as hollow points. */
 export type FlagsMode = 'hide' | 'hollow';
+
+/** What a line does where it has no data: stops, runs on to the next value, or drops to zero. */
+export type GapsMode = 'break' | 'connect' | 'zero';
+
+export const GAPS_MODES: readonly GapsMode[] = ['break', 'connect', 'zero'];
+
+/** `?gaps=` from the URL, else break. */
+export const parseGaps = (raw: string | undefined): GapsMode =>
+  GAPS_MODES.find((m) => m === raw) ?? 'break';
+
+/** Line thicknesses in the chart's own units, which scale with its width. */
+export const LINE_WIDTHS = [1, 2, 3, 4] as const;
+export type LineWidth = (typeof LINE_WIDTHS)[number];
+
+/** `?width=` from the URL, else 2. */
+export const parseLineWidth = (raw: string | undefined): LineWidth =>
+  LINE_WIDTHS.find((w) => String(w) === raw) ?? 2;
+
+/** A y axis set by hand: its bottom and top. Auto is no range. */
+export type YRange = [number, number];
+
+/** `?y=min,max` from the URL, else auto. */
+export function parseYRange(raw: string | undefined): YRange | null {
+  const parts = raw?.split(',').map((p) => (p.trim() === '' ? NaN : Number(p))) ?? [];
+  const [min, max] = parts;
+  return parts.length === 2 && Number.isFinite(min) && Number.isFinite(max) && min < max
+    ? [min, max]
+    : null;
+}
+
+/** What a y range was set for: queries with another key have values on another scale, so they start at auto. */
+export const yScaleKey = (q: ExploreQuery) =>
+  [q.source, q.field, q.aggregation, q.cumulative ?? false].join('|');
 
 /** `?flags=` from the URL: hollow, else hide. */
 export const parseFlags = (raw: string | undefined): FlagsMode =>
@@ -364,6 +421,7 @@ const AXIS_NAMES: Record<ExploreAxis, string> = {
   stint: 'stint',
   lapInStint: 'lap in stint',
   lapDistance: 'lap distance',
+  driverStint: 'driver stint',
 };
 
 /** An axis as the page names it: `lapInStint` as "lap in stint". */
@@ -459,9 +517,9 @@ export function layersLabel(query: ExploreQuery): string {
 }
 
 export function aggregateLabel(query: ExploreQuery): string {
-  const parts = [
-    query.aggregation === 'percentile' ? `p${Math.round((query.p ?? 0) * 100)}` : query.aggregation,
-  ];
+  const aggregation =
+    query.aggregation === 'percentile' ? `p${Math.round((query.p ?? 0) * 100)}` : query.aggregation;
+  const parts = [pointsAreLaps(query) ? 'each lap' : aggregation];
   if (query.rolling) parts.push(`rolling ${query.rolling}`);
   if (query.cumulative) parts.push('running total');
   if (query.topK)
@@ -492,3 +550,90 @@ export function sessionsLabel(
 }
 
 /** The unit a field's values are in, for the stat view. */
+
+const AGGREGATION_WORDS: Record<Exclude<ExploreAggregation, 'percentile'>, string> = {
+  avg: 'Average',
+  min: 'Lowest',
+  max: 'Highest',
+  sum: 'Total',
+  count: 'Count of',
+  stddev: 'Standard deviation of',
+  first: 'First',
+  last: 'Last',
+};
+
+/** 90 as "90th". */
+const ordinal = (n: number) => {
+  const tens = n % 100;
+  const suffix = tens > 10 && tens < 14 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
+  return `${n}${suffix}`;
+};
+
+function aggregationWords({ aggregation, field, p }: ExploreQuery): string {
+  if (aggregation === 'percentile') return `${ordinal(Math.round((p ?? 0) * 100))} percentile`;
+  // A low lap time is the good one.
+  if (field === 'lap_time' && aggregation === 'min') return 'Best';
+  if (field === 'lap_time' && aggregation === 'max') return 'Slowest';
+  return AGGREGATION_WORDS[aggregation];
+}
+
+function filterWords(query: ExploreQuery, carNumber?: (carIdx: number) => string | null): string[] {
+  const { cars, carClass, driverId, stint, validForPace, validForFuel } = query.filter;
+  const words: string[] = [];
+  if (cars?.length) {
+    words.push(
+      cars
+        .map((pick) => {
+          if (typeof pick === 'string') return PICK_LABELS[pick];
+          const n = carNumber?.(pick);
+          return n ? `Car #${n}` : 'One car';
+        })
+        .join(', '),
+    );
+  }
+  // The query holds ids for a class and a driver, which mean nothing to a reader.
+  if (carClass != null) words.push('One class');
+  if (driverId != null) words.push('One driver');
+  if (stint != null) words.push(stint === 'last' ? 'Latest stint' : `Stint ${stint}`);
+  // The server keeps a lap time to valid-for-pace laps unless the query says otherwise.
+  const pace =
+    validForPace === undefined && query.source === 'laps' && query.field === 'lap_time'
+      ? true
+      : validForPace;
+  if (pace != null) words.push(pace ? 'Valid-for-pace laps' : 'Laps not valid for pace');
+  if (validForFuel != null)
+    words.push(validForFuel ? 'Valid-for-fuel laps' : 'Laps not valid for fuel');
+  return words;
+}
+
+/**
+ * A result's heading in words, from the query that ran: what is measured, then over what. The same query always reads
+ * the same.
+ */
+export function chartTitle(
+  query: ExploreQuery,
+  sessionKeys: readonly string[],
+  sessions: readonly SessionSummary[],
+  carNumber?: (carIdx: number) => string | null,
+): { title: string; subtitle: string } {
+  const field = humanize(query.field);
+  let title = pointsAreLaps(query)
+    ? field.charAt(0).toUpperCase() + field.slice(1)
+    : `${aggregationWords(query)} ${field}`;
+  if (query.axis)
+    title += ` ${query.axis === 'lapDistance' ? 'along' : 'per'} ${axisName(query.axis)}`;
+  const groups: string[] = [...query.groupBy];
+  if (sessionKeys.length > 1 && !groups.includes('session')) groups.push('session');
+  if (groups.length) title += `, by ${groups.join(' and ')}`;
+
+  const names = sessionNames(sessions);
+  const parts = [sessionKeys.map((k) => names.get(k) ?? k).join(' vs ')];
+  parts.push(...filterWords(query, carNumber));
+  if (query.window.kind === 'lastN') parts.push(`Last ${query.window.n}`);
+  if (query.window.kind === 'lastStint') parts.push('Latest stint');
+  if (query.rolling) parts.push(`Rolling over ${query.rolling}`);
+  if (query.cumulative) parts.push('Running total');
+  if (query.topK)
+    parts.push(`${query.topK.order === 'asc' ? 'Lowest' : 'Highest'} ${query.topK.k} only`);
+  return { title, subtitle: parts.filter(Boolean).join(' · ') };
+}

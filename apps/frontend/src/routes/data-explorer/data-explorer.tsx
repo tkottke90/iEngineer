@@ -12,16 +12,25 @@ import {
   DEFAULT_QUERY,
   EXAMPLES,
   EXAMPLE_GROUPS,
+  chartTitle,
   decodeQuery,
   encodeQuery,
   exampleQuery,
   parseFlags,
+  parseGaps,
+  parseLineWidth,
+  parseYRange,
+  yScaleKey,
   parseView,
   type ExploreView,
   type FlagsMode,
+  type GapsMode,
+  type LineWidth,
+  type YRange,
   saveRefusal,
 } from './explore-query.utils';
 import { PipelineBar } from './pipeline-bar';
+import { autoYDomain } from './results/chart.utils';
 import { ResultView } from './results/result-view';
 import { SaveMetricDialog } from './save-metric-dialog';
 import { LivePill } from './live-pill';
@@ -50,6 +59,9 @@ export function DataExplorer() {
   const urlView = parseView(url.view);
   const metricId = parseMetricId(url.metric);
   const flags = parseFlags(url.flags);
+  const gaps = parseGaps(url.gaps);
+  const lineWidth = parseLineWidth(url.width);
+  const yRange = parseYRange(url.y);
 
   const sessions = model.sessions.value;
   const catalogue = model.catalogue.value;
@@ -112,11 +124,21 @@ export function DataExplorer() {
     view: ExploreView | null,
     metric: number | null = metricId,
     flagsMode: FlagsMode = flags,
+    gapsMode: GapsMode = gaps,
+    width: LineWidth = lineWidth,
+    range: YRange | null = yRange,
   ) => {
     const params = [`q=${encodeURIComponent(q)}`];
     if (view) params.push(`view=${view}`);
     if (metric !== null) params.push(`metric=${metric}`);
     if (flagsMode === 'hollow') params.push('flags=hollow');
+    if (gapsMode !== 'break') params.push(`gaps=${gapsMode}`);
+    if (width !== 2) params.push(`width=${width}`);
+    // A hand-set range holds only while the values stay on the same scale.
+    const next = decodeQuery(q);
+    const shown = model.ran.peek();
+    if (range && next && shown && yScaleKey(next) === yScaleKey(shown))
+      params.push(`y=${range.join(',')}`);
     return `${path}?${params.join('&')}`;
   };
 
@@ -135,6 +157,29 @@ export function DataExplorer() {
   // How flagged laps are drawn is the page's, not the query's: viewers who choose differently share one result.
   const chooseFlags = (mode: FlagsMode) =>
     route(href(urlQuery ?? encodeQuery(model.query.value), urlView, metricId, mode), true);
+
+  const chooseGaps = (mode: GapsMode) =>
+    route(href(urlQuery ?? encodeQuery(model.query.value), urlView, metricId, flags, mode), true);
+
+  const chooseLineWidth = (width: LineWidth) =>
+    route(
+      href(urlQuery ?? encodeQuery(model.query.value), urlView, metricId, flags, gaps, width),
+      true,
+    );
+
+  const chooseYRange = (range: YRange | null) =>
+    route(
+      href(
+        urlQuery ?? encodeQuery(model.query.value),
+        urlView,
+        metricId,
+        flags,
+        gaps,
+        lineWidth,
+        range,
+      ),
+      true,
+    );
 
   const update = async () => {
     saving.value = true;
@@ -254,6 +299,12 @@ export function DataExplorer() {
         onView={chooseView}
         flags={flags}
         onFlags={chooseFlags}
+        gaps={gaps}
+        onGaps={chooseGaps}
+        lineWidth={lineWidth}
+        onLineWidth={chooseLineWidth}
+        yRange={yRange}
+        onYRange={chooseYRange}
         cars={carsSession ? (model.cars.value.get(carsSession) ?? null) : null}
       />
       {dialog.value && (
@@ -282,8 +333,20 @@ function Body({
   onView,
   flags,
   onFlags,
+  gaps,
+  onGaps,
+  lineWidth,
+  onLineWidth,
+  yRange,
+  onYRange,
   cars,
 }: {
+  gaps: GapsMode;
+  onGaps: (gaps: GapsMode) => void;
+  lineWidth: LineWidth;
+  onLineWidth: (width: LineWidth) => void;
+  yRange: YRange | null;
+  onYRange: (range: YRange | null) => void;
   model: ExploreModel;
   onView: (view: ExploreView) => void;
   flags: FlagsMode;
@@ -310,24 +373,72 @@ function Body({
     );
   }
   const error = model.error.value;
+  const result = model.result.value;
+  const autoY = result?.shape === 'series' ? autoYDomain(result.series, gaps === 'zero') : null;
   return (
     <div class="flex flex-col gap-4">
-      <PipelineBar
-        query={model.query}
-        catalogue={catalogue}
-        sessions={sessions}
-        view={model.view.value}
-        onView={onView}
-        cars={cars}
-        flags={flags}
-        onFlags={onFlags}
-      />
+      {/* Above the data panel, so an open chip editor is not drawn under it: each plate stacks on its own. */}
+      <section aria-label="Filters" class="ht-plate z-10 p-4">
+        <PipelineBar
+          query={model.query}
+          catalogue={catalogue}
+          sessions={sessions}
+          view={model.view.value}
+          onView={onView}
+          cars={cars}
+          flags={flags}
+          onFlags={onFlags}
+          gaps={gaps}
+          onGaps={onGaps}
+          lineWidth={lineWidth}
+          onLineWidth={onLineWidth}
+          yRange={yRange}
+          autoY={autoY}
+          field={model.ran.value?.field}
+          onYRange={onYRange}
+        />
+      </section>
       {error && (
         <p role="alert" class="text-sm text-danger-500">
           {error}
         </p>
       )}
-      <ResultView model={model} flags={flags} />
+      {/* A single value is drawn as a plate of its own. */}
+      {model.result.value && model.result.value.shape !== 'value' ? (
+        <div class="ht-plate flex flex-col gap-3 p-4">
+          <ResultTitle model={model} />
+          <ResultView
+            model={model}
+            flags={flags}
+            gaps={gaps}
+            lineWidth={lineWidth}
+            yRange={yRange}
+          />
+        </div>
+      ) : (
+        <ResultView model={model} flags={flags} gaps={gaps} />
+      )}
     </div>
+  );
+}
+
+/** The result's title, from the query that ran rather than the chips being edited. */
+function ResultTitle({ model }: { model: ExploreModel }) {
+  const ran = model.ran.value;
+  const result = model.result.value;
+  if (!ran || !result) return null;
+  const only = result.sessions.length === 1 ? result.sessions[0] : null;
+  const cars = only ? model.cars.value.get(only) : undefined;
+  const { title, subtitle } = chartTitle(
+    ran,
+    result.sessions,
+    model.sessions.value ?? [],
+    (carIdx) => cars?.find((c) => c.carIdx === carIdx)?.carNumber ?? null,
+  );
+  return (
+    <header>
+      <h2 class="ht-plate-title m-0">{title}</h2>
+      <p class="m-0 text-xs text-text-muted">{subtitle}</p>
+    </header>
   );
 }

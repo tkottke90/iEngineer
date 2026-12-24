@@ -242,6 +242,12 @@ export const AXIS_DOCS: readonly PartDoc<ExploreAxis>[] = [
   { name: 'lap', label: 'Lap', description: 'Along the lap number: one point per lap.' },
   { name: 'stint', label: 'Stint', description: 'Along the stint number: one point per stint.' },
   {
+    name: 'driverStint',
+    label: 'Driver stint',
+    description:
+      "Each driver's 1st, 2nd, 3rd stint in the session, so drivers who take turns line up. Group by driver.",
+  },
+  {
     name: 'lapInStint',
     label: 'Lap in stint',
     description:

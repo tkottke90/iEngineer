@@ -13,6 +13,7 @@ describe('PipelineBar', () => {
   const onView = vi.fn();
 
   const onFlags = vi.fn();
+  const onYRange = vi.fn();
   const CARS = [{ carIdx: 3, carNumber: '23', teamName: 'Apex', carClassName: 'GT3' }];
   const mount = (q: ExploreQuery = DEFAULT_QUERY, view: 'stat' | 'table' | 'lines' = 'stat') => {
     query = signal(q);
@@ -27,6 +28,9 @@ describe('PipelineBar', () => {
           cars={CARS}
           flags="hide"
           onFlags={onFlags}
+          autoY={[99.12345, 101.5]}
+          field="lap_time"
+          onYRange={onYRange}
         />,
         host,
       );
@@ -319,5 +323,12 @@ describe('PipelineBar', () => {
     )!;
     act(() => hollow.click());
     expect(onFlags).toHaveBeenCalledWith('hollow');
+  });
+
+  it('starts a manual y scale at the range auto draws', () => {
+    mount({ ...DEFAULT_QUERY, axis: 'lap' }, 'lines');
+    click(chip('show'));
+    click([...panel()!.querySelectorAll('button')].find((b) => b.textContent === 'manual')!);
+    expect(onYRange).toHaveBeenCalledWith([99.123, 101.5]);
   });
 });

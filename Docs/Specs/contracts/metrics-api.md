@@ -123,7 +123,7 @@ A series metric returns `{ metricId, sessionKey, target, points, partial, status
 
 **Driving time.** `drivers` is `[{ driverId, driverName, seconds, stints, laps }]`, most time first, from the occupancy timeline; an open occupancy counts up to now, and time when nobody could be identified has `driverId: null`. A car with no occupancy gives `drivers: []`. A `carIdx` that is not an integer of 0 or more is `400 invalid` (`car must be an integer`).
 
-**Saving from the Data Explorer.** The page turns an explorer query (`explore-api.md`) into a definition with `queryToDefinition` (`packages/types/src/metric-query.ts`): the sessions and the car and driver filters are left out, no axis is a value, a lap or stint axis is a series (`limit: 60`), and a grouped query or a `lapInStint` or `lapDistance` axis cannot be saved yet. `definitionToQuery` turns a metric back into a query over the caller's newest session.
+**Saving from the Data Explorer.** The page turns an explorer query (`explore-api.md`) into a definition with `queryToDefinition` (`packages/types/src/metric-query.ts`): the sessions and the car and driver filters are left out, no axis is a value, a lap or stint axis is a series (`limit: 60`), and a grouped query or a `lapInStint`, `lapDistance` or `driverStint` axis cannot be saved yet. `definitionToQuery` turns a metric back into a query over the caller's newest session.
 
 ## Who sees which session
 

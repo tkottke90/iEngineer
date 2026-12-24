@@ -1,3 +1,4 @@
+import { formatValue, parseBound } from './results/chart.utils';
 import {
   AGGREGATION_DOCS,
   AXIS_DOCS,
@@ -29,7 +30,14 @@ import {
   filterName,
   flagsApply,
   markersApply,
+  pointsAreLaps,
+  referenceFits,
   type FlagsMode,
+  GAPS_MODES,
+  type GapsMode,
+  LINE_WIDTHS,
+  type LineWidth,
+  type YRange,
   PICK_LABELS,
   groupsOf,
   humanize,
@@ -386,13 +394,11 @@ export function LayersEditor({ query, catalogue, onChange }: EditorProps) {
           onChange={(e) => setReference(e.currentTarget.value)}
         >
           <option value="">none</option>
-          {(field?.aggregations ?? [])
-            .filter((a) => a !== 'first' && a !== 'last')
-            .map((a) => (
-              <option key={a} value={a}>
-                {a}
-              </option>
-            ))}
+          {(field?.aggregations ?? []).filter(referenceFits).map((a) => (
+            <option key={a} value={a}>
+              {a}
+            </option>
+          ))}
         </select>
       </Field>
     </div>
@@ -452,12 +458,15 @@ export function AggregateEditor({ query, catalogue, onChange }: EditorProps) {
   const optionHints = options
     .map((o) => docOf(QUERY_OPTION_DOCS, o || undefined)?.description)
     .filter(Boolean);
+  // The top K still ranks lines by their aggregate over all their laps, so it keeps the choice live.
+  const idle = pointsAreLaps(query) && !query.topK;
   return (
     <div class="grid grid-cols-2 gap-3">
       <Field label="Aggregation">
         <select
           class={INPUT}
           value={query.aggregation}
+          disabled={idle}
           onChange={(e) =>
             onChange(
               prune(
@@ -474,10 +483,17 @@ export function AggregateEditor({ query, catalogue, onChange }: EditorProps) {
           ))}
         </select>
       </Field>
-      {docOf(AGGREGATION_DOCS, query.aggregation) && (
-        <Hint class="col-span-2">{docOf(AGGREGATION_DOCS, query.aggregation)!.description}</Hint>
+      {idle ? (
+        <Hint class="col-span-2">
+          Each point is a single lap, so there is nothing to aggregate. Change the axis or group, or
+          add a rolling window.
+        </Hint>
+      ) : (
+        docOf(AGGREGATION_DOCS, query.aggregation) && (
+          <Hint class="col-span-2">{docOf(AGGREGATION_DOCS, query.aggregation)!.description}</Hint>
+        )
       )}
-      {query.aggregation === 'percentile' && (
+      {query.aggregation === 'percentile' && !idle && (
         <Field label="Percentile (0 to 1)">
           <input
             class={INPUT}
@@ -617,7 +633,24 @@ export function ViewEditor({
   onView,
   flags = 'hide',
   onFlags,
+  gaps = 'break',
+  onGaps,
+  lineWidth = 2,
+  onLineWidth,
+  yRange = null,
+  autoY = null,
+  field = '',
+  onYRange,
 }: {
+  gaps?: GapsMode;
+  onGaps?: (gaps: GapsMode) => void;
+  lineWidth?: LineWidth;
+  onLineWidth?: (width: LineWidth) => void;
+  yRange?: YRange | null;
+  /** The range auto draws, which manual starts from; null until there are lines. */
+  autoY?: YRange | null;
+  field?: string;
+  onYRange?: (range: YRange | null) => void;
   query: ExploreQuery;
   view: ExploreView;
   onView: (view: ExploreView) => void;
@@ -639,6 +672,41 @@ export function ViewEditor({
           </button>
         ))}
       </div>
+      {onGaps && view === 'lines' && (
+        <div role="group" aria-label="No data" class="flex items-center gap-2">
+          <span class="text-xs text-text-muted">No data</span>
+          {GAPS_MODES.map((mode) => (
+            <button
+              key={mode}
+              type="button"
+              class="ht-navkey cursor-pointer px-2.5 py-1 text-xs"
+              aria-pressed={gaps === mode}
+              onClick={() => onGaps(mode)}
+            >
+              {mode}
+            </button>
+          ))}
+        </div>
+      )}
+      {onLineWidth && view === 'lines' && (
+        <div role="group" aria-label="Line width" class="flex items-center gap-2">
+          <span class="text-xs text-text-muted">Line width</span>
+          {LINE_WIDTHS.map((w) => (
+            <button
+              key={w}
+              type="button"
+              class="ht-navkey cursor-pointer px-2.5 py-1 text-xs"
+              aria-pressed={lineWidth === w}
+              onClick={() => onLineWidth(w)}
+            >
+              {w}
+            </button>
+          ))}
+        </div>
+      )}
+      {onYRange && view === 'lines' && (autoY || yRange) && (
+        <ScaleControl field={field} range={yRange} autoY={autoY} onChange={onYRange} />
+      )}
       {onFlags && flagsApply(query) && (
         <div role="group" aria-label="Flagged laps" class="flex items-center gap-2">
           <span class="text-xs text-text-muted">Flagged laps</span>
@@ -653,6 +721,66 @@ export function ViewEditor({
               {mode}
             </button>
           ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The y axis: fitted to the values, or a bottom and top set by hand, starting from what auto draws. */
+function ScaleControl({
+  field,
+  range,
+  autoY,
+  onChange,
+}: {
+  field: string;
+  range: YRange | null;
+  autoY: YRange | null;
+  onChange: (range: YRange | null) => void;
+}) {
+  // Rounded outwards, so the starting range still holds every value.
+  const start = (): YRange =>
+    autoY ? [Math.floor(autoY[0] * 1000) / 1000, Math.ceil(autoY[1] * 1000) / 1000] : [0, 1];
+  const bound = (end: 0 | 1, label: string) => (
+    <Field label={label}>
+      <input
+        class={INPUT}
+        value={formatValue(field, range![end])}
+        onChange={(e) => {
+          const next: YRange = [range![0], range![1]];
+          const typed = parseBound(e.currentTarget.value);
+          if (typed !== null) next[end] = typed;
+          if (typed !== null && next[0] < next[1]) onChange(next);
+          // Not a number, or a bottom above the top: the box goes back to what is drawn.
+          else e.currentTarget.value = formatValue(field, range![end]);
+        }}
+      />
+    </Field>
+  );
+  return (
+    <div class="flex flex-col gap-2">
+      <div role="group" aria-label="Y scale" class="flex items-center gap-2">
+        <span class="text-xs text-text-muted">Y scale</span>
+        {(['auto', 'manual'] as const).map((mode) => (
+          <button
+            key={mode}
+            type="button"
+            class="ht-navkey cursor-pointer px-2.5 py-1 text-xs"
+            aria-pressed={(mode === 'manual') === (range !== null)}
+            onClick={() => {
+              if (mode === 'auto') onChange(null);
+              else if (!range) onChange(start());
+            }}
+          >
+            {mode}
+          </button>
+        ))}
+      </div>
+      {range && (
+        <div class="grid grid-cols-2 gap-3">
+          {bound(0, 'Min')}
+          {bound(1, 'Max')}
         </div>
       )}
     </div>

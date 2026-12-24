@@ -215,9 +215,18 @@ function innerSelect(
 ): string {
   const spec = SOURCES[query.source];
   const field = spec.fields[query.field];
+  const byDriverStint = query.axis === 'driverStint';
   const stintJoin =
     query.source === 'laps' &&
-    (dims.includes('stint') || query.axis === 'stint' || query.axis === 'lapInStint');
+    (dims.includes('stint') ||
+      query.axis === 'stint' ||
+      query.axis === 'lapInStint' ||
+      byDriverStint);
+  // Numbered over every stint of the sessions, before any filter, so a filter cannot renumber them
+  // (Docs/Specs/data-explorer-driver-stint.md).
+  const numberJoin = byDriverStint
+    ? driverStintJoin(query.source === 'stints' ? 't' : 'gs', params.param(scope.sessions))
+    : '';
   const distance = query.axis === 'lapDistance';
   const classJoin = dims.includes('class');
 
@@ -230,7 +239,7 @@ function innerSelect(
       rollup ? query.field : null,
       params,
     );
-    const cols = dims.map((d, i) => `${dimension(d, query.source)} AS g${i}`);
+    const cols = dims.map((d, i) => `${dimension(d, query)} AS g${i}`);
     if (query.axis) cols.push(`${axisOf(query, rollup)} AS ${distance ? 'xb' : 'x'}`);
     if (!parts) cols.push(`${field.expr} AS v`);
     else if (rollup) {
@@ -250,6 +259,7 @@ function innerSelect(
     cols.push(`${rollup ? 't.first_ts' : spec.orderBy} AS o`);
     const joins = [
       stintJoin ? LAPS_TO_STINT_JOIN : '',
+      numberJoin,
       classJoin
         ? 'LEFT JOIN session_cars dc ON dc.session_key = t.session_key AND dc.car_idx = t.car_idx'
         : '',
@@ -283,10 +293,19 @@ function innerSelect(
   return rows;
 }
 
-function dimension(d: ExploreDimension, source: ExploreSource): string {
+/** Each stint's number among its driver's stints in the session (`dn.n`), joined to the stint aliased `stint`. */
+function driverStintJoin(stint: string, sessions: string): string {
+  return `JOIN (SELECT session_key, car_idx, stint_no,
+        row_number() OVER (PARTITION BY session_key, driver_id ORDER BY started_at, car_idx, stint_no)::int AS n
+        FROM stints WHERE session_key = ANY(${sessions}::text[])) dn
+        ON dn.session_key = ${stint}.session_key AND dn.car_idx = ${stint}.car_idx AND dn.stint_no = ${stint}.stint_no`;
+}
+
+function dimension(d: ExploreDimension, { source, axis }: ExploreQuery): string {
   switch (d) {
     case 'driver':
-      return 't.driver_id';
+      // Along driver stints a lap goes with its stint's driver, whose stints the number counts.
+      return source === 'laps' && axis === 'driverStint' ? 'gs.driver_id' : 't.driver_id';
     case 'car':
       return 't.car_idx';
     case 'class':
@@ -300,6 +319,7 @@ function dimension(d: ExploreDimension, source: ExploreSource): string {
 
 function axisOf(query: ExploreQuery, rollup: boolean): string {
   if (query.axis === 'stint') return query.source === 'stints' ? 't.stint_no' : 'gs.stint_no';
+  if (query.axis === 'driverStint') return 'dn.n';
   if (query.axis === 'lapInStint') return 't.lap - gs.start_lap';
   // A stats row of an unknown lap or tenth is -1. A raw sample's tenth is the stats' `sub`
   // (Docs/Specs/data-retention.md §3), so a session reads the same before and after its rollup.

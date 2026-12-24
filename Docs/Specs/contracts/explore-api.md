@@ -36,17 +36,18 @@ A superset of a metric definition (`metrics-api.md`): the same sources, fields, 
 - **Several sessions add `session` as a group** (last, unless `groupBy` names it). It counts toward `maxGroups`.
 - `first` and `last` are the value with the earliest and latest time (`completed_at`, `started_at`, `entered_at`). Sample sources do not offer them: over a rolled-up session they would be a tenth of a lap's mean.
 
-| Source              | Dimensions                         | Axes                   |
-| ------------------- | ---------------------------------- | ---------------------- |
-| `laps`              | driver, car, class, stint, session | lap, stint, lapInStint |
-| `stints`            | driver, car, class, stint, session | stint                  |
-| `pit_stops`         | driver, car, class, session        | lap                    |
-| `car_samples`       | driver, car, class, session        | lap, lapDistance       |
-| `telemetry_samples` | driver, session                    | lap, lapDistance       |
+| Source              | Dimensions                         | Axes                                |
+| ------------------- | ---------------------------------- | ----------------------------------- |
+| `laps`              | driver, car, class, stint, session | lap, stint, lapInStint, driverStint |
+| `stints`            | driver, car, class, stint, session | stint, driverStint                  |
+| `pit_stops`         | driver, car, class, session        | lap                                 |
+| `car_samples`       | driver, car, class, session        | lap, lapDistance                    |
+| `telemetry_samples` | driver, session                    | lap, lapDistance                    |
 
 - **class** is `session_cars.car_class_id`; a car with no class is a group with a null id.
 - **stint** on laps is the stint the lap belongs to, as metrics scope a stint (the in lap is the stint it ends).
 - **lap** over samples is the sample's lap; a rolled-up session's unknown lap is no point.
+- **driverStint** is the stint's place among its driver's stints in the session (1, 2, …) in start order, counted over all of them before any filter. On laps, the `driver` group is the stint's driver. A step with no rows has no point.
 - **lapInStint** is the lap number minus the stint's `start_lap`, stints owned as above: with `groupBy: ["stint"]` each stint is a line from lap 1.
 - **lapDistance** is laps plus tenths of a lap: a sample is in the bucket `(lap, floor(lap_dist_pct × 10))`, the grouping of the rollup's per-tenth stats, so a session reads the same before and after its rollup. Buckets widen in tenths until a line has at most `maxPoints`; the aggregation applies within a bucket, and x is the bucket's start in laps. A rolled-up session reads its stats rows; the gap fields read the stored 0.1-lap points (`metrics-api.md`, gap fields). A sample on the frame where the lap counter and the distance wrap separately can land in the neighbouring lap's bucket, as in the stats.
 
@@ -166,7 +167,7 @@ What the page may offer, generated from the whitelist. It carries names only: wh
       ],
       "filters": ["carClass", "cars", "driverId", "stint", "validForPace", "validForFuel"],
       "dimensions": ["driver", "car", "class", "stint", "session"],
-      "axes": ["lap", "stint", "lapInStint"],
+      "axes": ["lap", "stint", "lapInStint", "driverStint"],
       "stintWindow": true, // the lastStint window applies
     },
   ],

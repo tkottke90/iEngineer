@@ -7,10 +7,11 @@ export type ExploreSource = MetricSource;
 export type ExploreAggregation = MetricAggregation;
 export type ExploreDimension = 'driver' | 'car' | 'class' | 'stint' | 'session';
 /**
- * `lapInStint`: laps since the stint began, each stint a line from lap 1. `lapDistance`: laps plus tenths of a lap
+ * `lapInStint`: laps since the stint began, each stint a line from lap 1. `driverStint`: a driver's 1st, 2nd, … stint in
+ * the session. `lapDistance`: laps plus tenths of a lap
  * (Docs/Specs/live-session-charts.md §1).
  */
-export type ExploreAxis = 'lap' | 'stint' | 'lapInStint' | 'lapDistance';
+export type ExploreAxis = 'lap' | 'stint' | 'lapInStint' | 'lapDistance' | 'driverStint';
 export type ExploreShape = 'value' | 'rows' | 'series';
 
 /**
@@ -133,6 +134,7 @@ export function kindsOf(query: ExploreQuery): ExploreKind[] {
     query.groupBy.includes('stint') ||
     query.axis === 'stint' ||
     query.axis === 'lapInStint' ||
+    query.axis === 'driverStint' ||
     query.filter.stint != null ||
     query.window.kind === 'lastStint';
   if (query.source === 'laps' && stintScoped) kinds.add('stints');

@@ -301,6 +301,40 @@ describe('LinesView layers', () => {
     expect(host.querySelector('[data-testid="flagged"] title')?.textContent).toBe('in lap');
   });
 
+  it('marks each value with a ring and a dot', () => {
+    draw();
+    const point = host.querySelector('[data-testid="point"]')!;
+    expect([...point.querySelectorAll('circle')].map((c) => c.getAttribute('r'))).toEqual([
+      '5',
+      '2',
+    ]);
+  });
+
+  it.each([
+    ['break', 2],
+    ['connect', 1],
+    ['zero', 1],
+  ] as const)('draws a stretch with no rows as %s asks', (gaps, pieces) => {
+    const points = [1, 2, 6, 7].map((x) => ({ x, y: 90 }));
+    draw({ gaps, result: { ...RESULT, series: [{ ...RESULT.series[0], points }] } });
+    const d = host.querySelector('[data-testid="series"] path')!.getAttribute('d')!;
+    expect(d.match(/M/g)).toHaveLength(pieces);
+  });
+
+  it('draws the line as thick as asked', () => {
+    draw({ lineWidth: 4 });
+    expect(host.querySelector('[data-testid="series"] > path')!.getAttribute('stroke-width')).toBe(
+      '4',
+    );
+  });
+
+  it('draws the y axis over a range set by hand, cutting what falls outside', () => {
+    draw({ yRange: [89, 95] });
+    const series = host.querySelector('[data-testid="series"]')!;
+    expect(series.getAttribute('clip-path')).toContain('-plot');
+    expect(host.querySelector('svg')!.textContent).toContain('1:35');
+  });
+
   it('marks a pit stop and says what it was when tapped', () => {
     draw();
     const marker = host.querySelector('[data-testid="marker"]')!;

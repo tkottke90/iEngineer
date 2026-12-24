@@ -21,6 +21,9 @@ import {
   filterChips,
   layersLabel,
   type FlagsMode,
+  type GapsMode,
+  type LineWidth,
+  type YRange,
   groupsOf,
   humanize,
   sessionsLabel,
@@ -52,6 +55,14 @@ export interface PipelineBarProps {
   cars?: readonly SessionCar[] | null;
   flags?: FlagsMode;
   onFlags?: (flags: FlagsMode) => void;
+  gaps?: GapsMode;
+  onGaps?: (gaps: GapsMode) => void;
+  lineWidth?: LineWidth;
+  onLineWidth?: (width: LineWidth) => void;
+  yRange?: YRange | null;
+  autoY?: YRange | null;
+  field?: string;
+  onYRange?: (range: YRange | null) => void;
 }
 
 /**
@@ -68,6 +79,14 @@ export function PipelineBar({
   cars = null,
   flags = 'hide',
   onFlags,
+  gaps = 'break',
+  onGaps,
+  lineWidth = 2,
+  onLineWidth,
+  yRange = null,
+  autoY = null,
+  field,
+  onYRange,
 }: PipelineBarProps) {
   const open = useSignal<Open | null>(null);
   const bar = useRef<HTMLDivElement>(null);
@@ -142,7 +161,21 @@ export function PipelineBar({
     axis: () => <AxisEditor {...props} />,
     layers: () => <LayersEditor {...props} />,
     show: () => (
-      <ViewEditor query={q} view={view} onView={onView} flags={flags} onFlags={onFlags} />
+      <ViewEditor
+        query={q}
+        view={view}
+        onView={onView}
+        flags={flags}
+        onFlags={onFlags}
+        gaps={gaps}
+        onGaps={onGaps}
+        lineWidth={lineWidth}
+        onLineWidth={onLineWidth}
+        yRange={yRange}
+        autoY={autoY}
+        field={field}
+        onYRange={onYRange}
+      />
     ),
   };
 
