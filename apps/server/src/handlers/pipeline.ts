@@ -1,4 +1,6 @@
 import { Router, type Request, type RequestHandler, type Response } from 'express';
+import { z } from 'zod';
+import { BadRequestError } from '../errors/http.js';
 import { RepairClearError } from '../errors/repair-clear-error.js';
 import { requireSession, SessionNotFound } from '../entities/session-access.js';
 import { requireAnalysedView, viewOf } from '../live-viewers.js';
@@ -26,21 +28,26 @@ export const getStrategy: RequestHandler = (req, res) => {
   res.json(analysis.strategy.snapshot());
 };
 
+const ClearTarget = z.object({
+  sessionKey: z.string().min(1).max(64),
+  carIdx: z.number().int().min(0).max(1023),
+});
+
 /**
  * A spotter clears the repair time held for the car, because they know the repair was done (Docs/Specs/hold-repair-time.md
  * §3). Only the caller's own car, as the laps route; the clear is a race event, so who did it and what it was last.
  */
 export const clearHeldRepair: RequestHandler = async (req, res) => {
-  const view = viewOf(res);
-  const carIdx = view.carIdx;
-  if (carIdx === null) throw new SessionNotFound();
-  const access = await requireSession(req, view.sessionKey);
+  // The page names the car it shows: the caller's REST view cannot know which of their live schedules the socket picked.
+  const target = ClearTarget.safeParse(req.body);
+  if (!target.success) throw new BadRequestError('Name the session and the car to clear');
+  const { sessionKey, carIdx } = target.data;
+  const access = await requireSession(req, sessionKey);
   // Another team's car answers as missing, like a session the caller cannot see.
   if (access.cars !== 'all' && !access.cars.has(carIdx)) throw new SessionNotFound();
-  const context = contextFor(req, res);
-  if (!context) return;
-  const analysis = context.pipeline.analysisOf(carIdx);
-  const sessionId = context.race.getSnapshot().session?.sessionId;
+  const context = contextOf(req.app, { sessionKey, carIdx });
+  const analysis = context?.pipeline.analysisOf(carIdx);
+  const sessionId = context?.race.getSnapshot().session?.sessionId;
   if (!analysis || !sessionId) throw new SessionNotFound();
 
   const now = Date.now();
@@ -119,13 +126,7 @@ export interface PipelineRouterDeps {
 export function createPipelineRouter({ requireUser, requireLive }: PipelineRouterDeps): Router {
   const router = Router();
   router.get('/strategy', requireUser, requireLive, requireAnalysedView, getStrategy);
-  router.post(
-    '/strategy/repair/clear',
-    requireUser,
-    requireLive,
-    requireAnalysedView,
-    clearHeldRepair,
-  );
+  router.post('/strategy/repair/clear', requireUser, clearHeldRepair);
   router.get('/race-state', requireUser, requireLive, getRaceState);
   router.get('/fuel-model', requireUser, requireLive, requireAnalysedView, getFuelModel);
   router.get('/tire-model', requireUser, requireLive, requireAnalysedView, getTireModel);

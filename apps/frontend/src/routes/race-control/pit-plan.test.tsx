@@ -160,7 +160,7 @@ describe('PitPlan', () => {
         <PitPlan
           race={signal(race)}
           strategy={signal(s)}
-          scope={signal(null)}
+          scope={signal({ sessionKey: '77:0', carIdx: 3, isAdmin: false })}
           connection={signal('open')}
         />,
         host,
@@ -476,6 +476,16 @@ describe('PitPlan', () => {
       };
       const held = () => mount(RACE, strategy(undefined, { service: GONE, held: HELD }));
 
+      it('keeps the held repair time and its Clear when the whole plan is gone with the driver', () => {
+        mount(
+          { ...RACE, hero: { ...HERO, fuelLevel: null, throttle: null, brake: null } as HeroState },
+          strategy(undefined, { service: GONE, held: HELD }),
+        );
+        expect(text()).toContain('No pit plan: no telemetry from this car.');
+        expect(text()).toContain('estimated');
+        expect(button('Clear')).toBeTruthy();
+      });
+
       it('shows the estimate and when it was last seen, though the menu is gone', () => {
         held();
 
@@ -501,6 +511,7 @@ describe('PitPlan', () => {
         ) as HTMLButtonElement;
         await act(async () => confirm.click());
         expect(clear).toHaveBeenCalledTimes(1);
+        expect(clear).toHaveBeenCalledWith({ sessionKey: '77:0', carIdx: 3 });
         expect(text()).not.toContain('Clear about');
       });
 
@@ -532,6 +543,7 @@ describe('PitPlan', () => {
         held();
         expect(button('Clear')).toBeUndefined();
 
+        act(() => render(null, host));
         userState.current = signal({ id: 7, displayName: 'Jane Doe' });
         mount(RACE, strategy(undefined, { service: { repairLeft: 200, optRepairLeft: 35 } }));
         expect(button('Clear')).toBeUndefined();
@@ -561,7 +573,7 @@ describe('PitPlan', () => {
           <PitPlan
             race={signal(RACE)}
             strategy={s}
-            scope={signal(null)}
+            scope={signal({ sessionKey: '77:0', carIdx: 3, isAdmin: false })}
             connection={signal('open')}
           />,
           host,

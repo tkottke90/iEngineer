@@ -6,12 +6,13 @@ import {
   type ActualsInput,
   type ActualsStopInput,
   type ActualsTowInput,
+  type PitStopRecord,
 } from '@iracing-engineer/types';
 import { TestTypes } from '../../../test/helpers/test-types.js';
 import { parseEntries } from '../../utils/stream-entries.utils.js';
 import { parseRawFrame, toLiveFrame, toSessionFrame } from '../../utils/telemetry-decode.utils.js';
 import { CarStatusTracker } from '../car-status.js';
-import { StrategyEngine, type PitStopRecord } from '../strategy-engine.js';
+import { StrategyEngine } from '../strategy-engine.js';
 
 // The schedule's actuals on real telemetry (fixtures/crash-telemetry/README.md): the stops the engine records and the
 // tows the tracker finds, through `actualsOf`, as the actuals service builds its input.

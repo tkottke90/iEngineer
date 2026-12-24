@@ -41,8 +41,8 @@ describe('POST /strategy/repair/clear', () => {
       requireUser,
       requireLive: createRequireLive(() => ({ viewFor: async () => VIEW })),
     }) as unknown as Parameters<typeof callRouter>[0];
-  const post = (requireUser = asUser(JANE)) =>
-    callRouter(router(requireUser), app(), 'POST', '/strategy/repair/clear');
+  const post = (requireUser = asUser(JANE), body: unknown = VIEW) =>
+    callRouter(router(requireUser), app(), 'POST', '/strategy/repair/clear', { body });
 
   beforeEach(() => {
     reporting = stub().returns(false);
@@ -119,7 +119,28 @@ describe('POST /strategy/repair/clear', () => {
   it(`should answer 404 for a car with no analysis ${TestTypes.ORCHESTRATION}`, async () => {
     hasAnalysis = false;
     const res = await post();
-    expect(res).to.deep.equal({ status: 404, body: { message: 'No telemetry from this car' } });
+    expect(res).to.deep.equal({ status: 404, body: { message: 'Session not found', details: {} } });
+  });
+
+  it(`should clear the car the page names, not the caller's own view ${TestTypes.ORCHESTRATION}`, async () => {
+    // The view says car 9; the page names car 3.
+    const other = createPipelineRouter({
+      requireUser: asUser(JANE),
+      requireLive: createRequireLive(() => ({
+        viewFor: async () => ({ sessionKey: '1:0', carIdx: 9 }),
+      })),
+    }) as unknown as Parameters<typeof callRouter>[0];
+    const res = await callRouter(other, app(), 'POST', '/strategy/repair/clear', { body: VIEW });
+    expect(res.status).to.equal(200);
+    assert.calledOnce(clear);
+  });
+
+  it(`should refuse a body that does not name a session and a car ${TestTypes.ORCHESTRATION}`, async () => {
+    for (const body of [null, {}, { sessionKey: '77:0' }, { sessionKey: '77:0', carIdx: '3' }]) {
+      const res = await post(asUser(JANE), body);
+      expect(res.status, JSON.stringify(body)).to.equal(400);
+    }
+    assert.notCalled(clear);
   });
 
   it(`should still answer when the event cannot be published ${TestTypes.ORCHESTRATION}`, async () => {

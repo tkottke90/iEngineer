@@ -16,6 +16,8 @@ import { MAIN_USER } from '../Utilities/users';
 // A tow with nothing to repair (Docs/Specs/tow-stop-kind.md). The car is towed to its stall and waits there longer than
 // the repair threshold; the game reports no repair time, so the stay is a tow stop, not a repair, and the Incident panel
 // shows the Tow tile and no Repair tile. Bathurst, in a context of the suite's own, as suite 010.
+// It runs before 010 and 011 on purpose: an incident takes in the evidence within 10 minutes of its last, so a repair stop
+// from either would join this tow's incident and put a Repair tile in it.
 
 const race = SCHEDULES.liveOnPlan;
 const VIEWPORT = { width: 1440, height: 900 };
@@ -35,7 +37,7 @@ const tile = (label: string) =>
     .filter({ hasText: new RegExp(`^${label}`) });
 
 export const SpotterSeesATowWithNoRepairSuite: TestSuite = {
-  id: 12,
+  id: 9,
   name: 'Spotter Sees A Tow With No Repair',
   purpose:
     "Verify that a tow with nothing to repair, waiting in the stall longer than the repair threshold, shows as a tow in the Schedule view's Incident panel and never as a repair",
