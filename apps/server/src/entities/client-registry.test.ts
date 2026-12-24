@@ -14,6 +14,7 @@ const row = (clientId: string, userId: number): ClientRow => ({
   registeredAt: new Date(0),
   redisPasswordHash: null,
   lastSeenAt: null,
+  clientVersion: null,
 });
 
 describe('ClientRegistry', () => {
@@ -76,7 +77,7 @@ describe('ClientRegistry', () => {
 
   it(`should write the database before knowing the client ${TestTypes.EXTERNAL}`, async () => {
     await registry.register(CLIENT, 7);
-    assert.calledOnceWithExactly(register, CLIENT, 7, null);
+    assert.calledOnceWithExactly(register, CLIENT, 7, null, null);
     expect(registry.ownerOf(CLIENT)).to.equal(7);
   });
 
@@ -114,7 +115,12 @@ describe('ClientRegistry', () => {
 
   it(`should store the Redis password's hash with the registration ${TestTypes.EXTERNAL}`, async () => {
     await registry.register(CLIENT, 7, 'ab12');
-    assert.calledOnceWithExactly(register, CLIENT, 7, 'ab12');
+    assert.calledOnceWithExactly(register, CLIENT, 7, 'ab12', null);
+  });
+
+  it(`should store the client's version with the registration ${TestTypes.EXTERNAL}`, async () => {
+    await registry.register(CLIENT, 7, null, '1.3.0');
+    assert.calledOnceWithExactly(register, CLIENT, 7, null, '1.3.0');
   });
 
   it(`should say when its owner removed the client ${TestTypes.EXTERNAL}`, async () => {

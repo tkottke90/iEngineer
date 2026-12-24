@@ -5,7 +5,12 @@ import { clientRedisUrlOf } from '../config.js';
 import { issue, usernameOf } from '../entities/client-credentials.js';
 import { ZodParamValidator } from '../middleware/validation.js';
 import { HTTPError } from '../errors/http.js';
-import { CLIENT_VERSION_HEADER, SERVER_VERSION, isCompatibleClient } from '../version.js';
+import {
+  CLIENT_VERSION_HEADER,
+  SERVER_VERSION,
+  cleanVersion,
+  isCompatibleClient,
+} from '../version.js';
 
 export interface ClientsRouterDeps {
   requireDesktopUser: RequestHandler;
@@ -47,7 +52,12 @@ export function createClientsRouter({ requireDesktopUser }: ClientsRouterDeps) {
     const clientId = String(req.params.clientId);
     const url = clientRedisUrlOf(req.app.config);
     const fresh = url ? issue() : null;
-    await req.app.clients.register(clientId, user.id, fresh?.hash ?? null);
+    await req.app.clients.register(
+      clientId,
+      user.id,
+      fresh?.hash ?? null,
+      cleanVersion(clientVersion),
+    );
     if (fresh) await req.app.clientCredentials.apply(clientId, fresh.password);
     res.json({
       clientId,

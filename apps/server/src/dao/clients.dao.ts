@@ -58,17 +58,18 @@ export class ClientDao {
 
   /**
    * Registers the client to the user, moving it from anyone who had it, with the hash of its new Redis password (null
-   * when the server issues none).
+   * when the server issues none) and the version it sent (null when unknown).
    */
   register(
     clientId: string,
     userId: number,
     redisPasswordHash: string | null = null,
+    clientVersion: string | null = null,
   ): Promise<ClientRow> {
     const registeredAt = new Date();
     return this.collection.upsert({
-      create: { clientId, userId, registeredAt, redisPasswordHash },
-      update: { userId, registeredAt, redisPasswordHash },
+      create: { clientId, userId, registeredAt, redisPasswordHash, clientVersion },
+      update: { userId, registeredAt, redisPasswordHash, clientVersion },
       conflictOn: { clientId },
     });
   }

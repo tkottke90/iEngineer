@@ -21,6 +21,10 @@ export function registeredText(at: Date, timeZone?: string): string {
   });
 }
 
+/** "v1.3.0", or "—" while the app has not registered since the server began recording it. */
+export const versionText = (clientVersion: string | null) =>
+  clientVersion ? `v${clientVersion}` : '—';
+
 /** "● Connected", "Last seen 9 Dec, 21:40" or "Never seen". */
 export function statusText(
   client: Pick<UserClient, 'connected' | 'lastSeenAt'>,
@@ -109,7 +113,8 @@ export function ClientsList({
                 <span class="flex flex-col">
                   <code title={c.clientId}>{shortId(c.clientId)}</code>
                   <span class="text-xs text-text-muted">
-                    Registered {registeredText(c.registeredAt, timeZone)}
+                    Registered {registeredText(c.registeredAt, timeZone)} ·{' '}
+                    {versionText(c.clientVersion)}
                   </span>
                   <span class={c.connected ? 'text-success-500' : 'text-text-muted'}>
                     {statusText(c, timeZone)}
@@ -131,6 +136,9 @@ export function ClientsList({
                   Registered
                 </th>
                 <th class={CELL} scope="col">
+                  Version
+                </th>
+                <th class={CELL} scope="col">
                   Status
                 </th>
                 <th class={CELL} scope="col">
@@ -145,6 +153,12 @@ export function ClientsList({
                     <code title={c.clientId}>{shortId(c.clientId)}</code>
                   </td>
                   <td class={CELL}>{registeredText(c.registeredAt, timeZone)}</td>
+                  <td
+                    class={CELL}
+                    title={c.clientVersion ? undefined : 'Not known until the app next signs in'}
+                  >
+                    {versionText(c.clientVersion)}
+                  </td>
                   <td class={`${CELL} ${c.connected ? 'text-success-500' : 'text-text-muted'}`}>
                     {statusText(c, timeZone)}
                   </td>

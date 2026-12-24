@@ -62,14 +62,15 @@ export class ClientRegistry {
     if (this.loadTimer) clearTimeout(this.loadTimer);
   }
 
-  /** Registers the client to the user, moving it from anyone who had it, with its Redis password's hash, if any. */
+  /** Registers the client to the user, moving it from anyone who had it, with its Redis password's hash and its version, if any. */
   async register(
     clientId: string,
     userId: number,
     redisPasswordHash: string | null = null,
+    clientVersion: string | null = null,
   ): Promise<void> {
     try {
-      await this.dao.register(clientId, userId, redisPasswordHash);
+      await this.dao.register(clientId, userId, redisPasswordHash, clientVersion);
     } catch (error) {
       this.logger.warn('A desktop client could not be registered', {
         clientId,

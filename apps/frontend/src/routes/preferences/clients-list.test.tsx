@@ -3,7 +3,7 @@ import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/services/api';
 import type { UserClient } from '@/services/user-clients.service';
-import { ClientsList, registeredText, shortId, statusText } from './clients-list';
+import { ClientsList, registeredText, shortId, statusText, versionText } from './clients-list';
 
 const RIG = '6f1c2d4e-8a7b-4c3d-9e2f-1a2b3c4d5e6f';
 const OLD = '7a2d3e5f-9b8c-4d4e-8f3a-2b3c4d5e6f70';
@@ -13,12 +13,14 @@ const CLIENTS: UserClient[] = [
     registeredAt: new Date('2026-12-12T10:00:00Z'),
     lastSeenAt: new Date('2026-12-18T21:40:00Z'),
     connected: true,
+    clientVersion: '1.3.0',
   },
   {
     clientId: OLD,
     registeredAt: new Date('2026-11-03T10:00:00Z'),
     lastSeenAt: new Date('2026-12-09T21:40:00Z'),
     connected: false,
+    clientVersion: null,
   },
 ];
 
@@ -29,6 +31,14 @@ describe('clients-list text', () => {
 
   it('gives the registration date', () => {
     expect(registeredText(new Date('2026-12-12T10:00:00Z'), 'UTC')).toBe('12 Dec 2026');
+  });
+
+  it('gives a known version with a v', () => {
+    expect(versionText('1.3.0')).toBe('v1.3.0');
+  });
+
+  it('gives a dash for an unknown version', () => {
+    expect(versionText(null)).toBe('—');
   });
 
   it('says a connected client is connected', () => {
@@ -84,8 +94,8 @@ describe('ClientsList', () => {
     await mount();
 
     expect(rows()).toEqual([
-      '6f1c2d4e12 Dec 2026● ConnectedRemove',
-      '7a2d3e5f3 Nov 2026Last seen 9 Dec, 21:40Remove',
+      '6f1c2d4e12 Dec 2026v1.3.0● ConnectedRemove',
+      '7a2d3e5f3 Nov 2026—Last seen 9 Dec, 21:40Remove',
     ]);
     expect(host.querySelector('code')?.getAttribute('title')).toBe(RIG);
   });
@@ -96,6 +106,17 @@ describe('ClientsList', () => {
 
     expect(cards.className).toContain('md:hidden');
     expect(cards.querySelectorAll('li')).toHaveLength(2);
+    expect(cards.textContent).toContain('Registered 12 Dec 2026 · v1.3.0');
+    expect(cards.textContent).toContain('Registered 3 Nov 2026 · —');
+  });
+
+  it('heads the table with the version and explains a missing one', async () => {
+    await mount();
+    const heads = [...host.querySelectorAll('table th')].map((h) => h.textContent);
+    const unknown = host.querySelectorAll('table tbody tr')[1]!.children[2]!;
+
+    expect(heads).toContain('Version');
+    expect(unknown.getAttribute('title')).toBe('Not known until the app next signs in');
   });
 
   it('says how to add a client when there is none', async () => {
@@ -160,7 +181,7 @@ describe('ClientsList', () => {
     });
 
     expect(api.remove).toHaveBeenCalledWith(RIG);
-    expect(rows()).toEqual(['7a2d3e5f3 Nov 2026Last seen 9 Dec, 21:40Remove']);
+    expect(rows()).toEqual(['7a2d3e5f3 Nov 2026—Last seen 9 Dec, 21:40Remove']);
     expect(host.querySelector('dialog[open]')).toBeNull();
   });
 });

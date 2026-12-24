@@ -10,12 +10,14 @@ describe('listUserClients', () => {
           registeredAt: '2026-12-12T10:00:00.000Z',
           lastSeenAt: '2026-12-18T21:40:00.000Z',
           connected: true,
+          clientVersion: '1.3.0',
         },
         {
           clientId: 'b',
           registeredAt: '2026-11-03T10:00:00.000Z',
           lastSeenAt: null,
           connected: false,
+          clientVersion: null,
         },
       ],
     });
@@ -26,12 +28,14 @@ describe('listUserClients', () => {
         registeredAt: new Date('2026-12-12T10:00:00.000Z'),
         lastSeenAt: new Date('2026-12-18T21:40:00.000Z'),
         connected: true,
+        clientVersion: '1.3.0',
       },
       {
         clientId: 'b',
         registeredAt: new Date('2026-11-03T10:00:00.000Z'),
         lastSeenAt: null,
         connected: false,
+        clientVersion: null,
       },
     ]);
     expect(fetcher).toHaveBeenCalledWith('/api/v1/users/me/clients');

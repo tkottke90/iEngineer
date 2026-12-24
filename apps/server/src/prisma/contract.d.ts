@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'a80e4e1eab4e4ca4c4553017a7a3cc34d7e2bf097de070668cc535d3c7970e3f'>;
+  StorageHashBase<'0742fea21342917ebf8ac67b92211980b6af47bc484ab03da4778793597869a2'>;
 export type ExecutionHash =
   ExecutionHashBase<'18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d'>;
 export type ProfileHash =
@@ -381,6 +381,7 @@ export namespace Models {
   };
   export type public_Clients = {
     clientId: FieldOutputTypes['public']['Clients']['clientId'];
+    clientVersion: FieldOutputTypes['public']['Clients']['clientVersion'];
     lastSeenAt: FieldOutputTypes['public']['Clients']['lastSeenAt'];
     redisPasswordHash: FieldOutputTypes['public']['Clients']['redisPasswordHash'];
     registeredAt: FieldOutputTypes['public']['Clients']['registeredAt'];
@@ -1374,6 +1375,12 @@ type ContractBase = Omit<
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
                   readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly client_version: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
                   readonly many: false;
                 };
                 readonly last_seen_at: {
@@ -4816,6 +4823,10 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
+              readonly clientVersion: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
               readonly lastSeenAt: {
                 readonly nullable: true;
                 readonly type: {
@@ -4860,6 +4871,7 @@ type ContractBase = Omit<
               readonly namespaceId: 'public';
               readonly fields: {
                 readonly clientId: { readonly column: 'client_id' };
+                readonly clientVersion: { readonly column: 'client_version' };
                 readonly lastSeenAt: { readonly column: 'last_seen_at' };
                 readonly redisPasswordHash: { readonly column: 'redis_password_hash' };
                 readonly registeredAt: { readonly column: 'registered_at' };

@@ -40,11 +40,12 @@ A signed-in user manages their own settings in one place, reached from the avata
 
 ### Schema (one migration)
 
-| Column                 | Type                              | Meaning                                                      |
-| ---------------------- | --------------------------------- | ------------------------------------------------------------ |
-| `users.chosen_name`    | `text`, nullable                  | The name the user picked; null is "use my sign-in name".     |
-| `users.preferences`    | `jsonb`, not null, default `'{}'` | Only the keys the user changed.                              |
-| `clients.last_seen_at` | `timestamptz`, nullable           | The last time the client's presence was seen; null is never. |
+| Column                   | Type                              | Meaning                                                                                                      |
+| ------------------------ | --------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `users.chosen_name`      | `text`, nullable                  | The name the user picked; null is "use my sign-in name".                                                     |
+| `users.preferences`      | `jsonb`, not null, default `'{}'` | Only the keys the user changed.                                                                              |
+| `clients.last_seen_at`   | `timestamptz`, nullable           | The last time the client's presence was seen; null is never.                                                 |
+| `clients.client_version` | `text`, nullable                  | The version the client sent when it last registered; null is unknown (added by `client-version-display.md`). |
 
 ### The preferences schema (`packages/types/src/preferences.ts`)
 
@@ -75,12 +76,12 @@ A signed-in user manages their own settings in one place, reached from the avata
 
 All are signed-in web routes (`requireUser`). Each change answers the updated user DTO.
 
-| Route                                       | Body                                | Answer                                                                                         |
-| ------------------------------------------- | ----------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `PATCH /api/v1/users/me`                    | `{ "displayName": string \| null }` | The user. `null` clears the chosen name.                                                       |
-| `PATCH /api/v1/users/me/preferences`        | a `PreferencesPatchSchema` object   | The user. Deep-merged in one `UPDATE`.                                                         |
-| `GET /api/v1/users/me/clients`              |                                     | `{ clients: [{ clientId, registeredAt, lastSeenAt, connected }] }`, newest registration first. |
-| `DELETE /api/v1/users/me/clients/:clientId` |                                     | `204`. Unregisters the client and revokes its Redis credentials.                               |
+| Route                                       | Body                                | Answer                                                                                                        |
+| ------------------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `PATCH /api/v1/users/me`                    | `{ "displayName": string \| null }` | The user. `null` clears the chosen name.                                                                      |
+| `PATCH /api/v1/users/me/preferences`        | a `PreferencesPatchSchema` object   | The user. Deep-merged in one `UPDATE`.                                                                        |
+| `GET /api/v1/users/me/clients`              |                                     | `{ clients: [{ clientId, registeredAt, lastSeenAt, connected, clientVersion }] }`, newest registration first. |
+| `DELETE /api/v1/users/me/clients/:clientId` |                                     | `204`. Unregisters the client and revokes its Redis credentials.                                              |
 
 - **The name:** trimmed; 1 to 64 characters; control characters refused. A bad name answers `400 invalid` with the reason.
 - **Preferences:** a bad key or value answers `400 invalid` with its path (for example `streaming.url`).
@@ -121,7 +122,7 @@ All are signed-in web routes (`requireUser`). Each change answers the updated us
   - a pending sighting shows Accept and Dismiss, reusing `components/layout/iracing-account.tsx`;
   - with none linked: "Sign in from the iEngineer desktop app while iRacing runs to link your account."
 - **Desktop clients:**
-  - a table from `md`, cards below it: the id's first 8 characters (the full id as a tooltip), the registration date, and "● Connected" or "Last seen <date, time>" ("Never seen" when null);
+  - a table from `md`, cards below it: the id's first 8 characters (the full id as a tooltip), the registration date, the app's version ("v1.3.0", or "—" while unknown; `client-version-display.md`), and "● Connected" or "Last seen <date, time>" ("Never seen" when null);
   - reloaded every 10 s while the tab is visible, for the connected state;
   - Remove asks to confirm: "The app on that PC loses its connection and must sign in again to reconnect.";
   - with none: "Sign in from the iEngineer desktop app to add one."

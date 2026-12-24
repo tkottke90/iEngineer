@@ -330,6 +330,7 @@ describe('users router', () => {
           registeredAt: new Date('2026-12-12T10:00:00.000Z'),
           lastSeenAt: new Date('2026-12-18T21:00:00.000Z'),
           redisPasswordHash: 'h',
+          clientVersion: '1.3.0',
         },
         {
           clientId: OLD,
@@ -337,6 +338,7 @@ describe('users router', () => {
           registeredAt: new Date('2026-11-03T10:00:00.000Z'),
           lastSeenAt: null,
           redisPasswordHash: null,
+          clientVersion: null,
         },
       ]);
       unregister = stub().resolves(true);
@@ -361,12 +363,14 @@ describe('users router', () => {
               registeredAt: new Date('2026-12-12T10:00:00.000Z'),
               lastSeenAt: new Date('2026-12-18T21:00:00.000Z'),
               connected: true,
+              clientVersion: '1.3.0',
             },
             {
               clientId: OLD,
               registeredAt: new Date('2026-11-03T10:00:00.000Z'),
               lastSeenAt: null,
               connected: false,
+              clientVersion: null,
             },
           ],
         },

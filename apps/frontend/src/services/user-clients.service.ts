@@ -8,6 +8,8 @@ export interface UserClient {
   lastSeenAt: Date | null;
   /** Its camera presence is current: the app is running and signed in. */
   connected: boolean;
+  /** The version the app sent when it last registered; null until it next signs in. */
+  clientVersion: string | null;
 }
 
 interface ClientJson {
@@ -15,6 +17,7 @@ interface ClientJson {
   registeredAt: string;
   lastSeenAt: string | null;
   connected: boolean;
+  clientVersion: string | null;
 }
 
 const BASE = '/api/v1/users/me/clients';
@@ -28,6 +31,7 @@ export async function listUserClients(
     registeredAt: new Date(c.registeredAt),
     lastSeenAt: c.lastSeenAt === null ? null : new Date(c.lastSeenAt),
     connected: c.connected,
+    clientVersion: c.clientVersion,
   }));
 }
 
