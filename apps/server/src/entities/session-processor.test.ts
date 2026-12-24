@@ -944,6 +944,19 @@ describe('SessionProcessor', () => {
       ]);
     });
 
+    it(`should publish when a towed car leaves its stall for pit road ${TestTypes.ORCHESTRATION}`, async () => {
+      tracker.update.withArgs(0).returns('towing');
+      await proc.onSessionFrame(twoCars(), onTrack());
+      events.publish.resetHistory();
+      tracker.update.withArgs(0).returns('pit');
+
+      await proc.onSessionFrame(twoCars({ ts: 2 }), onTrack({ ts: 2 }));
+
+      expect(statusEvents()).to.deep.equal([
+        { type: 'competitor:status_change', payload: { carIdx: 0, from: 'towing', to: 'pit' } },
+      ]);
+    });
+
     it(`should publish when trouble changes to another kind of trouble ${TestTypes.ORCHESTRATION}`, async () => {
       tracker.update.withArgs(0).returns('slow');
       await proc.onSessionFrame(twoCars(), onTrack());
