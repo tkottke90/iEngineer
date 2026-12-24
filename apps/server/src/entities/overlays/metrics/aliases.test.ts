@@ -26,6 +26,46 @@ const ctx = (over: Partial<AliasContext> = {}): AliasContext => ({
 });
 
 describe('resolveCars', () => {
+  // Overall order: GT3 leader, GTP, GT3 (player), GTP, GT3.
+  const multiclass = [
+    row(1, 1, 1, 'GT3'),
+    row(2, 2, 1, 'GTP'),
+    row(3, 3, 2, 'GT3'),
+    row(4, 4, 2, 'GTP'),
+    row(5, 5, 3, 'GT3'),
+  ];
+
+  it(`should take class neighbours from the player's class only ${TestTypes.UNIT}`, () => {
+    const r = resolveCars(ctx({ standings: multiclass, playerIdx: 3 }));
+
+    expect([r.ahead, r.behind, r.classAhead, r.classBehind]).to.deep.equal([2, 4, 1, 5]);
+  });
+
+  it(`should have nobody ahead of a class leader or behind the last in class ${TestTypes.UNIT}`, () => {
+    expect(resolveCars(ctx({ standings: multiclass, playerIdx: 2 })).classAhead).to.equal(null);
+    expect(resolveCars(ctx({ standings: multiclass, playerIdx: 5 })).classBehind).to.equal(null);
+  });
+
+  it(`should have no class neighbours without a class name ${TestTypes.UNIT}`, () => {
+    const standings = [row(1, 1, 1, null), row(2, 2, 2, null)];
+
+    const r = resolveCars(ctx({ standings, playerIdx: 2 }));
+
+    expect([r.classAhead, r.classBehind]).to.deep.equal([null, null]);
+  });
+
+  it(`should keep class neighbours warm beyond the overall radius ${TestTypes.UNIT}`, () => {
+    const standings = [
+      row(1, 1, 1, 'GT3'),
+      row(2, 2, 1, 'GTP'),
+      row(3, 3, 2, 'GTP'),
+      row(4, 4, 3, 'GTP'),
+      row(5, 5, 2, 'GT3'),
+    ];
+
+    expect(neighbourCars(ctx({ standings, playerIdx: 5 }))).to.include(1);
+  });
+
   it(`finds the cars around the player, the leader and the camera ${TestTypes.UNIT}`, () => {
     expect(resolveCars(ctx())).to.deep.equal({
       player: 12,
@@ -34,6 +74,8 @@ describe('resolveCars', () => {
       behind: 13,
       leader: 10,
       classLeader: 10,
+      classAhead: 11,
+      classBehind: 13,
     });
   });
 

@@ -163,6 +163,8 @@ export const CAR_ALIASES = [
   'behind',
   'leader',
   'classLeader',
+  'classAhead',
+  'classBehind',
 ] as const;
 export const DRIVER_ALIASES = ['current', 'cameraDriver'] as const;
 /** The whole session, no car or driver (Docs/Specs/metric-builder.md §5): the session's best lap, say. */

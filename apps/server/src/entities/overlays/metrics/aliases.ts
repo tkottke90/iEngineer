@@ -54,16 +54,19 @@ export function resolveCars(ctx: AliasContext): Record<CarAlias, number | null> 
   const at = ctx.playerIdx === null ? -1 : order.findIndex((s) => s.carIdx === ctx.playerIdx);
   const me = at >= 0 ? order[at] : null;
   const classCars = me?.className ? order.filter((s) => s.className === me.className) : [];
-  const classLeader = classCars
+  const inClass = classCars
     .filter((s) => s.classPosition !== null)
-    .sort((a, b) => a.classPosition! - b.classPosition!)[0];
+    .sort((a, b) => a.classPosition! - b.classPosition!);
+  const mine = inClass.findIndex((s) => s.carIdx === ctx.playerIdx);
   return {
     player: ctx.playerIdx,
     camera: ctx.cameraIdx,
     ahead: at > 0 ? order[at - 1].carIdx : null,
     behind: at >= 0 && at < order.length - 1 ? order[at + 1].carIdx : null,
     leader: order[0]?.carIdx ?? null,
-    classLeader: classLeader?.carIdx ?? null,
+    classLeader: inClass[0]?.carIdx ?? null,
+    classAhead: mine > 0 ? inClass[mine - 1].carIdx : null,
+    classBehind: mine >= 0 ? (inClass[mine + 1]?.carIdx ?? null) : null,
   };
 }
 
@@ -96,6 +99,8 @@ export function resolveTargets(
     behind: car('behind'),
     leader: car('leader'),
     classLeader: car('classLeader'),
+    classAhead: car('classAhead'),
+    classBehind: car('classBehind'),
     current: driverOf(cars.player),
     cameraDriver: driverOf(cars.camera),
     session: { kind: 'session' },
@@ -107,8 +112,9 @@ export function neighbourCars(ctx: AliasContext, radius = 2): number[] {
   const order = ranked(ctx.standings);
   const at = ctx.playerIdx === null ? -1 : order.findIndex((s) => s.carIdx === ctx.playerIdx);
   if (at < 0) return [];
-  return order
-    .slice(Math.max(0, at - radius), at + radius + 1)
-    .map((s) => s.carIdx)
-    .filter((i) => i !== ctx.playerIdx);
+  const near = order.slice(Math.max(0, at - radius), at + radius + 1).map((s) => s.carIdx);
+  const { classAhead, classBehind } = resolveCars(ctx);
+  return [...new Set([...near, classAhead, classBehind])].filter(
+    (i): i is number => i !== null && i !== ctx.playerIdx,
+  );
 }
