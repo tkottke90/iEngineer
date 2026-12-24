@@ -1,6 +1,6 @@
 import { signal, type ReadonlySignal } from '@preact/signals';
 import type { LiveScheduleChoice, LiveScope, LiveScopeMessage } from '@iracing-engineer/types';
-import { loginFailed, LOGIN_URL } from './api';
+import { loginFailed, toLogin } from './api';
 
 export type SocketStatus = 'connecting' | 'open' | 'closed';
 
@@ -70,7 +70,7 @@ const browser: SocketDeps = {
   createSocket: (url) => new WebSocket(url) as unknown as SocketLike,
   url: () => `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`,
   search: () => location.search,
-  toLogin: () => location.assign(LOGIN_URL),
+  toLogin,
   checkSession: async () => {
     const response = await fetch('/api/v1/auth/me', { credentials: 'same-origin' });
     if (response.ok) return 'signed-in';

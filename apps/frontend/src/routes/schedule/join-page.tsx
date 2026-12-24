@@ -4,7 +4,6 @@ import { useLocation, useRoute } from 'preact-iso';
 import { AppLayout } from '@/components/layout/app-layout';
 import { ApiError, UnauthorizedError } from '@/services/api';
 import { joinSchedule } from '@/services/schedules.service';
-import { forgetJoin, rememberJoin } from './join-resume';
 import { schedulePath } from './schedule.utils';
 
 // Opening a schedule's link joins it (SU13; Docs/Specs/schedule-core.md §3, Join).
@@ -27,17 +26,14 @@ export function JoinPage({ join = joinSchedule }: { join?: typeof joinSchedule }
   const failed = useSignal<string | null>(null);
 
   useEffect(() => {
-    // Saved before the call: a 401 leaves this page for sign-in, and the app resumes the join on its return.
-    rememberJoin(token);
     let current = true;
     join(token).then(
       ({ id }) => {
-        forgetJoin();
         if (current) route(schedulePath(id), true);
       },
       (error: unknown) => {
+        // The browser is off to sign in, and comes back to this page.
         if (error instanceof UnauthorizedError) return;
-        forgetJoin();
         if (current) failed.value = joinError(error);
       },
     );

@@ -1,4 +1,5 @@
 import { LocationProvider, Route, Router } from 'preact-iso';
+import { ReturnAfterSignIn } from '@/components/return-after-sign-in';
 import { DataExplorer } from '@/routes/data-explorer/data-explorer';
 import { MetricFieldPage } from '@/routes/data-explorer/metric-field-page';
 import { MetricsPage } from '@/routes/data-explorer/metrics-page';
@@ -13,7 +14,6 @@ import { Home } from '@/routes/home/home';
 import { NotFound } from '@/routes/not-found';
 import { RaceControl } from '@/routes/race-control/race-control';
 import { JoinPage } from '@/routes/schedule/join-page';
-import { JoinResume } from '@/routes/schedule/join-resume';
 import { ScheduleListPage } from '@/routes/schedule/list-page';
 import { GeneratePage } from '@/routes/schedule/generate-page';
 import { SetupPage } from '@/routes/schedule/setup-page';
@@ -34,7 +34,7 @@ const BUILT = ['/race-control', '/stream-control', '/data-explorer', '/schedule'
 export function App() {
   return (
     <LocationProvider scope={CLIENT_ROUTES}>
-      <JoinResume />
+      <ReturnAfterSignIn />
       <Router>
         <Route path="/" component={Home} />
         <Route path="/race-control" component={RaceControl} />
