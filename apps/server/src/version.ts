@@ -10,6 +10,11 @@ export function majorOf(version: string | undefined | null): number {
   return match ? Number(match[1]) : 0;
 }
 
+/** The version as stored and shown: plain `MAJOR.MINOR.PATCH`, else null (a suffix, a prefix or junk is not kept). */
+export function cleanVersion(version: string | undefined | null): string | null {
+  return version && /^\d+\.\d+\.\d+$/.test(version) ? version : null;
+}
+
 // package.json sits one level above src/ (tsx) and dist/ (compiled), like public/.
 const pkg = JSON.parse(
   readFileSync(path.resolve(import.meta.dirname, '..', 'package.json'), 'utf8'),

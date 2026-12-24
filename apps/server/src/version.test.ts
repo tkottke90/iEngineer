@@ -1,6 +1,6 @@
 import { expect } from 'chai';
 import { TestTypes } from '../test/helpers/test-types.js';
-import { SERVER_MAJOR, isCompatibleClient, majorOf } from './version.js';
+import { SERVER_MAJOR, cleanVersion, isCompatibleClient, majorOf } from './version.js';
 
 describe('version', () => {
   describe('majorOf', () => {
@@ -14,6 +14,17 @@ describe('version', () => {
       expect(majorOf(null)).to.equal(0);
       expect(majorOf('')).to.equal(0);
       expect(majorOf('latest')).to.equal(0);
+    });
+  });
+
+  describe('cleanVersion', () => {
+    it(`should keep a plain MAJOR.MINOR.PATCH ${TestTypes.UNIT}`, () => {
+      expect(cleanVersion('1.3.0')).to.equal('1.3.0');
+    });
+
+    it(`should drop anything else ${TestTypes.UNIT}`, () => {
+      for (const v of ['1.3.0-rc.1', '1.3', 'v1.3.0', '1.3.0 ', '', undefined, null])
+        expect(cleanVersion(v)).to.equal(null);
     });
   });
 

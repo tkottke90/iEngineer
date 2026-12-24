@@ -81,6 +81,7 @@ export function createUsersRouter({ requireUser }: UsersRouterDeps): Router {
         registeredAt: c.registeredAt,
         lastSeenAt: c.lastSeenAt,
         connected: connected.has(c.clientId),
+        clientVersion: c.clientVersion,
       })),
     });
   });

@@ -12,6 +12,7 @@ const ROW: ClientRow = {
   registeredAt: new Date('2026-12-16T12:00:00.000Z'),
   redisPasswordHash: null,
   lastSeenAt: null,
+  clientVersion: null,
 };
 
 // Contract: @prisma/orm-postgres 8.0.0-rc.28 collection API (`all`, `upsert`, `where().delete()`) and the
@@ -45,22 +46,35 @@ describe('ClientDao', () => {
     it(`should upsert on the client id, moving it to the user ${TestTypes.EXTERNAL}`, async () => {
       const clock = useFakeTimers(new Date('2026-12-16T12:00:00.000Z'));
       upsert.resolves(ROW);
-      expect(await dao.register(CLIENT, 7, 'ab12')).to.equal(ROW);
+      expect(await dao.register(CLIENT, 7, 'ab12', '1.3.0')).to.equal(ROW);
       assert.calledOnceWithExactly(upsert, {
         create: {
           clientId: CLIENT,
           userId: 7,
           registeredAt: new Date('2026-12-16T12:00:00.000Z'),
           redisPasswordHash: 'ab12',
+          clientVersion: '1.3.0',
         },
         update: {
           userId: 7,
           registeredAt: new Date('2026-12-16T12:00:00.000Z'),
           redisPasswordHash: 'ab12',
+          clientVersion: '1.3.0',
         },
         conflictOn: { clientId: CLIENT },
       });
       clock.restore();
+    });
+
+    it(`should store null when no version is given, in the create and the update ${TestTypes.EXTERNAL}`, async () => {
+      upsert.resolves(ROW);
+      await dao.register(CLIENT, 7);
+      const args = upsert.firstCall.args[0] as {
+        create: { clientVersion: unknown };
+        update: { clientVersion: unknown };
+      };
+      expect(args.create.clientVersion).to.equal(null);
+      expect(args.update.clientVersion).to.equal(null);
     });
 
     it(`should pass a connection failure on ${TestTypes.EXTERNAL}`, async () => {

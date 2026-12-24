@@ -71,7 +71,7 @@ describe('clients router', () => {
       const result = await callRouter(router(), app, 'PUT', `/${CLIENT}`, { headers: SAME_MAJOR });
       const { password } = (result.body as { redis: { password: string } }).redis;
       const hash = createHash('sha256').update(password).digest('hex');
-      assert.calledOnceWithExactly(register, CLIENT, 7, hash);
+      assert.calledOnceWithExactly(register, CLIENT, 7, hash, `${SERVER_MAJOR}.99.99`);
       assert.calledOnceWithExactly(apply, CLIENT, password);
       assert.callOrder(register, apply);
     });
@@ -89,7 +89,7 @@ describe('clients router', () => {
       const result = await callRouter(router(), app, 'PUT', `/${CLIENT}`, { headers: SAME_MAJOR });
 
       expect((result.body as { redis: unknown }).redis).to.equal(null);
-      assert.calledOnceWithExactly(register, CLIENT, 7, null);
+      assert.calledOnceWithExactly(register, CLIENT, 7, null, `${SERVER_MAJOR}.99.99`);
       assert.notCalled(apply);
     });
 
@@ -115,6 +115,21 @@ describe('clients router', () => {
     it(`should accept a client on the server's major with another minor and patch ${TestTypes.ORCHESTRATION}`, async () => {
       const result = await callRouter(router(), app, 'PUT', `/${CLIENT}`, { headers: SAME_MAJOR });
       expect(result.status).to.equal(200);
+    });
+
+    it(`should store the version the client sent ${TestTypes.ORCHESTRATION}`, async () => {
+      await callRouter(router(), app, 'PUT', `/${CLIENT}`, {
+        headers: { [CLIENT_VERSION_HEADER]: `${SERVER_MAJOR}.3.0` },
+      });
+      expect(register.firstCall.args[3]).to.equal(`${SERVER_MAJOR}.3.0`);
+    });
+
+    it(`should store no version when the client's is not a plain MAJOR.MINOR.PATCH ${TestTypes.ORCHESTRATION}`, async () => {
+      const result = await callRouter(router(), app, 'PUT', `/${CLIENT}`, {
+        headers: { [CLIENT_VERSION_HEADER]: `${SERVER_MAJOR}.3.0-rc.1` },
+      });
+      expect(result.status).to.equal(200);
+      expect(register.firstCall.args[3]).to.equal(null);
     });
 
     it(`should refuse a client on another major with 409, no credentials and no registration ${TestTypes.ORCHESTRATION}`, async () => {
