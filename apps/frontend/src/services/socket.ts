@@ -20,7 +20,11 @@ export interface SocketDeps {
   /** The current page's query string. */
   search: () => string;
   toLogin: () => void;
+  /** Asks the server over HTTP, which refreshes an expired access token; an upgrade cannot. */
+  checkSession: () => Promise<SessionState>;
 }
+
+export type SessionState = 'signed-in' | 'signed-out' | 'unknown';
 
 type Listener = (details: unknown) => void;
 
@@ -67,13 +71,19 @@ const browser: SocketDeps = {
   url: () => `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`,
   search: () => location.search,
   toLogin: () => location.assign(LOGIN_URL),
+  checkSession: async () => {
+    const response = await fetch('/api/v1/auth/me', { credentials: 'same-origin' });
+    if (response.ok) return 'signed-in';
+    return response.status === 401 ? 'signed-out' : 'unknown';
+  },
 };
 
 /**
  * The page's one connection to the server's `/ws`. Channels are counted per listener: the first sends
  * `<channel>:subscribe`, the last to leave sends `<channel>:unsubscribe`, and the socket closes with no channel left.
- * A drop reconnects with backoff and subscribes again. A logout (4001) or an unauthorized reply sends the browser to
- * sign in and stops.
+ * A drop reconnects with backoff and subscribes again. A logout (4001) sends the browser to sign in and stops. An
+ * unauthorized reply may only mean the access token expired, so the session is checked first: it sends the browser to
+ * sign in only when the check says signed out, and reconnects otherwise.
  */
 export class SocketClient {
   #ws: SocketLike | null = null;
@@ -81,6 +91,7 @@ export class SocketClient {
   #attempt = 0;
   #retry: ReturnType<typeof setTimeout> | undefined;
   #signedOut = false;
+  #checking = false;
   readonly #channels = new Map<string, Channel>();
   readonly #refusals = new Map<Listener, Refusal>();
   readonly #statusListeners = new Set<(status: SocketStatus) => void>();
@@ -223,19 +234,20 @@ export class SocketClient {
   }
 
   #connect() {
-    if (this.#ws || this.#retry || this.#signedOut) return;
+    if (this.#ws || this.#retry || this.#signedOut || this.#checking) return;
 
     const ws = this.deps.createSocket(this.deps.url());
     this.#ws = ws;
     this.#setStatus('connecting');
 
     ws.onopen = () => {
-      this.#attempt = 0;
       this.#setStatus('open');
       this.#reselect = this.#selected !== null || this.#pickedSchedule !== null;
       for (const entry of this.#channels.values()) this.#sendSubscribe(entry);
     };
-    ws.onmessage = (event) => this.#receive(event.data);
+    ws.onmessage = (event) => {
+      if (this.#ws === ws) this.#receive(event.data);
+    };
     ws.onclose = (event) => {
       if (this.#ws !== ws) return;
       this.#ws = null;
@@ -276,7 +288,9 @@ export class SocketClient {
     const { type, details } = message as { type?: unknown; details?: unknown };
     if (typeof type !== 'string') return;
 
-    if (type === 'system:error:unauthorized') return this.#signOut();
+    if (type === 'system:error:unauthorized') return void this.#recheck();
+    // Reset here rather than on open: a server that refuses a valid session must be retried ever more slowly.
+    this.#attempt = 0;
     if (type === 'live:scope') {
       const message = details as Partial<LiveScopeMessage> | undefined;
       this.#schedules.value = message?.schedules ?? [];
@@ -328,6 +342,15 @@ export class SocketClient {
     // A pick names a car of the session it was made in; the server drops it with the session.
     if (scope?.sessionKey !== this.#scope.peek()?.sessionKey) this.#selected = null;
     this.#scope.value = scope;
+  }
+
+  async #recheck() {
+    this.#checking = true;
+    this.#disconnect();
+    const session = await this.deps.checkSession().catch((): SessionState => 'unknown');
+    this.#checking = false;
+    if (session === 'signed-out') return this.#signOut();
+    if (this.#channels.size > 0) this.#scheduleReconnect();
   }
 
   #signOut() {

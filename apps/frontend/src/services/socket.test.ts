@@ -36,6 +36,7 @@ describe('SocketClient', () => {
   let sockets: FakeSocket[];
   let deps: SocketDeps & { toLogin: ReturnType<typeof vi.fn<() => void>> };
   let search: string;
+  let checkSession: ReturnType<typeof vi.fn<SocketDeps['checkSession']>>;
 
   const latest = () => sockets[sockets.length - 1];
 
@@ -43,6 +44,7 @@ describe('SocketClient', () => {
     vi.useFakeTimers();
     sockets = [];
     search = '';
+    checkSession = vi.fn<SocketDeps['checkSession']>().mockResolvedValue('signed-in');
     deps = {
       createSocket: () => {
         const s = new FakeSocket();
@@ -52,6 +54,7 @@ describe('SocketClient', () => {
       url: () => 'ws://hub/ws',
       search: () => search,
       toLogin: vi.fn<() => void>(),
+      checkSession,
     };
   });
 
@@ -186,6 +189,7 @@ describe('SocketClient', () => {
     expect(sockets).toHaveLength(before + 1);
 
     latest().open();
+    latest().receive({ type: 'race:subscribe:reply', details: {} });
     latest().drop();
     vi.advanceTimersByTime(1_000);
     expect(sockets).toHaveLength(before + 2);
@@ -203,15 +207,99 @@ describe('SocketClient', () => {
     expect(sockets).toHaveLength(1);
   });
 
-  it('sends the browser to sign in on an unauthorized reply', () => {
-    const client = new SocketClient(deps);
-    client.subscribe('race', () => {});
-    latest().open();
-
+  const refuse = async () => {
     latest().receive({ type: 'system:error:unauthorized', message: 'Sign in to see the race' });
+    await vi.advanceTimersByTimeAsync(0);
+  };
+
+  const subscribed = () => {
+    const client = new SocketClient(deps);
+    const leave = client.subscribe('race', () => {});
+    latest().open();
+    return { client, leave };
+  };
+
+  it('sends the browser to sign in on an unauthorized reply when the session has ended', async () => {
+    checkSession.mockResolvedValue('signed-out');
+    const { client } = subscribed();
+
+    await refuse();
+    await vi.advanceTimersByTimeAsync(60_000);
 
     expect(deps.toLogin).toHaveBeenCalledOnce();
+    expect(sockets).toHaveLength(1);
     expect(client.status).toBe('closed');
+  });
+
+  it('reconnects and resubscribes, staying on the page, when the session is still good', async () => {
+    subscribed();
+
+    await refuse();
+    await vi.advanceTimersByTimeAsync(1_000);
+    latest().open();
+
+    expect(deps.toLogin).not.toHaveBeenCalled();
+    expect(sockets).toHaveLength(2);
+    expect(latest().sent).toEqual([{ type: 'race:subscribe' }]);
+  });
+
+  it.each([
+    ['cannot tell', () => Promise.resolve('unknown' as const)],
+    ['fails', () => Promise.reject(new Error('offline'))],
+  ])('reconnects when the session check %s', async (_, answer) => {
+    checkSession.mockImplementation(answer);
+    subscribed();
+
+    await refuse();
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    expect(deps.toLogin).not.toHaveBeenCalled();
+    expect(sockets).toHaveLength(2);
+  });
+
+  it('checks the session once however many channels are refused', async () => {
+    const { client } = subscribed();
+    client.subscribe('dashboard', () => {});
+
+    latest().receive({ type: 'system:error:unauthorized' });
+    await refuse();
+
+    expect(checkSession).toHaveBeenCalledOnce();
+  });
+
+  it('opens no socket while the session is being checked', async () => {
+    checkSession.mockReturnValue(new Promise(() => {}));
+    const { client } = subscribed();
+
+    await refuse();
+    client.subscribe('dashboard', () => {});
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(sockets).toHaveLength(1);
+  });
+
+  it('does not reconnect when every channel left during the check', async () => {
+    const { leave } = subscribed();
+
+    latest().receive({ type: 'system:error:unauthorized' });
+    leave();
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(sockets).toHaveLength(1);
+  });
+
+  it('backs off when a valid session keeps being refused', async () => {
+    subscribed();
+
+    for (const delay of [1_000, 2_000, 4_000, 8_000, 15_000, 15_000]) {
+      const before = sockets.length;
+      await refuse();
+      await vi.advanceTimersByTimeAsync(delay - 1);
+      expect(sockets).toHaveLength(before);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(sockets).toHaveLength(before + 1);
+      latest().open();
+    }
   });
 
   it('tells the listeners of the refused channel, and only them, when the user is not bound', () => {
@@ -417,14 +505,16 @@ describe('SocketClient', () => {
     expect(refused).not.toHaveBeenCalled();
   });
 
-  it('does not send the browser to sign in again after a failed sign-in', () => {
+  it('does not send the browser to sign in again after a failed sign-in', async () => {
     search = '?login=failed';
+    checkSession.mockResolvedValue('signed-out');
     const client = new SocketClient(deps);
     client.subscribe('race', () => {});
     latest().open();
 
-    latest().receive({ type: 'system:error:unauthorized' });
+    await refuse();
 
+    expect(checkSession).toHaveBeenCalled();
     expect(deps.toLogin).not.toHaveBeenCalled();
   });
 
@@ -509,6 +599,7 @@ describe('SocketClient', () => {
     });
 
     it('rejects and signs out on an unauthorized reply', async () => {
+      checkSession.mockResolvedValue('signed-out');
       const client = connected();
       const reply = client.request('camera:set', {});
       latest().receive({ type: 'system:error:unauthorized' });
