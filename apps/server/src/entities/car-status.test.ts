@@ -215,6 +215,98 @@ describe('CarStatusTracker', () => {
     });
   });
 
+  describe('towed into the stall', () => {
+    // A tow puts the car in its stall from the track: no pit approach (surface 2), no pit road first.
+    const STALL = { trackSurface: 1, onPitRoad: true };
+    const racing = (phase: SessionPhase = 'Racing') =>
+      drive(tracker, T0, { seconds: 1, rate: 0.01, phase });
+
+    it(`should be towing when a racing car turns up in its stall from the track ${TestTypes.UNIT}`, () => {
+      const raced = racing();
+      expect(once(tracker, raced.end + STEP_MS, STALL)).to.equal('towing');
+    });
+
+    it(`should be towing before the pit-road flag catches up with the stall ${TestTypes.UNIT}`, () => {
+      const raced = racing();
+      expect(once(tracker, raced.end + STEP_MS, { trackSurface: 1, onPitRoad: false })).to.equal(
+        'towing',
+      );
+    });
+
+    it(`should be towing under a caution ${TestTypes.UNIT}`, () => {
+      const raced = racing('Caution');
+      expect(once(tracker, raced.end + STEP_MS, STALL, 'Caution')).to.equal('towing');
+    });
+
+    it(`should stay towing while the car sits in the stall, however long ${TestTypes.UNIT}`, () => {
+      const raced = racing();
+      once(tracker, raced.end + STEP_MS, STALL);
+      expect(once(tracker, raced.end + 600_000, STALL)).to.equal('towing');
+    });
+
+    it(`should stay towing across the stall after leaving the world on the way ${TestTypes.UNIT}`, () => {
+      const raced = racing();
+      expect(once(tracker, raced.end + STEP_MS, { trackSurface: -1 })).to.equal('towing');
+      expect(once(tracker, raced.end + 2 * STEP_MS, STALL)).to.equal('towing');
+      expect(once(tracker, raced.end + 60_000, STALL)).to.equal('towing');
+    });
+
+    it(`should be pit once the car leaves the stall along pit road ${TestTypes.UNIT}`, () => {
+      const raced = racing();
+      once(tracker, raced.end + STEP_MS, STALL);
+      expect(once(tracker, raced.end + 60_000, { trackSurface: 2, onPitRoad: true })).to.equal(
+        'pit',
+      );
+    });
+
+    it(`should be racing when a tow is released straight onto the track ${TestTypes.UNIT}`, () => {
+      const raced = racing();
+      once(tracker, raced.end + STEP_MS, STALL);
+      expect(once(tracker, raced.end + 35_000, { trackSurface: 3 })).to.equal('racing');
+    });
+
+    it(`should be out, not towing, when the car leaves the stall for the lobby ${TestTypes.UNIT}`, () => {
+      const raced = racing();
+      once(tracker, raced.end + STEP_MS, STALL);
+      expect(once(tracker, raced.end + 60_000, { trackSurface: -1 })).to.equal('out');
+    });
+
+    it(`should not call a normal stop a tow: the car passes the approach and pit road first ${TestTypes.UNIT}`, () => {
+      const raced = racing();
+      expect(once(tracker, raced.end + STEP_MS, { trackSurface: 2, onPitRoad: true })).to.equal(
+        'pit',
+      );
+      expect(once(tracker, raced.end + 2 * STEP_MS, STALL)).to.equal('pit');
+      expect(once(tracker, raced.end + 30_000, STALL)).to.equal('pit');
+    });
+
+    it(`should not call a car in its stall a tow when it was never in the world ${TestTypes.UNIT}`, () => {
+      expect(once(tracker, T0, STALL)).to.equal('pit');
+    });
+
+    it(`should not call a car in its stall a tow when it was last on pit road ${TestTypes.UNIT}`, () => {
+      once(tracker, T0, { trackSurface: 3, onPitRoad: true });
+      expect(once(tracker, T0 + STEP_MS, STALL)).to.equal('pit');
+    });
+
+    it(`should not call it a tow outside Racing and Caution ${TestTypes.UNIT}`, () => {
+      const raced = racing('PostRace');
+      expect(once(tracker, raced.end + STEP_MS, STALL, 'PostRace')).to.equal('pit');
+    });
+
+    it(`should not call it a tow after a gap in the frames: the car may have driven in ${TestTypes.UNIT}`, () => {
+      const raced = racing();
+      expect(once(tracker, raced.end + 3_000, STALL)).to.equal('pit');
+    });
+
+    it(`should forget the tow on a reset ${TestTypes.UNIT}`, () => {
+      const raced = racing();
+      once(tracker, raced.end + STEP_MS, STALL);
+      tracker.reset();
+      expect(once(tracker, raced.end + 2 * STEP_MS, STALL)).to.equal('pit');
+    });
+  });
+
   describe('#reset', () => {
     it(`should forget that a car was towing ${TestTypes.UNIT}`, () => {
       const raced = drive(tracker, T0, { seconds: 1, rate: 0.01 });

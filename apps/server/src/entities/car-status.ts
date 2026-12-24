@@ -14,6 +14,13 @@ const RESET_DROP = 0.1;
 /** iRacing's TrkLoc values the rules use. */
 const NOT_IN_WORLD = -1;
 const OFF_TRACK = 0;
+const IN_PIT_STALL = 1;
+const APPROACHING_PITS = 2;
+/**
+ * A car in its stall counts as towed only if the sample before was this recent: after a longer gap it could have driven
+ * in unseen.
+ */
+const ARRIVAL_GAP_MS = 2_000;
 
 export const TROUBLE_STATUSES: ReadonlySet<CarStatus> = new Set([
   'off_track',
@@ -51,8 +58,13 @@ interface CarHistory {
   lastPct: number | null;
   /** Whether the car was on pit road the last time it was in the world; null before it ever was. */
   lastInWorldOnPit: boolean | null;
+  /** Being towed: out of the world from the track, or put in the stall without driving there, until it leaves the stall. */
   towing: boolean;
   leftPitAt: number | null;
+  /** The sample before this one, for a car that arrives in its stall without driving there. */
+  prevSurface: number | null;
+  prevOnPit: boolean;
+  prevTs: number | null;
 }
 
 /** The lap time a car's normal speed is measured against: last lap, else best, else iRacing's estimate. */
@@ -65,7 +77,8 @@ function referenceLapTime(car: CarStatusInput): number | null {
 
 /**
  * Each car's status from the session frames: racing, in the pits, out of the world, or in trouble (off track, stopped,
- * slow, being towed). Rules and thresholds: `Docs/Specs/race-control-spotter-view.md` §1a.
+ * slow, being towed). Rules and thresholds: `Docs/Specs/race-control-spotter-view.md` §1a; a tow:
+ * `Docs/Specs/inferred-tow-detection.md`.
  */
 export class CarStatusTracker {
   private readonly cars = new Map<number, CarHistory>();
@@ -73,16 +86,41 @@ export class CarStatusTracker {
   update(carIdx: number, car: CarStatusInput, session: CarStatusSession, ts: number): CarStatus {
     const h = this.history(carIdx);
     const racingPhase = session.phase === 'Racing' || session.phase === 'Caution';
+    const prev = { surface: h.prevSurface, onPit: h.prevOnPit, ts: h.prevTs };
+    h.prevSurface = car.trackSurface;
+    h.prevOnPit = car.onPitRoad;
+    h.prevTs = ts;
 
     if (car.trackSurface === NOT_IN_WORLD) {
       this.clearWindow(h);
+      // Leaving the stall into the lobby is the end of a tow, not a tow.
+      if (prev.surface === IN_PIT_STALL) h.towing = false;
       // A car that drops out of the world from the track mid-race is being towed; from pit road, or before it ever
       // raced, it has simply left (garage, disconnected).
       if (!h.towing && racingPhase && h.lastInWorldOnPit === false) h.towing = true;
       return h.towing ? 'towing' : 'out';
     }
 
-    h.towing = false;
+    // A tow puts the car in its stall at once, from the track: it never passes the approach to the pits (surface 2) or
+    // pit road, which a car that drives in always does. It stays towed until it leaves the stall.
+    if (car.trackSurface !== IN_PIT_STALL) h.towing = false;
+    else if (
+      !h.towing &&
+      racingPhase &&
+      h.lastInWorldOnPit === false &&
+      prev.surface !== null &&
+      prev.surface !== IN_PIT_STALL &&
+      prev.surface !== APPROACHING_PITS &&
+      !prev.onPit &&
+      prev.ts !== null &&
+      ts - prev.ts <= ARRIVAL_GAP_MS
+    )
+      h.towing = true;
+    if (h.towing) {
+      h.lastInWorldOnPit = true;
+      this.clearWindow(h);
+      return 'towing';
+    }
     if (car.onPitRoad) {
       h.lastInWorldOnPit = true;
       this.clearWindow(h);
@@ -119,7 +157,16 @@ export class CarStatusTracker {
   private history(carIdx: number): CarHistory {
     let h = this.cars.get(carIdx);
     if (!h) {
-      h = { samples: [], lastPct: null, lastInWorldOnPit: null, towing: false, leftPitAt: null };
+      h = {
+        samples: [],
+        lastPct: null,
+        lastInWorldOnPit: null,
+        towing: false,
+        leftPitAt: null,
+        prevSurface: null,
+        prevOnPit: false,
+        prevTs: null,
+      };
       this.cars.set(carIdx, h);
     }
     return h;
