@@ -34,6 +34,8 @@ export interface OverlayUtility {
   signature: string;
   /** The tooltip's first line. */
   description: string;
+  /** The description without what a page listing several says once; charts only. */
+  summary?: string;
   /** `3.4567 | round(2) → 3.46`. */
   example: string;
   /** Inserted inside `{{ }}` or `{% %}`; null: only outside (tags). */
@@ -678,6 +680,7 @@ function chart(name: string, signature: string, description: string, call: strin
     name,
     signature,
     description: `${description} ${RELOAD_NOTE}`,
+    summary: description,
     example: `{{ ${unmark(call)} }}`,
     inTag: call,
     outside: `{{ ${call} }}`,

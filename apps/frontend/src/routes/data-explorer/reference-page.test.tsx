@@ -91,6 +91,13 @@ describe('ReferencePage', () => {
       expect([...host.querySelectorAll('li code')].map((c) => c.textContent)).toContain(name);
   });
 
+  it('says once that a chart is drawn when the overlay loads', async () => {
+    await mount();
+
+    const section = host.querySelector('section[aria-labelledby="overlay-charts"]')!;
+    expect(section.textContent!.split('Refresh browser when scene becomes active')).toHaveLength(2);
+  });
+
   it('keeps the charts when the search names one of their arguments', async () => {
     await mount();
 

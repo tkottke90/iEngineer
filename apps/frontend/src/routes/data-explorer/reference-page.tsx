@@ -124,7 +124,7 @@ export function ReferencePage() {
   const showCharts = matches(
     q,
     'overlay charts',
-    ...CHARTS.flatMap((c) => [c.name, c.description]),
+    ...CHARTS.flatMap((c) => [c.name, c.summary]),
     ...CHART_ARGUMENTS.flatMap((a) => [a.name, a.description]),
     ...CHART_NOTES,
   );
@@ -233,7 +233,7 @@ export function ReferencePage() {
                     {CHARTS.map((c) => (
                       <article key={c.name} id={`chart-${c.name}`} class={PANEL}>
                         <h3 class="ht-plate-title normal-case">{c.name}</h3>
-                        <p class="m-0 text-sm text-text-muted">{c.description}</p>
+                        <p class="m-0 text-sm text-text-muted">{c.summary}</p>
                         <code class="block overflow-x-auto text-sm">{c.example}</code>
                       </article>
                     ))}
