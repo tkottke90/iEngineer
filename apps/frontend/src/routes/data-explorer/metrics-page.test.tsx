@@ -172,6 +172,12 @@ describe('MetricsPage', () => {
     expect(row('Fuel per lap').textContent).toContain('metrics.fuel_lap.<alias>');
   });
 
+  it('shows each list on a panel', async () => {
+    await mount();
+    expect(section('My metrics').classList.contains('ht-plate')).toBe(true);
+    expect(section('Built-in metrics').classList.contains('ht-plate')).toBe(true);
+  });
+
   it('links the aliases to their reference entry', async () => {
     await mount();
     const link = [...host.querySelectorAll('a')].find((a) => a.textContent === 'Aliases')!;

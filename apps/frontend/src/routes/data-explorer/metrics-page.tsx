@@ -26,6 +26,8 @@ type DialogState =
   | null;
 
 const CELL = 'border-b border-border px-3 py-2 align-top';
+/** `--tab` makes the title's tab blue: the green one means online or connected elsewhere. */
+const PANEL = 'ht-plate flex flex-col gap-3 p-4 [--tab:var(--color-info-500)]';
 
 /** A value as the list shows it: the number with its unit, a series' size and last point, or why there is none. */
 export function valueText(metric: MetricSummary, state: ValueState | undefined): string {
@@ -121,12 +123,10 @@ export function MetricsPage() {
       {metrics === null && !list.error.value && <p class="text-sm text-text-muted">Loading…</p>}
       {metrics !== null && (
         <div class="flex flex-col gap-6">
-          <section aria-label="My metrics">
-            <h2 class="mb-2 text-xs font-semibold tracking-widest text-text-muted uppercase">
-              My metrics · {mine.length} of 25
-            </h2>
+          <section aria-label="My metrics" class={PANEL}>
+            <h2 class="ht-plate-title">My metrics · {mine.length} of 25</h2>
             {mine.length === 0 ? (
-              <p class="text-sm text-text-muted">
+              <p class="m-0 text-sm text-text-muted">
                 No metrics yet. Build a query in <a href="/data-explorer">Explore</a> and press Save
                 as metric, or copy a built-in below.
               </p>
@@ -159,10 +159,8 @@ export function MetricsPage() {
               />
             )}
           </section>
-          <section aria-label="Built-in metrics">
-            <h2 class="mb-2 text-xs font-semibold tracking-widest text-text-muted uppercase">
-              Built-in · read-only
-            </h2>
+          <section aria-label="Built-in metrics" class={PANEL}>
+            <h2 class="ht-plate-title">Built-in · read-only</h2>
             <MetricTable
               metrics={list.builtins.value}
               list={list}
@@ -184,7 +182,7 @@ export function MetricsPage() {
               )}
             />
           </section>
-          <p class="text-xs text-text-muted">
+          <p class="ht-plate m-0 p-3 text-xs text-text-muted">
             <a href="/data-explorer/reference#overlay-metrics" class="underline hover:text-text">
               Aliases
             </a>
@@ -253,9 +251,12 @@ function MetricTable({
   return (
     <>
       {/* A phone gets a card per metric: the table's value and action columns would sit off-screen. */}
-      <ul class="m-0 flex list-none flex-col gap-2 p-0 md:hidden" aria-label="Metrics">
+      <ul class="m-0 flex list-none flex-col p-0 md:hidden" aria-label="Metrics">
         {metrics.map((m) => (
-          <li key={m.id} class="ht-plate flex flex-col gap-1 p-3 text-sm">
+          <li
+            key={m.id}
+            class="flex flex-col gap-1 border-b border-border py-3 text-sm first:pt-0 last:border-b-0 last:pb-0"
+          >
             <span class="font-semibold">{m.name}</span>
             {m.description && <span class="text-xs text-text-muted">{m.description}</span>}
             <span class="flex items-center gap-2 break-all">
