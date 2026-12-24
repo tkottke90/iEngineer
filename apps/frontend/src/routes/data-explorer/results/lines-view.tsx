@@ -5,6 +5,7 @@ import type {
   RelativePick,
 } from '@iracing-engineer/types';
 import { useSignal, type Signal } from '@preact/signals';
+import { useId } from 'preact/hooks';
 import { scaleLinear, type ScaleLinear } from 'd3-scale';
 import { line as d3line } from 'd3-shape';
 import { PICK_LABELS, humanize, type FlagsMode } from '../explore-query.utils';
@@ -23,6 +24,8 @@ import {
 const W = 960;
 const H = 380;
 const M = { l: 64, r: 24, t: 18, b: 40 };
+/** Past this many steps along x the point markers would run into each other, so only the lines are drawn. */
+const MAX_MARKED_STEPS = 60;
 
 export interface LinesViewProps {
   result: ExploreSeriesResult;
@@ -50,6 +53,7 @@ export function lineLabel(s: ExploreSeries, field: string, pickLabels: PickLabel
  */
 export function LinesView({ result, field, axis, flags = 'hide', pickLabels }: LinesViewProps) {
   const hover = useSignal<number | null>(null);
+  const id = useId();
   const tapped = useSignal<string | null>(null);
   const { x: xd, y: yd } = domainOf(result.series);
   const x = scaleLinear()
@@ -70,6 +74,8 @@ export function LinesView({ result, field, axis, flags = 'hide', pickLabels }: L
     return seriesColour(Math.max(0, i));
   };
   const yTicks = y.ticks(6);
+  const marked =
+    new Set(result.series.flatMap((s) => s.points.map((p) => p.x))).size <= MAX_MARKED_STEPS;
   const path = d3line<{ x: number; y: number | null }>()
     .defined((p) => p.y !== null)
     .x((p) => x(p.x))
@@ -148,6 +154,9 @@ export function LinesView({ result, field, axis, flags = 'hide', pickLabels }: L
           {result.series.map((s, i) => {
             const colour = seriesColour(i);
             const drawn = s.points.some((p) => p.y !== null);
+            const points = s.points.filter(
+              (p) => p.y !== null && (p.flags ? flags === 'hollow' : marked),
+            );
             return (
               <g key={s.groups.map((g) => g.id).join('|')} data-testid="series">
                 {drawn &&
@@ -176,7 +185,15 @@ export function LinesView({ result, field, axis, flags = 'hide', pickLabels }: L
                     stroke-dasharray="6 4"
                   />
                 )}
+                {/* Cuts the line back inside each ring, so the gap around the dot stays empty. */}
+                <mask id={`${id}-${i}`} maskUnits="userSpaceOnUse" x="0" y="0" width={W} height={H}>
+                  <rect width={W} height={H} fill="white" />
+                  {points.map((p) => (
+                    <circle key={p.x} cx={x(p.x)} cy={y(p.y as number)} r="5" fill="black" />
+                  ))}
+                </mask>
                 <path
+                  mask={`url(#${id}-${i})`}
                   d={path(drawnPoints(s)) ?? ''}
                   fill="none"
                   stroke={colour}
@@ -184,23 +201,18 @@ export function LinesView({ result, field, axis, flags = 'hide', pickLabels }: L
                   stroke-linejoin="round"
                   stroke-linecap="round"
                 />
-                {flags === 'hollow' &&
-                  s.points
-                    .filter((p) => p.flags && p.y !== null)
-                    .map((p) => (
-                      <circle
-                        key={`f${p.x}`}
-                        data-testid="flagged"
-                        cx={x(p.x)}
-                        cy={y(p.y as number)}
-                        r="4"
-                        fill="var(--color-surface)"
-                        stroke={colour}
-                        stroke-width="1.5"
-                      >
-                        <title>{p.flags!.map((f) => f.replace('_', ' ')).join(', ')}</title>
-                      </circle>
-                    ))}
+                {/* A ring and a dot; a flagged lap drawn hollow is the ring alone. */}
+                {points.map((p) => (
+                  <g
+                    key={`p${p.x}`}
+                    data-testid={p.flags ? 'flagged' : 'point'}
+                    transform={`translate(${x(p.x)} ${y(p.y as number)})`}
+                  >
+                    {p.flags && <title>{p.flags.map((f) => f.replace('_', ' ')).join(', ')}</title>}
+                    <circle r="5" fill="none" stroke={colour} stroke-width="1.5" />
+                    {!p.flags && <circle r="2" fill={colour} />}
+                  </g>
+                ))}
               </g>
             );
           })}

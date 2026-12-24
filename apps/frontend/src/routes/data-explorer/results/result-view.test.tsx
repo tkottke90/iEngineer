@@ -301,6 +301,15 @@ describe('LinesView layers', () => {
     expect(host.querySelector('[data-testid="flagged"] title')?.textContent).toBe('in lap');
   });
 
+  it('marks each value with a ring and a dot', () => {
+    draw();
+    const point = host.querySelector('[data-testid="point"]')!;
+    expect([...point.querySelectorAll('circle')].map((c) => c.getAttribute('r'))).toEqual([
+      '5',
+      '2',
+    ]);
+  });
+
   it('marks a pit stop and says what it was when tapped', () => {
     draw();
     const marker = host.querySelector('[data-testid="marker"]')!;
