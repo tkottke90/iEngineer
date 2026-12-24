@@ -179,6 +179,160 @@ describe('actualsOf', () => {
     });
   });
 
+  describe('a stop during a tow (RT11)', () => {
+    const tow = (from: number, to: number | null, confirmed = false) => ({
+      startedAt: at(from),
+      endedAt: to === null ? null : at(to),
+      confirmed,
+    });
+    const kindOf = (over: Partial<ActualsInput>) => actualsOf(input(over)).stops[0];
+
+    it('is a tow, with no repair, when the game reported none all stay', () => {
+      const result = actualsOf(
+        input({
+          stops: [stop(100, 104, { repairLeftS: 0 })],
+          tows: [tow(100, 104)],
+          occupancy: [occ(TOM, 0, null)],
+        }),
+      );
+      expect(result.stops[0].kind).to.equal('tow');
+      expect(result.stops[0].repair).to.equal(null);
+      expect(result.incidents).to.have.length(1);
+      expect(result.incidents[0].tow).to.deep.include({ confirmed: false });
+      expect(result.incidents[0].repair).to.equal(null);
+    });
+
+    it('is a tow when it is short, whatever the game reported', () => {
+      const s = kindOf({
+        stops: [stop(100, 102)],
+        tows: [tow(100, 102, true)],
+        occupancy: [occ(TOM, 0, null)],
+      });
+      expect([s.kind, s.repair]).to.deep.equal(['tow', null]);
+    });
+
+    it('is a probable repair when long and the game never reported repair time', () => {
+      const s = kindOf({
+        stops: [stop(100, 104)],
+        tows: [tow(100, 104)],
+        occupancy: [occ(TOM, 0, null)],
+      });
+      expect([s.kind, s.repair?.certainty]).to.deep.equal(['repair', 'probable']);
+    });
+
+    it('is a confirmed repair when the game showed more repair time than the threshold', () => {
+      const s = kindOf({
+        stops: [stop(100, 110, { repairLeftS: 375 })],
+        tows: [tow(100, 102)],
+        occupancy: [occ(TOM, 0, null)],
+      });
+      expect([s.kind, s.repair?.certainty]).to.deep.equal(['repair', 'confirmed']);
+    });
+
+    it('stays a probable repair when long with nothing reported and no tow (RT2)', () => {
+      const s = kindOf({
+        stops: [stop(100, 104, { repairLeftS: 0 })],
+        occupancy: [occ(TOM, 0, null)],
+      });
+      expect([s.kind, s.repair?.certainty]).to.deep.equal(['repair', 'probable']);
+    });
+
+    it('is not a tow when it does not meet one', () => {
+      const s = kindOf({
+        stops: [stop(120, 121)],
+        tows: [tow(100, 102)],
+        occupancy: [occ(TOM, 0, null)],
+      });
+      expect(s.kind).to.equal('ordinary');
+    });
+
+    it('is still a driver change when the driver changed', () => {
+      const s = kindOf({
+        stops: [stop(100, 104, { repairLeftS: 0 })],
+        tows: [tow(100, 104)],
+        occupancy: [occ(TOM, 0, 104), occ(BEN, 104, null)],
+      });
+      expect(s.kind).to.equal('driver_change');
+    });
+
+    it('is a tow while under way, with the tow still open', () => {
+      const result = actualsOf(
+        input({
+          now: at(104),
+          stints: [stint(1, TOM, 0, 100, 28)],
+          tows: [tow(100, null)],
+          occupancy: [occ(TOM, 0, null)],
+          live: { driverId: TOM, inPit: { enteredAt: at(100), repairLeftS: 0, repairPeakS: 0 } },
+        }),
+      );
+      expect(result.stops.map((s) => [s.kind, s.repair])).to.deep.equal([['tow', null]]);
+    });
+
+    it('carries the period on across it for the same driver, and ends it for another', () => {
+      const base = {
+        stops: [stop(50, 54, { repairLeftS: 0 })],
+        tows: [tow(50, 54)],
+      };
+      const same = actualsOf(
+        input({
+          ...base,
+          stints: [stint(1, TOM, 0, 50, 28), stint(2, TOM, 54, null, 4)],
+          occupancy: [occ(TOM, 0, null)],
+        }),
+      );
+      expect(same.periods.map((p) => p.stintNos)).to.deep.equal([[1, 2]]);
+      const other = actualsOf(
+        input({
+          ...base,
+          stints: [stint(1, TOM, 0, 50, 28), stint(2, BEN, 54, null, 4)],
+          occupancy: [occ(TOM, 0, 54), occ(BEN, 54, null)],
+        }),
+      );
+      expect(other.periods.map((p) => p.stintNos)).to.deep.equal([[1], [2]]);
+    });
+
+    it('holds the period running through it while it is under way', () => {
+      const { periods } = actualsOf(
+        input({
+          now: at(52),
+          stints: [stint(1, TOM, 0, 50, 28)],
+          tows: [tow(50, null)],
+          occupancy: [occ(TOM, 0, null)],
+          live: { driverId: TOM, inPit: { enteredAt: at(50), repairLeftS: 0, repairPeakS: 0 } },
+        }),
+      );
+      expect(periods.map((p) => [p.slotNo, p.running, p.endedAt])).to.deep.equal([[1, true, null]]);
+    });
+
+    it('is set by hand, and "not a repair" gives a tow stop its kind back', () => {
+      const long = {
+        stops: [stop(100, 104, { repairLeftS: 300 })],
+        tows: [tow(100, 104)],
+        occupancy: [occ(TOM, 0, null)],
+      };
+      const fix = (field: 'kind' | 'repair', value: unknown): ActualsCorrectionInput => ({
+        target: 'stop',
+        key: at(100),
+        field,
+        value,
+        by: 'Ben',
+        at: at(300),
+      });
+      const set = actualsOf(input({ ...long, corrections: [fix('kind', 'tow')] })).stops[0];
+      expect([set.kind, set.repair, set.manual?.by]).to.deep.equal(['tow', null, 'Ben']);
+      const cleared = actualsOf(input({ ...long, corrections: [fix('repair', false)] })).stops[0];
+      expect([cleared.kind, cleared.repair]).to.deep.equal(['tow', null]);
+      const apart = actualsOf(
+        input({
+          stops: [stop(100, 104, { repairLeftS: 300 })],
+          occupancy: [occ(TOM, 0, null)],
+          corrections: [fix('repair', false)],
+        }),
+      ).stops[0];
+      expect(apart.kind).to.equal('ordinary');
+    });
+  });
+
   describe('running periods and slots (T12, T13)', () => {
     it('joins stints across a repair the same driver drives out of', () => {
       const { periods } = actualsOf(
