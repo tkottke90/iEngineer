@@ -71,6 +71,7 @@ When the client's driver is out of the car (a team race) the client publishes no
 
 - With `source: estimated`, `level`, `lapsOfFuel`, `perLapAverage` and the recommendation are estimates; the recommendation's first assumption spells the estimate out. `pit.service` is all null without in-car data.
 - `hero:fuel_critical` is published only from a measured level.
+- **`pit.heldRepair`** (optional, additive; `Docs/Specs/hold-repair-time.md`): the repair time the game last reported, counted down, while it is not reporting it (the driver is out of the car, or the client is quiet). `{ leftS, optLeftS, seenLeftS, seenOptLeftS, seenAt }`: the estimate at the snapshot's `computedAt` (the required repair counts down first, then the optional one), the values as last seen, and when (ms). It is null while the game is reporting the repair time (`pit.service.repairLeft` is the live reading, null when it is not reported, never 0), and when nothing is held. It is cleared when the game reports both at 0 with the driver in the car, when the car leaves pit road, with a new session, and by `POST /api/v1/strategy/repair/clear`, which answers 409 `repair_reported` while the game is reporting it and 409 `nothing_held` when nothing is held, and records a `hero:repair_cleared` race event (`{ userId, name, clearedS, optClearedS, seenAt }`).
 
 Fuel settings, per car and track (signed-in users only):
 

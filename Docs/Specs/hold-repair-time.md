@@ -1,6 +1,6 @@
 # Design: hold the repair time when the game stops reporting it
 
-**Status:** Design, for review (2026-12-23).
+**Status:** Implemented (2026-12-23). The e2e suites (010, 011) and the changed Incident panel caption were not run: the sandbox has no Docker or sign-in.
 **Issue:** #54, "Verify and hold repair time from iRacing telemetry". The verification is done (`Docs/Research/crash-telemetry.md`), and the simulator and fixtures follow it (`Docs/Specs/crash-fixtures-and-simulator.md`). This is the rest of the issue: hold the last known repair time, clear it on evidence, let a spotter clear it by hand, and have the Pit plan and the schedule follow.
 **Touches:** `packages/types` (a pure helper, additive fields), `apps/server` (the engine, the actuals service, a route, a race event), `apps/frontend` (the Pit plan, the Events feed, the Incident panel's caption, a service), one e2e suite, docs. No client change. No change to what an existing field means, so no major version.
 **Builds on:** `Docs/Specs/race-control-pit-plan-workings.md`, `Docs/Specs/schedule-actuals.md`, `Docs/Specs/schedule-repair-stop-live.md`, `Docs/Specs/unknown-is-null.md`, `Docs/Specs/contracts/browser-feed.md`, `Docs/Specs/session-bindings.md`.
@@ -50,7 +50,7 @@ To verify first: a lean frame has no `OnPitRoad`, so `trackPit` (`strategy-engin
 
 - **Route.** `POST /api/v1/strategy/repair/clear`, no body: `requireUser`, `requireLive` (the caller's live view `{ sessionKey, carIdx }`), then `requireSession` and the laps route's check: the car must be among the caller's bound cars, or the caller an admin; another team's car answers 404. 409 `repair_reported` while the game is reporting it (the next frame would undo the clear), 409 `nothing_held` when nothing is held, otherwise `{ cleared: { leftS, optLeftS } }`.
 - **Event.** `hero:repair_cleared` for the car, payload `{ userId, name, clearedS, optClearedS, seenAt }`: the estimate at the clear and when the game last reported it, with the user's display name. Published through `RaceEventPublisher.publish`, so it is stored in `race_events`, paged by `GET /api/v1/sessions/:key/events` and pushed to the page. Added to the `EventType` union and `VALID_EVENT_TYPES`.
-- **Browser.** A "Clear" button beside the held repairs line, shown only when `heldRepair` is not null and a user is signed in, with an inline "Clear about 8:10 of repairs?" confirm. The server decides permission: the page shows the 404 or 409 message. A service in the style of `fuel-settings.service.ts` (an injectable fetcher, error mapping). The Events feed gives `hero:repair_cleared` the "ours" chip and the text "Jordan cleared the repair time (about 8:10 left)".
+- **Browser.** A "Clear" button beside the held repairs line, shown only when `heldRepair` is not null and a user is signed in, with an inline "Clear about 8:10 of repairs?" confirm. The server decides permission: the page shows the 404 or 409 message. A service in the style of `fuel-settings.service.ts` (an injectable fetcher, error mapping). The Events feed puts `hero:repair_cleared` under the "Trouble & flags" chip, which is on by default ("Our car" is off, and a clear is a team record), with the text "Jordan cleared the repair time (about 8:10 left)".
 
 ### 4. Tests
 
