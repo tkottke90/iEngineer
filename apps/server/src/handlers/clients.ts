@@ -5,7 +5,12 @@ import { clientRedisUrlOf } from '../config.js';
 import { issue, usernameOf } from '../entities/client-credentials.js';
 import { ZodParamValidator } from '../middleware/validation.js';
 import { HTTPError } from '../errors/http.js';
-import { CLIENT_VERSION_HEADER, SERVER_VERSION, cleanVersion, isCompatibleClient } from '../version.js';
+import {
+  CLIENT_VERSION_HEADER,
+  SERVER_VERSION,
+  cleanVersion,
+  isCompatibleClient,
+} from '../version.js';
 
 export interface ClientsRouterDeps {
   requireDesktopUser: RequestHandler;
