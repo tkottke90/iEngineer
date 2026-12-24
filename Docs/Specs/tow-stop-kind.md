@@ -1,6 +1,6 @@
 # Design: a stop during a tow is a tow, not a repair
 
-**Status:** Draft.
+**Status:** Implemented (2026-12-23). The e2e suites were not run: the sandbox has no Docker or sign-in.
 **Issue:** #54, "Verify and hold repair time from iRacing telemetry". Sub-project 4 of four, after the fixtures (`Docs/Specs/crash-fixtures-and-simulator.md`), the held repair time (`Docs/Specs/hold-repair-time.md`) and the inferred tow (`Docs/Specs/inferred-tow-detection.md`).
 **Touches:** `packages/types` (`actualsOf`, a new stop kind), `apps/server` (the corrections route accepts the new kind), `apps/frontend` (the Race panel's tag and stop dialog), docs. No client, migration or Redis change. The new kind is additive, so no major version.
 **Builds on:** `Docs/Specs/schedule-actuals.md` (RT1–RT5, T13), `Docs/Specs/schedule-incident-panel.md`, `Docs/Specs/schedule-corrections.md`, `Docs/Research/crash-telemetry.md`.

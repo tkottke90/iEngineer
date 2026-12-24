@@ -22,15 +22,15 @@ Telemetry gets things wrong or misses them: a swap the session YAML reported lat
 
 Targets are stable keys within the linked Race session: a **stint** by its number (stable since 4b's seeding fix), a **stop** by its entry time, a **period's spotter** by the number of the period's first stint.
 
-| Field     | Target | Value                                   | Effect on the reading                                           |
-| --------- | ------ | --------------------------------------- | --------------------------------------------------------------- |
-| `driver`  | stint  | a member's user id                      | Replaces the telemetry driver; running periods regroup with it. |
-| `start`   | stint  | an ISO time                             | Replaces the stint's recorded start (T6).                       |
-| `end`     | stint  | an ISO time                             | Replaces the stint's recorded end (T6).                         |
-| `slot`    | stint  | a slot number in the plan               | The stint, and the period it opens, fill that slot (T14).       |
-| `spotter` | period | a member's user id                      | Replaces the planned spotter (T5).                              |
-| `kind`    | stop   | `ordinary`, `driver_change` or `repair` | Replaces the detected kind (RT8).                               |
-| `repair`  | stop   | `false`                                 | Not a repair, even past the threshold (RT8).                    |
+| Field     | Target | Value                                          | Effect on the reading                                           |
+| --------- | ------ | ---------------------------------------------- | --------------------------------------------------------------- |
+| `driver`  | stint  | a member's user id                             | Replaces the telemetry driver; running periods regroup with it. |
+| `start`   | stint  | an ISO time                                    | Replaces the stint's recorded start (T6).                       |
+| `end`     | stint  | an ISO time                                    | Replaces the stint's recorded end (T6).                         |
+| `slot`    | stint  | a slot number in the plan                      | The stint, and the period it opens, fill that slot (T14).       |
+| `spotter` | period | a member's user id                             | Replaces the planned spotter (T5).                              |
+| `kind`    | stop   | `ordinary`, `driver_change`, `repair` or `tow` | Replaces the detected kind (RT8).                               |
+| `repair`  | stop   | `false`                                        | Not a repair, even past the threshold (RT8).                    |
 
 - **Matching with manual slots (T14).** A stint with a `slot` correction opens a period in that slot (a repair join still applies after it). The other periods take the remaining slots in order, so one correction never renumbers the rest.
 - **Spotters.** A period's spotter is the slot's planned spotter (`positions`), unless corrected; the reading says which.

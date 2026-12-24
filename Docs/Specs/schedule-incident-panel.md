@@ -36,6 +36,8 @@ The incident card in Race Control's Schedule view is a grey plate with a list of
 | Repair            | `inc.repair` | Its duration, `30:00`                           | "21:00 left, from the game's repair time" while time is left, else "From the game's repair time" |
 | Back on track     | Always       | `15:32` once ended, `~15:32` expected, else `—` | "32 min off track in total" when an end or an expected end is known, else "Not known yet"        |
 
+A tow where the game reported no repair time has a Tow tile and no Repair tile: its stay in the stall is a tow stop, not a repair (`Docs/Specs/tow-stop-kind.md`).
+
 "Off track in total" runs from the start to the end, else to the expected end, rounded to whole minutes.
 
 **The active tile:** while the incident runs, the last tile of Detected, Tow and Repair that shows is lit: red border, red stripes (`repeating-linear-gradient` at 135°, `danger-500` at 22% and 8%), label and caption in the light red. It carries `aria-current="step"`. Once the incident has ended, none is lit.

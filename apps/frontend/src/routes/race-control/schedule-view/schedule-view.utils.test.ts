@@ -467,6 +467,13 @@ describe('the incident card', () => {
     );
   });
 
+  it('shows no Repair tile for a tow with nothing to repair', () => {
+    const v = view(
+      incident({ trigger: 'tow', tow: { durationS: 150, confirmed: false }, repair: null }),
+    );
+    expect(v.tiles.map((t) => t.label)).toEqual(['Incident detected', 'Tow', 'Back on track']);
+  });
+
   it("gives the tow, the repair with the game's time left, and when the car is expected back", () => {
     const v = view(
       incident({
