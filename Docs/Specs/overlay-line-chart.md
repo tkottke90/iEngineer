@@ -31,6 +31,7 @@ The user chose A.
 - `metric`: any **series** metric, built-in or the overlay owner's, by lap or by stint.
 - `who`: one to four car or driver aliases. Default `['player']`.
 - `last`: how many of the newest laps or stints along the x axis, 2 to 60, default 20. The metric's own `limit` applies first.
+- `legend`: `above` (default), `below`, `left` or `right`. `stint_chart` takes it too.
 - `width`, `height`, `title` as the others. The title defaults to the metric's name. Default size 800 by 360.
 
 ## The graph

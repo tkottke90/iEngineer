@@ -247,3 +247,41 @@ describe('line graphs', () => {
     expect(svg).to.include('<path ').and.include('A. Rivera');
   });
 });
+
+describe('legend position', () => {
+  const series = [{ label: 'P1 Ann', points: [{ x: 1, y: 90 }], partial: false }];
+  const axes = { x: 'L' as const, last: 20, format: String, minPad: 0.25, faster: false };
+  const stint = [{ stint: 1, driverId: 'a', seconds: 92, open: false }];
+  /** Where the legend's name is written, and where the plot starts and ends. */
+  const layout = (svg: string) => {
+    const name = /<text x="([\d.]+)" y="([\d.]+)"[^>]*>(?:P1 )?Ann</.exec(svg)!;
+    const grid = /<line x1="([\d.]+)" y1="[\d.]+" x2="([\d.]+)"/.exec(svg)!;
+    return { x: +name[1], y: +name[2], left: +grid[1], right: +grid[2] };
+  };
+  const size = { width: 800, height: 360, title: 'T' };
+  const charts = {
+    line: (legend: 'above' | 'below' | 'left' | 'right') =>
+      lineSvg(series, axes, { ...size, legend }),
+    stint: (legend: 'above' | 'below' | 'left' | 'right') =>
+      stintSvg(stint, new Map([['a', 'Ann']]), { ...size, legend }),
+  };
+
+  for (const [kind, draw] of Object.entries(charts)) {
+    it(`should put the ${kind} chart's legend on the side asked for ${TestTypes.UNIT}`, () => {
+      const [above, below, left, right] = (['above', 'below', 'left', 'right'] as const).map((p) =>
+        layout(draw(p)),
+      );
+
+      expect(above.y).to.be.lessThan(60);
+      expect(below.y).to.be.greaterThan(330);
+      expect(left.x).to.be.lessThan(left.left);
+      expect(right.x).to.be.greaterThan(right.right);
+    });
+  }
+
+  it(`should say what it takes when the position is unknown ${TestTypes.ORCHESTRATION}`, async () => {
+    const svg = await service().render('line', { metric: 'avg_by_stint', legend: 'top' }, VIEWER);
+
+    expect(svg).to.include('legend must be above, below, left, right');
+  });
+});

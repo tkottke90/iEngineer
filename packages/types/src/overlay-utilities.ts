@@ -693,13 +693,13 @@ const CHARTS: OverlayUtility[] = [
   ),
   chart(
     'stint_chart',
-    'stint_chart(metric, width, height, title)',
+    'stint_chart(metric, legend, width, height, title)',
     "Your car's pace in each stint, coloured by driver.",
     "stint_chart(metric='[[avg_by_stint]]')",
   ),
   chart(
     'line_chart',
-    'line_chart(metric, who, last, width, height, title)',
+    'line_chart(metric, who, last, legend, width, height, title)',
     'A series metric as a line graph, one line per car. Put the slug of your own series metric.',
     "line_chart(metric='[[my_metric]]', who=['player'], last=20)",
   ),
@@ -721,6 +721,11 @@ export const CHART_ARGUMENTS: readonly { name: string; description: string }[] =
     name: 'last',
     description:
       "Optional, line_chart only. How many of the newest laps or stints to show, 2 to 60; 20 by default. The metric's own limit applies first.",
+  },
+  {
+    name: 'legend',
+    description:
+      "Optional, stint_chart and line_chart. Where the legend goes: 'above' (default), 'below', 'left' or 'right'.",
   },
   { name: 'width, height', description: 'Optional. Size in pixels, 100 to 1920.' },
   { name: 'title', description: 'Optional. The heading, up to 60 characters.' },

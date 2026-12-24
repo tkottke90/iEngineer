@@ -6,7 +6,12 @@ export interface ChartSize {
   width: number;
   height: number;
   title: string;
+  /** Where a chart with a legend puts it; above by default. */
+  legend?: LegendAt;
 }
+
+export const LEGEND_POSITIONS = ['above', 'below', 'left', 'right'] as const;
+export type LegendAt = (typeof LEGEND_POSITIONS)[number];
 
 export interface CompareRow {
   label: string;
@@ -77,6 +82,46 @@ function scale(values: number[], from: number, to: number, minPad = 0.25) {
   return { at, min, max };
 }
 
+/**
+ * The legend and the room left for the plot: a row above or below it, or a column beside it, at most 180 wide and
+ * never more than 28% of the chart; the column is as narrow as its names allow.
+ */
+function withLegend(entries: readonly { label: string; colour: string }[], size: ChartSize) {
+  const { width, height, legend: at = 'above' } = size;
+  const plot = { left: 76, right: width - 16, top: 68, bottom: height - 30 };
+  // As wide as the longest name needs, at about 7.5 a character, so the plot keeps the rest.
+  const longest = Math.max(0, ...entries.map((e) => e.label.length));
+  const column = Math.min(width * 0.28, 180, longest * 7.5 + 32);
+  const rowStep = (width - 32) / Math.max(entries.length, 3);
+  let place: (i: number) => { x: number; y: number };
+  let room = rowStep;
+  if (at === 'left' || at === 'right') {
+    plot.top = 48;
+    const x = at === 'left' ? 16 : width - column;
+    if (at === 'left') plot.left += column;
+    else plot.right -= column;
+    place = (i) => ({ x, y: plot.top + 8 + i * 22 });
+    room = column;
+  } else {
+    if (at === 'below') {
+      plot.top = 48;
+      plot.bottom = height - 54;
+    }
+    const y = at === 'below' ? height - 16 : 45;
+    place = (i) => ({ x: 16 + rowStep * i, y });
+  }
+  const svg = entries
+    .map(({ label, colour }, i) => {
+      const { x, y } = place(i);
+      return (
+        dot(x + 5, y, 5, colour) +
+        text(x + 16, y + 5, cut(label, Math.max(8, Math.floor((room - 16) / 7))), { size: 13 })
+      );
+    })
+    .join('');
+  return { plot, svg };
+}
+
 export function placeholderSvg(message: string, size: ChartSize): string {
   const middle = { anchor: 'middle' };
   return frame(
@@ -135,8 +180,14 @@ export function stintSvg(
 ): string {
   if (all.length === 0) return placeholderSvg('No laps yet', size);
   const points = all.slice(-MAX_STINTS);
-  const { width, height } = size;
-  const plot = { left: 76, right: width - 16, top: 68, bottom: height - 30 };
+  const drivers = [...new Set(points.map((p) => p.driverId))];
+  const colourOf = (id: string | null) =>
+    DRIVER_COLOURS[drivers.indexOf(id) % DRIVER_COLOURS.length];
+  const nameOf = (id: string | null) => (id === null ? 'Unknown' : (names.get(id) ?? id));
+  const { plot, svg: legend } = withLegend(
+    drivers.map((id) => ({ label: nameOf(id), colour: colourOf(id) })),
+    size,
+  );
   // Slower is higher, as on a lap time axis.
   const y = scale(
     points.map((p) => p.seconds),
@@ -145,20 +196,6 @@ export function stintSvg(
   );
   const step = (plot.right - plot.left) / points.length;
   const font = Math.max(9, Math.min(14, step / 5));
-
-  const drivers = [...new Set(points.map((p) => p.driverId))];
-  const colourOf = (id: string | null) =>
-    DRIVER_COLOURS[drivers.indexOf(id) % DRIVER_COLOURS.length];
-  const nameOf = (id: string | null) => (id === null ? 'Unknown' : (names.get(id) ?? id));
-
-  const legendStep = (width - 32) / Math.max(drivers.length, 3);
-  const legend = drivers.map((id, i) => {
-    const lx = 16 + legendStep * i;
-    return (
-      dot(lx + 5, 45, 5, colourOf(id)) +
-      text(lx + 16, 50, cut(nameOf(id), Math.max(6, Math.floor(legendStep / 9))), { size: 13 })
-    );
-  });
 
   const ticks = [y.min, (y.min + y.max) / 2, y.max].map(
     (v) =>
@@ -172,7 +209,7 @@ export function stintSvg(
     return (
       dot(px, py, 6, colourOf(p.driverId), p.open) +
       text(px, py - 11, laptime(p.seconds), { size: font, anchor: 'middle' }) +
-      text(px, height - 10, `S${p.stint}${p.open ? ' (now)' : ''}`, {
+      text(px, plot.bottom + 20, `S${p.stint}${p.open ? ' (now)' : ''}`, {
         size: font,
         fill: MUTED,
         anchor: 'middle',
@@ -180,7 +217,7 @@ export function stintSvg(
     );
   });
 
-  return frame(size, heading(size) + legend.join('') + ticks.join('') + marks.join(''));
+  return frame(size, heading(size) + legend + ticks.join('') + marks.join(''));
 }
 
 export interface LinePoint {
@@ -216,8 +253,14 @@ export function lineSvg(series: readonly LineSeries[], axes: LineAxes, size: Cha
   const oldest = Math.max(newest - axes.last + 1, Math.min(...all.map((p) => p.x)));
   const shown = series.map((s) => ({ ...s, points: s.points.filter((p) => p.x >= oldest) }));
 
-  const { width, height } = size;
-  const plot = { left: 76, right: width - 16, top: 68, bottom: height - 30 };
+  const { width } = size;
+  const { plot, svg: legend } = withLegend(
+    shown.map((s, i) => ({
+      label: s.points.length ? s.label : `${s.label} · no data`,
+      colour: DRIVER_COLOURS[i],
+    })),
+    size,
+  );
   const y = scale(
     shown.flatMap((s) => s.points.map((p) => p.y)),
     plot.bottom,
@@ -238,18 +281,8 @@ export function lineSvg(series: readonly LineSeries[], axes: LineAxes, size: Cha
   const xLabels = Array.from({ length: span + 1 }, (_, i) => oldest + i)
     .filter((x) => (newest - x) % every === 0)
     .map((x) =>
-      text(at(x), height - 10, `${axes.x}${x}`, { size: 11, fill: MUTED, anchor: 'middle' }),
+      text(at(x), plot.bottom + 20, `${axes.x}${x}`, { size: 11, fill: MUTED, anchor: 'middle' }),
     );
-
-  const legendStep = (width - 32) / Math.max(series.length, 3);
-  const legend = shown.map((s, i) => {
-    const lx = 16 + legendStep * i;
-    const label = s.points.length ? s.label : `${s.label} · no data`;
-    return (
-      dot(lx + 5, 45, 5, DRIVER_COLOURS[i]) +
-      text(lx + 16, 50, cut(label, Math.max(10, Math.floor(legendStep / 8))), { size: 13 })
-    );
-  });
 
   const lines = shown.map((s, i) => {
     const colour = DRIVER_COLOURS[i];
@@ -274,6 +307,6 @@ export function lineSvg(series: readonly LineSeries[], axes: LineAxes, size: Cha
     : '';
   return frame(
     size,
-    heading(size) + faster + legend.join('') + ticks.join('') + lines.join('') + xLabels.join(''),
+    heading(size) + faster + legend + ticks.join('') + lines.join('') + xLabels.join(''),
   );
 }

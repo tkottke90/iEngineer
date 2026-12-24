@@ -80,6 +80,7 @@ function chartImg(kind, args, page) {
   q.set('metric', String(args.metric ?? ''));
   if (kind !== 'stint') q.set('who', [args.who ?? []].flat().join(','));
   if (args.last) q.set('last', String(args.last));
+  if (args.legend) q.set('legend', String(args.legend));
   if (args.width) q.set('w', String(args.width));
   if (args.height) q.set('h', String(args.height));
   if (args.title) q.set('title', String(args.title));

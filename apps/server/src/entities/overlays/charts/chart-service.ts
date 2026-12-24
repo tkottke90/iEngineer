@@ -22,6 +22,7 @@ import {
   type CompareRow,
   lineSvg,
   type LineSeries,
+  LEGEND_POSITIONS,
 } from './svg.js';
 
 export type ChartKind = 'compare' | 'stint' | 'line';
@@ -119,6 +120,13 @@ export class ChartService {
     };
     const say = (message: string) => placeholderSvg(message, size);
     const last = Math.min(60, Math.max(2, Math.round(Number(str(query.last) || 20)) || 20));
+
+    if (kind !== 'compare') {
+      const asked = str(query.legend) || 'above';
+      const legend = LEGEND_POSITIONS.find((p) => p === asked);
+      if (!legend) return say(`legend must be ${LEGEND_POSITIONS.join(', ')}`);
+      size.legend = legend;
+    }
 
     let who: Alias[] = [];
     if (kind !== 'stint') {

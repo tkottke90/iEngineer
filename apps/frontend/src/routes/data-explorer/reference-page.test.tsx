@@ -87,7 +87,7 @@ describe('ReferencePage', () => {
       'compare_chart(metric=',
     );
     expect(host.querySelector('#chart-stint_chart')!.textContent).toContain('stint_chart(metric=');
-    for (const name of ['metric', 'who', 'last', 'width, height', 'title'])
+    for (const name of ['metric', 'who', 'last', 'legend', 'width, height', 'title'])
       expect([...host.querySelectorAll('li code')].map((c) => c.textContent)).toContain(name);
   });
 
