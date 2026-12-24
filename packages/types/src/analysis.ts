@@ -3,6 +3,8 @@
  * and session streams; advisory only.
  */
 
+import type { HeldRepairView } from './held-repair.js';
+
 export type AnalysisConfidence = 'none' | 'low' | 'medium' | 'high';
 
 /** Why a lap is excluded from fuel or pace statistics. A list, so a reader of stored laps can drop unknown values. */
@@ -173,5 +175,10 @@ export interface StrategySnapshot {
     recommendation: PitRecommendation;
     service: ServiceState;
     lastStop: PitStopRecord | null;
+    /**
+     * The repair time the game last reported, counted down, while the game is not reporting it (the driver left the car).
+     * Null while it is, and when nothing is held. `service.repairLeft` stays the live reading.
+     */
+    heldRepair?: HeldRepairView | null;
   };
 }
