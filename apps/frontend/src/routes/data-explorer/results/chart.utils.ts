@@ -18,6 +18,19 @@ export interface Domain {
   y: [number, number];
 }
 
+/** The y axis on auto: the lines' extent, and zero too when lines drop to it. */
+export function autoYDomain(series: readonly ExploreSeries[], zero: boolean): [number, number] {
+  const [min, max] = domainOf(series).y;
+  return zero ? [Math.min(0, min), Math.max(0, max)] : [min, max];
+}
+
+/** An axis bound as typed: a number, or minutes and seconds (`1:42.5`). Null when it is neither. */
+export function parseBound(text: string): number | null {
+  const m = /^\s*(?:(\d+):)?(-?\d+(?:\.\d+)?)\s*$/.exec(text);
+  if (!m) return null;
+  return Number(m[1] ?? 0) * 60 + Number(m[2]);
+}
+
 /** The x and y extent of every line's points; a null y is a gap, not 0, and widens nothing. */
 export function domainOf(series: readonly ExploreSeries[]): Domain {
   let x0 = Infinity;

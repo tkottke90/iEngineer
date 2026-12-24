@@ -328,6 +328,13 @@ describe('LinesView layers', () => {
     );
   });
 
+  it('draws the y axis over a range set by hand, cutting what falls outside', () => {
+    draw({ yRange: [89, 95] });
+    const series = host.querySelector('[data-testid="series"]')!;
+    expect(series.getAttribute('clip-path')).toContain('-plot');
+    expect(host.querySelector('svg')!.textContent).toContain('1:35');
+  });
+
   it('marks a pit stop and says what it was when tapped', () => {
     draw();
     const marker = host.querySelector('[data-testid="marker"]')!;

@@ -7,6 +7,7 @@ import {
   nearestPoint,
   seriesColour,
   withMissingSteps,
+  parseBound,
 } from './chart.utils';
 
 const line = (points: [number, number | null][]) => ({
@@ -144,5 +145,13 @@ describe('withMissingSteps', () => {
       [3, null],
       [4, 91],
     ]);
+  });
+});
+
+describe('parseBound', () => {
+  it('reads seconds, or minutes and seconds', () => {
+    expect(parseBound('101.5')).toBe(101.5);
+    expect(parseBound('1:41.5')).toBe(101.5);
+    expect(parseBound('fast')).toBeNull();
   });
 });

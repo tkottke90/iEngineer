@@ -14,8 +14,10 @@ import {
   type FlagsMode,
   type GapsMode,
   type LineWidth,
+  type YRange,
 } from '../explore-query.utils';
 import {
+  autoYDomain,
   axisLabel,
   domainOf,
   formatValue,
@@ -42,6 +44,8 @@ export interface LinesViewProps {
   flags?: FlagsMode;
   gaps?: GapsMode;
   lineWidth?: LineWidth;
+  /** The y axis set by hand; absent or null fits it to the values. */
+  yRange?: YRange | null;
   /** Names for relative picks other than the explorer's ("Followed car" for `player` in Race Control). */
   pickLabels?: PickLabels;
 }
@@ -67,6 +71,7 @@ export function LinesView({
   flags = 'hide',
   gaps = 'break',
   lineWidth = 2,
+  yRange,
   pickLabels,
 }: LinesViewProps) {
   const hover = useSignal<number | null>(null);
@@ -74,9 +79,7 @@ export function LinesView({
   const tapped = useSignal<string | null>(null);
   const domain = domainOf(result.series);
   const xd = domain.x;
-  // Lines dropped to zero need zero on the chart.
-  const yd: [number, number] =
-    gaps === 'zero' ? [Math.min(0, domain.y[0]), Math.max(0, domain.y[1])] : domain.y;
+  const yd = yRange ?? autoYDomain(result.series, gaps === 'zero');
   const step = stepOf(result.series, axis);
   const x = scaleLinear()
     .domain(xd)
@@ -126,6 +129,15 @@ export function LinesView({
           aria-label={`${humanize(field)} by ${axisLabel(axis).toLowerCase()}`}
         >
           <defs>
+            {/* A range set by hand can leave values outside it: they are cut at the plot's edge. */}
+            <clipPath id={`${id}-plot`}>
+              <rect
+                x={M.l - 6}
+                y={M.t - 6}
+                width={W - M.l - M.r + 12}
+                height={H - M.t - M.b + 12}
+              />
+            </clipPath>
             <pattern
               id="explore-nodata"
               width="6"
@@ -185,7 +197,11 @@ export function LinesView({
               (p) => p.y !== null && (p.flags ? flags === 'hollow' : marked),
             );
             return (
-              <g key={s.groups.map((g) => g.id).join('|')} data-testid="series">
+              <g
+                key={s.groups.map((g) => g.id).join('|')}
+                data-testid="series"
+                clip-path={`url(#${id}-plot)`}
+              >
                 {drawn &&
                   gaps === 'break' &&
                   gapRuns(s.points).map(([a, b]) => (

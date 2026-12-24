@@ -251,6 +251,22 @@ export type LineWidth = (typeof LINE_WIDTHS)[number];
 export const parseLineWidth = (raw: string | undefined): LineWidth =>
   LINE_WIDTHS.find((w) => String(w) === raw) ?? 2;
 
+/** A y axis set by hand: its bottom and top. Auto is no range. */
+export type YRange = [number, number];
+
+/** `?y=min,max` from the URL, else auto. */
+export function parseYRange(raw: string | undefined): YRange | null {
+  const parts = raw?.split(',').map((p) => (p.trim() === '' ? NaN : Number(p))) ?? [];
+  const [min, max] = parts;
+  return parts.length === 2 && Number.isFinite(min) && Number.isFinite(max) && min < max
+    ? [min, max]
+    : null;
+}
+
+/** What a y range was set for: queries with another key have values on another scale, so they start at auto. */
+export const yScaleKey = (q: ExploreQuery) =>
+  [q.source, q.field, q.aggregation, q.cumulative ?? false].join('|');
+
 /** `?flags=` from the URL: hollow, else hide. */
 export const parseFlags = (raw: string | undefined): FlagsMode =>
   raw === 'hollow' ? 'hollow' : 'hide';

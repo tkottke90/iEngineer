@@ -28,6 +28,7 @@ import {
   viewOf,
   viewsFor,
   chartTitle,
+  parseYRange,
 } from './explore-query.utils';
 
 const q = (over: Partial<ExploreQuery>): ExploreQuery => ({ ...DEFAULT_QUERY, ...over });
@@ -397,5 +398,17 @@ describe('chartTitle', () => {
     );
     expect(title).toBe('90th percentile lap time');
     expect(subtitle).toBe('Spa · 17 Dec · Valid-for-pace laps');
+  });
+});
+
+describe('parseYRange', () => {
+  it.each([
+    ['90,100', [90, 100]],
+    ['100,90', null],
+    [',100', null],
+    ['a,b', null],
+    [undefined, null],
+  ])('reads %s', (raw, range) => {
+    expect(parseYRange(raw)).toEqual(range);
   });
 });
