@@ -66,7 +66,13 @@ vi.mock('@/components/code-editor/code-editor', () => ({
     readOnly?: boolean;
   }) => {
     useEffect(() => {
-      onReady?.({ jump: vi.fn(), insert: vi.fn(), insertTemplate: vi.fn(), forget: vi.fn() });
+      onReady?.({
+        jump: vi.fn(),
+        insert: vi.fn(),
+        insertTemplate: vi.fn(),
+        forget: vi.fn(),
+        format: vi.fn(),
+      });
     }, [onReady]);
     return (
       <textarea

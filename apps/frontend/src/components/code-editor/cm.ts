@@ -5,13 +5,16 @@ import {
   type CompletionContext,
   type CompletionResult,
 } from '@codemirror/autocomplete';
+import { indentWithTab } from '@codemirror/commands';
 import { css } from '@codemirror/lang-css';
 import { html } from '@codemirror/lang-html';
 import { javascript } from '@codemirror/lang-javascript';
 import { EditorState, type Extension } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
+import { formatCss, formatTemplate } from '@iracing-engineer/template-format';
 import { OVERLAY_FIELDS, OVERLAY_UTILITIES } from '@iracing-engineer/types';
 import { basicSetup } from 'codemirror';
+import { formatKind } from './format-kind';
 import { expandTemplate } from './template';
 
 export { EditorState, EditorView };
@@ -116,7 +119,8 @@ export interface EditorHandlers {
 }
 
 /**
- * A file's editor state: its language, the app's theme, Mod-S to save, and changes reported. Read-only refuses edits but
+ * A file's editor state: its language, the app's theme, Tab to indent, Shift-Alt-F to format, Mod-S to save, and
+ * changes reported. Read-only refuses edits but
  * keeps the cursor and selection, so a viewer can still find and copy text.
  */
 export function stateFor(
@@ -138,6 +142,9 @@ export function stateFor(
       languageFor(path),
       theme,
       keymap.of([
+        // Esc then Tab still moves focus out of the editor.
+        indentWithTab,
+        { key: 'Shift-Alt-f', preventDefault: true, run: (view) => formatDocument(view, path) },
         {
           key: 'Mod-s',
           preventDefault: true,
@@ -152,6 +159,48 @@ export function stateFor(
       }),
     ],
   });
+}
+
+/** Formats the whole file as one change (one undo), the cursor staying on its line. */
+export function formatDocument(view: EditorView, path: string): boolean {
+  const kind = formatKind(path);
+  if (!kind || view.state.readOnly) return false;
+  const { doc, selection } = view.state;
+  const before = doc.toString();
+  const after = (kind === 'css' ? formatCss : formatTemplate)(before);
+  if (after === before) return true;
+  const lines = after.split('\n');
+  if (lines.length === doc.lines) {
+    // Line by line, so the cursor and selection stay with their text.
+    view.dispatch({
+      changes: lines.flatMap((insert, i) => {
+        const line = doc.line(i + 1);
+        if (line.text === insert) return [];
+        const indent = (s: string) => /^[ \t]*/.exec(s)![0].length;
+        // A template's lines differ only in their indentation.
+        return kind === 'template'
+          ? [
+              {
+                from: line.from,
+                to: line.from + indent(line.text),
+                insert: insert.slice(0, indent(insert)),
+              },
+            ]
+          : [{ from: line.from, to: line.to, insert }];
+      }),
+      userEvent: 'format',
+    });
+  } else {
+    const number = doc.lineAt(selection.main.head).number;
+    const offset = lines.slice(0, number - 1).reduce((n, l) => n + l.length + 1, 0);
+    view.dispatch({
+      changes: { from: 0, to: doc.length, insert: after },
+      selection: { anchor: Math.min(offset, after.length) },
+      scrollIntoView: true,
+      userEvent: 'format',
+    });
+  }
+  return true;
 }
 
 /** Moves the cursor to a 1-based line and column, selects that line's start, and scrolls it into view. */

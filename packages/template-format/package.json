@@ -1,0 +1,24 @@
+{
+  "name": "@iracing-engineer/template-format",
+  "version": "0.0.1",
+  "type": "module",
+  "description": "Formats overlay templates (indentation only) and stylesheets.",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "js-beautify": "2.0.3"
+  },
+  "devDependencies": {
+    "@types/js-beautify": "1.14.3",
+    "typescript": "^5.4.0",
+    "vitest": "5.1.2"
+  }
+}

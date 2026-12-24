@@ -3,6 +3,7 @@ import { EditorState } from '@codemirror/state';
 import { describe, expect, it, vi } from 'vitest';
 import {
   EditorView,
+  formatDocument,
   inNunjucksTag,
   insertTemplate,
   jumpTo,
@@ -174,6 +175,73 @@ describe('insertTemplate', () => {
     view.dispatch({ selection: { anchor: 0, head: 9 } });
     insertTemplate(view, IF);
     expect(onChange).toHaveBeenCalledTimes(1);
+    view.destroy();
+  });
+});
+
+describe('keys', () => {
+  function editor(doc: string, path: string, readOnly = false) {
+    return new EditorView({
+      state: stateFor(doc, path, { onChange: vi.fn(), onSave: vi.fn() }, readOnly),
+    });
+  }
+  const press = (view: EditorView, init: KeyboardEventInit) =>
+    view.contentDOM.dispatchEvent(
+      new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }),
+    );
+
+  it('indents with Tab and outdents with Shift-Tab', () => {
+    const view = editor('a', 'style.css');
+    expect(press(view, { key: 'Tab', keyCode: 9 })).toBe(false);
+    expect(view.state.doc.toString()).toBe('  a');
+    press(view, { key: 'Tab', keyCode: 9, shiftKey: true });
+    expect(view.state.doc.toString()).toBe('a');
+    view.destroy();
+  });
+
+  it('leaves Tab to the browser when read-only', () => {
+    const view = editor('a', 'style.css', true);
+    expect(press(view, { key: 'Tab', keyCode: 9 })).toBe(true);
+    expect(view.state.doc.toString()).toBe('a');
+    view.destroy();
+  });
+});
+
+describe('formatDocument', () => {
+  function editor(doc: string, path: string, readOnly = false) {
+    const onChange = vi.fn();
+    const view = new EditorView({
+      state: stateFor(doc, path, { onChange, onSave: vi.fn() }, readOnly),
+    });
+    return { view, onChange };
+  }
+
+  it('re-indents a template in one change, the cursor staying with its text', () => {
+    const { view, onChange } = editor('<div>\n<p>hi</p>\n</div>', 'index.njk');
+    view.dispatch({ selection: { anchor: view.state.doc.toString().indexOf('hi') } });
+    expect(formatDocument(view, 'index.njk')).toBe(true);
+    expect(view.state.doc.toString()).toBe('<div>\n  <p>hi</p>\n</div>');
+    expect(view.state.sliceDoc(view.state.selection.main.head)).toMatch(/^hi/);
+    expect(onChange).toHaveBeenCalledTimes(1);
+    view.destroy();
+  });
+
+  it('formats a stylesheet, the cursor staying on its line number', () => {
+    const { view } = editor('a{color:red}\nb{}', 'style.css');
+    view.dispatch({ selection: { anchor: view.state.doc.length } });
+    formatDocument(view, 'style.css');
+    expect(view.state.doc.toString()).toContain('a {\n  color: red\n}');
+    expect(view.state.doc.lineAt(view.state.selection.main.head).number).toBe(2);
+    view.destroy();
+  });
+
+  it.each([
+    ['script.js', false],
+    ['index.njk', true],
+  ])('leaves %s (read-only: %s) alone', (path, readOnly) => {
+    const { view } = editor('<div>\n<p></p>\n</div>', path, readOnly);
+    expect(formatDocument(view, path)).toBe(false);
+    expect(view.state.doc.toString()).toBe('<div>\n<p></p>\n</div>');
     view.destroy();
   });
 });
