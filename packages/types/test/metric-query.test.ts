@@ -77,7 +77,7 @@ describe('queryToDefinition', () => {
     expect(r.ok && r.dropped).to.include('cars');
   });
 
-  for (const axis of ['lapInStint', 'lapDistance'] as const) {
+  for (const axis of ['lapInStint', 'lapDistance', 'driverStint'] as const) {
     it(`refuses a series along ${axis}`, () => {
       expect(queryToDefinition(query({ axis }))).to.deep.equal({ ok: false, reason: 'axis' });
     });

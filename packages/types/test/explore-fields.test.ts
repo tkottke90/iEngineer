@@ -63,6 +63,7 @@ describe('explore field docs', () => {
       'lap',
       'stint',
       'lapInStint',
+      'driverStint',
       'lapDistance',
     ]);
     expect(MARKER_DOCS.map((m) => m.name)).to.have.members([...MARKER_KINDS]);
