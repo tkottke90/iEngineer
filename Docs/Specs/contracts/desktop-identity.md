@@ -59,7 +59,7 @@ A desktop token only looks users up. It never creates one and never writes their
 
 ### Version header
 
-The client sends its version on every registration: `X-Client-Version: 1.4.2` (`MAJOR.MINOR.PATCH`). The server compares only the **major** (the versioning policy in `AGENTS.md`); a request with no header, or one that is not a version, counts as major 0. A different major answers 409 before anything is issued or stored, and the client leaves the sign-in as it is, publishes nothing and shows both versions (`Docs/Specs/release-deployment.md` §2).
+The client sends its version on every registration: `X-Client-Version: 1.4.2` (`MAJOR.MINOR.PATCH`). The server compares only the **major** (the versioning policy in `AGENTS.md`); a request with no header, or one that is not a version, counts as major 0. A different major answers 409 before anything is issued or stored, and the client leaves the sign-in as it is, publishes nothing and shows both versions (`Docs/Specs/release-deployment.md` §2). A registration that passes the gate stores the version on the client (`clients.client_version`, overwritten at every registration) when it is a plain `MAJOR.MINOR.PATCH`, else null (`Docs/Specs/client-version-display.md`).
 
 `GET /api/v1/version`, unauthenticated, answers `{ "version": "1.4.2", "major": 1 }`.
 
@@ -90,7 +90,7 @@ Same authorization and id rule. It removes the registration if the caller owns i
 
 The web app's signed-in routes (`Docs/Specs/preferences.md` §1) list and remove the caller's clients with the session cookie, not the desktop token:
 
-- `GET /api/v1/users/me/clients` answers `{ clients: [{ clientId, registeredAt, lastSeenAt, connected }] }`, newest registration first. `connected` is whether the client's camera presence is current; `lastSeenAt` is when the server last saw it (written at most once a minute), or null.
+- `GET /api/v1/users/me/clients` answers `{ clients: [{ clientId, registeredAt, lastSeenAt, connected, clientVersion }] }`, newest registration first. `clientVersion` is the version it sent when it last registered, or null while unknown. `connected` is whether the client's camera presence is current; `lastSeenAt` is when the server last saw it (written at most once a minute), or null.
 - `DELETE /api/v1/users/me/clients/:clientId` (a UUID, else **400**) removes the registration and deletes the Redis user `client-<clientId>`, as the desktop route does. It answers **204**, or **404** when the caller does not own the client. The app on that PC loses its connection and must sign in again.
 
 ## What a registration does

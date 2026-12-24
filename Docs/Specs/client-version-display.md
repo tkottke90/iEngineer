@@ -1,6 +1,6 @@
 # Design: The client's version in Preferences
 
-**Status:** Draft.
+**Status:** Implemented 2026-12-24 (see Results).
 **Scope:**
 
 - `apps/server`: one nullable column on `clients`, written at registration and returned by the user's clients route.
@@ -31,8 +31,8 @@ A user, or whoever supports them, can see which version of the desktop app each 
 
 ### Schema (one migration)
 
-| Column                   | Type             | Meaning                                                              |
-| ------------------------ | ---------------- | -------------------------------------------------------------------- |
+| Column                   | Type             | Meaning                                                               |
+| ------------------------ | ---------------- | --------------------------------------------------------------------- |
 | `clients.client_version` | `text`, nullable | The version the client sent when it last registered; null is unknown. |
 
 Added like `redis_password_hash` (`migrations/app/20261217T1805_client_redis_password`): an `addColumn` operation on a new contract snapshot.
@@ -79,3 +79,9 @@ Added like `redis_password_hash` (`migrations/app/20261217T1805_client_redis_pas
 ## Open questions
 
 None. The follow-up (comparing against the server version and offering an update hint) is deliberately left for its own spec.
+
+## Results
+
+- Migration `20261224T1449_client_version` adds `clients.client_version`; registration stores it through `cleanVersion` (`src/version.ts`), and `GET /me/clients` returns it.
+- Preferences → Desktop clients shows a Version column (table) and `· vX.Y.Z` on the cards; `—` while unknown.
+- The server's integration suites were run against a scratch `_test` database with the migration applied. Two persistence tests (`session_start` identity, race-event paging) fail the same way on `main` and are unrelated.
