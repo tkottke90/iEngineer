@@ -324,12 +324,13 @@ const OUR_CAR_TYPES = new Set([
   'hero:pit_window_open',
   'hero:pace_degradation',
   'hero:pit_limiter_active',
-  'hero:repair_cleared',
 ]);
 
 /** The chip an event belongs to; null for internal events the feed never shows. */
 export function chipOf(type: string): EventChip | null {
+  // A spotter's clear is a team record, so it is on by default, with the trouble it answers.
   if (type.endsWith(':status_change') || type === 'hero:incident') return 'trouble';
+  if (type === 'hero:repair_cleared') return 'trouble';
   if (type.startsWith('session:')) return 'trouble';
   if (type.endsWith(':pit_entry') || type.endsWith(':pit_exit')) return 'pits';
   if (type.endsWith(':position_change')) return 'positions';

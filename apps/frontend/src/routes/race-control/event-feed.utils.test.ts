@@ -200,7 +200,7 @@ describe('chipOf', () => {
     ['gap:battle', 'battles'],
     ['hero:fuel_critical', 'ours'],
     ['hero:blue_flag', 'ours'],
-    ['hero:repair_cleared', 'ours'],
+    ['hero:repair_cleared', 'trouble'],
     ['hero:lap_complete', 'laps'],
     ['source:upgraded', null],
   ];
