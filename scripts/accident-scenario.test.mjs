@@ -8,6 +8,7 @@ import {
   phases,
   repairStartS,
 } from './lib/accident-scenario.mjs';
+import { PLAYER_LIVE, PLAYER_SESSION } from './lib/car-scope.mjs';
 import { readRecording } from './lib/scenario-analysis.mjs';
 
 const near = (actual, expected, tol, what) =>
@@ -78,7 +79,7 @@ describe('the scenario model', () => {
     near(arrival.repairLeft, 29.5, 0.01, 'repair left');
     assert.equal(repairStartS('drive-in', o), 25);
   });
-  it('leaving the car drops the Car-scope fields after a second and keeps the tow time', () => {
+  it('leaving the car turns the Car-scope fields off after a second, the counters running on', () => {
     const o = { ...opts, leaveCarAt: 30, leaveCarS: 10 };
     const state = (s) => accidentState('tow', s, o);
     assert.equal(state(29).inCar, true);
@@ -88,10 +89,9 @@ describe('the scenario model', () => {
     const out = state(32);
     assert.equal(out.inCar, false);
     assert.equal(out.carScope, false);
-    for (const k of ['repairLeft', 'optRepairLeft', 'inStall', 'pitstopActive', 'speed'])
-      assert.equal(out[k], null, `${k} is not sent while the driver is out of the car`);
     assert.equal(out.phase, 'repair');
-    near(out.repairLeft ?? 0, 0, 0, 'no repair time shown');
+    assert.ok(out.repairLeft > 0, 'the counter keeps running while the fields are not sent');
+    assert.equal(out.towTime, 0);
     const back = state(41);
     assert.equal(back.inCar, true);
     near(back.repairLeft, 25.2 + 40 - 41, 0.01, 'the counter ran on unseen');
@@ -140,13 +140,17 @@ function optionsFrom(kind, { rec, labels }) {
   return { o, out, back };
 }
 
+// stream, field, the model's key, tolerance (null: equal), whether only sent with the driver in the car
+// Dropped by the real client while out of the car, and not by the simulator (it sends these in the lean stream).
+const KNOWN_GAP = { live: [], session: ['PlayerCarClassPosition', 'PlayerCarPosition'] };
+
 const CHECKS = [
-  ['live', 'PlayerCarTowTime', 'towTime', 0.6],
-  ['live', 'PlayerCarInPitStall', 'inStall', null],
-  ['live', 'PitstopActive', 'pitstopActive', null],
-  ['live', 'OnPitRoad', 'onPitRoad', null],
-  ['session', 'PitRepairLeft', 'repairLeft', 1.2],
-  ['session', 'PitOptRepairLeft', 'optRepairLeft', 1.2],
+  ['live', 'PlayerCarTowTime', 'towTime', 0.6, false],
+  ['live', 'PlayerCarInPitStall', 'inStall', null, true],
+  ['live', 'PitstopActive', 'pitstopActive', null, true],
+  ['live', 'OnPitRoad', 'onPitRoad', null, true],
+  ['session', 'PitRepairLeft', 'repairLeft', 1.2, true],
+  ['session', 'PitOptRepairLeft', 'optRepairLeft', 1.2, true],
 ];
 
 describe('the model against the recorded fixtures', () => {
@@ -181,10 +185,10 @@ describe('the model against the recorded fixtures', () => {
         const s = toModel(e.time);
         const state = accidentState(kind, s, opts);
         if (!state || s < base || edges.some((x) => Math.abs(s - x) < 1.5)) continue;
-        for (const [stream, field, key, tol] of CHECKS) {
+        for (const [stream, field, key, tol, carOnly] of CHECKS) {
           if (e.stream !== stream) continue;
           const seen = e.f[field];
-          if (state[key] === null) {
+          if (carOnly && !state.carScope) {
             assert.equal(seen, undefined, `${field} at ${e.time}: sent while the driver was out`);
           } else if (seen !== undefined && seen !== null) {
             compared++;
@@ -199,36 +203,33 @@ describe('the model against the recorded fixtures', () => {
     });
   }
 
-  it('repair-leave-car: the fields the model drops are the fields the client dropped', () => {
+  it('repair-leave-car: the simulator drops what the client dropped, and only that', () => {
     const { rec, labels } = load('repair-leave-car');
-    const out = anchor(labels, 'out_of_car');
-    const back = anchor(labels, 'in_car');
-    const o = { towS: 1, stoppedS: 1, repairS: 200, optRepairS: 20, flashS: 0 };
-    o.leaveCarAt = 5;
-    o.leaveCarS = back.time - out.time;
-    const inside = accidentState('tow', 5 + 3, o);
-    const dropped = (stream) =>
-      Object.entries(
-        {
-          live: {
-            onPitRoad: 'OnPitRoad',
-            inStall: 'PlayerCarInPitStall',
-            pitstopActive: 'PitstopActive',
-            speed: 'Speed',
-          },
-          session: { repairLeft: 'PitRepairLeft', optRepairLeft: 'PitOptRepairLeft' },
-        }[stream],
-      )
-        .filter(([key]) => inside[key] === null)
-        .map(([, field]) => field);
-    for (const e of rec.entries) {
-      if (e.time <= out.time + 1.2 || e.time >= back.time - 0.1) continue;
-      for (const field of dropped(e.stream))
-        assert.equal(e.f[field], undefined, `${field} at ${e.time}`);
-      if (e.stream === 'live') assert.notEqual(e.f.PlayerCarTowTime, undefined);
+    const out = anchor(labels, 'out_of_car').time + 1.2; // the client waits a second
+    const back = anchor(labels, 'in_car').time - 0.1;
+    for (const [stream, list] of [
+      ['live', PLAYER_LIVE],
+      ['session', PLAYER_SESSION],
+    ]) {
+      const fieldsOf = (keep) =>
+        new Set(
+          rec.entries
+            .filter((e) => e.stream === stream && keep(e.time))
+            .flatMap((e) => Object.keys(e.f)),
+        );
+      const inCar = fieldsOf((t) => t < out - 1.3);
+      const away = fieldsOf((t) => t > out && t < back);
+      const dropped = new Set([...inCar].filter((f) => !away.has(f)));
+      for (const f of list) {
+        if (inCar.has(f))
+          assert.ok(dropped.has(f), `${f} is sent while the driver is out of the car`);
+        assert.ok(!away.has(f), `${f} was sent while the driver was out of the car`);
+      }
+      // What the client drops and the simulator still sends: the lean stream is not a copy of it.
+      const gap = [...dropped].filter((f) => !list.includes(f)).sort();
+      assert.deepEqual(gap, KNOWN_GAP[stream], `${stream} fields dropped but not in car-scope.mjs`);
     }
-    assert.equal(dropped('live').length, 4);
-    assert.equal(dropped('session').length, 2);
+    assert.ok(accidentState('tow', 9, { leaveCarAt: 5, leaveCarS: 5 }).carScope === false);
   });
 });
 

@@ -86,9 +86,10 @@ export function repairStartS(kind, opts) {
 }
 
 /**
- * The state `s` seconds after contact, or null once the car is back on track. A field the client
- * would not send is null: the Car-scope fields while the driver is out of the car, which the
- * counters keep running under.
+ * The state `s` seconds after contact, or null once the car is back on track. The values are what is
+ * true. While `carScope` is false (the driver has been out of the car for a second) the client does
+ * not send the Car-scope fields (`PLAYER_LIVE`, `PLAYER_SESSION` in car-scope.mjs), but the
+ * counters keep running under it; `PlayerCarTowTime` and the `CarIdx*` arrays are still sent.
  */
 export function accidentState(kind, s, opts) {
   const o = options(kind, opts);
@@ -116,15 +117,5 @@ export function accidentState(kind, s, opts) {
     speed: { limp: 30, approach: 15, exit: 15, release: 0.5 }[phase.name] ?? 0,
     incidentPoints: INCIDENT_POINTS,
   };
-  if (!carScope)
-    for (const k of [
-      'onPitRoad',
-      'inStall',
-      'pitstopActive',
-      'repairLeft',
-      'optRepairLeft',
-      'speed',
-    ])
-      state[k] = null;
   return state;
 }

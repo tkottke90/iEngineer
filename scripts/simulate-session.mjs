@@ -68,11 +68,22 @@
  *   --accident-lap N    --accident-pct into lap N the player's car crashes: +4 incidents, stopped off track,
  *                       towed to its pit stall, repaired, then on its way [0 = never]. The accident runs
  *                       at real time whatever --speed is (the server times incidents by the wall clock),
- *                       and the field drives on meanwhile
+ *                       and the field drives on meanwhile. The sequence is what iRacing sent in the staged
+ *                       runs (scripts/lib/accident-scenario.mjs, fixtures/crash-telemetry/): the tow wait
+ *                       is spent in the stall, with PlayerCarTowTime counting down there; PitRepairLeft
+ *                       counts after it, then PitOptRepairLeft; then the car leaves the stall
+ *   --accident-kind K   tow (the car is towed to its stall), tow-no-repair (the same with nothing to repair) or
+ *                       drive-in (the car drives to the pits, and the repair starts in the stall) [tow]
  *   --accident-pct P    how far into the lap the crash comes, 0 to 1 [0.5]
- *   --stopped-s S       seconds the car sits stopped off track after the crash [5]
- *   --tow-s S           seconds of tow (PlayerCarTowTime, the car out of the world) [20]
+ *   --stopped-s S       seconds the car sits stopped off track after the crash (not drive-in) [5]
+ *   --tow-s S           seconds of tow (PlayerCarTowTime counting down, the car in its stall) [20]
  *   --repair-s S        seconds of repair in the pit stall (PitRepairLeft counting down) [40]
+ *   --opt-repair-s S    seconds of optional repair after it (PitOptRepairLeft, held at S until the repair
+ *                       ends, then counting down) [0]
+ *   --leave-car-at S    the driver leaves the car S seconds after the crash, for --leave-car-s seconds:
+ *                       IsOnTrack goes false and a second later the lean stream starts (the fields the client
+ *                       drops, scripts/lib/car-scope.mjs), the counters running on unseen [0 = never]
+ *   --leave-car-s S     seconds out of the car [0]
  *   --skip-after-s S    S seconds into the repair, skip ahead in time [0 = never]: the repair jumps to --skip-left-s
  *                       left, and the server's clock is moved by the same time through --clock-url, so a long
  *                       repair can be shown mid-way without waiting for it. Only the e2e server accepts it
@@ -91,6 +102,8 @@
  */
 import { readFileSync } from 'node:fs';
 import Redis from 'ioredis';
+import { accidentState, KINDS, repairStartS, INCIDENT_POINTS } from './lib/accident-scenario.mjs';
+import { PLAYER_LIVE, PLAYER_SESSION } from './lib/car-scope.mjs';
 import { planReplay } from './lib/fixture-replay.mjs';
 
 const args = process.argv.slice(2);
@@ -135,53 +148,24 @@ const accidentPct = Number(opt('accident-pct', 0.5));
 const stoppedS = Number(opt('stopped-s', 5));
 const towS = Number(opt('tow-s', 20));
 const repairS = Number(opt('repair-s', 40));
+const optRepairS = Number(opt('opt-repair-s', 0));
+const accidentKind = opt('accident-kind', 'tow');
+if (!KINDS.includes(accidentKind))
+  throw new Error(`--accident-kind must be one of ${KINDS.join(', ')}`);
+const leaveCarS = Number(opt('leave-car-s', 0));
+const accidentOpts = {
+  stoppedS,
+  towS,
+  repairS,
+  optRepairS,
+  leaveCarAt: leaveCarS > 0 ? Number(opt('leave-car-at', 0)) : null,
+  leaveCarS,
+};
 const skipAfterS = Number(opt('skip-after-s', 0));
 const skipLeftS = Number(opt('skip-left-s', 60));
 const clockUrl = opt('clock-url', 'http://127.0.0.1:3198');
 if (skipAfterS > 0 && skipLeftS >= repairS - skipAfterS)
   throw new Error('--skip-left-s must be less than the repair time left at the skip');
-/** The accident's phase `s` seconds after the crash, with the seconds it has left; null once the car is on its way. */
-function accidentPhase(s) {
-  if (s < stoppedS) return { phase: 'stopped', left: stoppedS - s };
-  if (s < stoppedS + towS) return { phase: 'tow', left: stoppedS + towS - s };
-  if (s < stoppedS + towS + repairS)
-    return { phase: 'repair', left: stoppedS + towS + repairS - s };
-  return null;
-}
-/** irsdk_TrkLoc for the player's car in each phase: off track, not in the world, in its pit stall. */
-const ACCIDENT_SURFACE = { stopped: 0, tow: -1, repair: 1 };
-// What the client stops sending while its driver is out of the car (a team-race replay, Docs/Specs/pit-plan-fuel-estimate.md).
-const PLAYER_LIVE = [
-  'Lap',
-  'LapCompleted',
-  'LapDistPct',
-  'OnPitRoad',
-  'PlayerCarInPitStall',
-  'PlayerCarTowTime',
-  'PitstopActive',
-  'PitSvFuel',
-  'Speed',
-  'Gear',
-  'RPM',
-  'Throttle',
-  'Brake',
-  'LatAccel',
-  'LongAccel',
-];
-const PLAYER_SESSION = [
-  'FuelLevel',
-  'FuelLevelPct',
-  'FuelUsePerHour',
-  'WaterTemp',
-  'OilTemp',
-  'LapLastLapTime',
-  'LapBestLapTime',
-  'LapCurrentLapTime',
-  'LapDeltaToBestLap',
-  'PitSvFlags',
-  'PitRepairLeft',
-  'PitOptRepairLeft',
-];
 const without = (cols, keys) =>
   Object.fromEntries(Object.entries(cols).filter(([k]) => !keys.includes(k)));
 const incidentLap = Number(opt('incident-lap', 0));
@@ -438,7 +422,7 @@ async function main() {
       lastI = i;
       const pct = i / stepsPerLap;
       const playerOut = playerOutLap > 0 && lap > playerOutLap;
-      const lean = leanAt(lap);
+      // The driver out of the car: for a lap (the lean stream), or in an accident (--leave-car-at).
       if (
         fresh &&
         lap === accidentLap &&
@@ -446,13 +430,15 @@ async function main() {
         !playerOut
       ) {
         accidentAt = Date.now();
-        myIncidents += 4;
-        teamIncidents += 4;
+        myIncidents += INCIDENT_POINTS;
+        teamIncidents += INCIDENT_POINTS;
       }
       const accidentS = () => (Date.now() + skippedMs - accidentAt) / 1000;
-      let accident = accidentAt === null ? null : accidentPhase(accidentS());
+      const stateAt = () =>
+        accidentAt === null ? null : accidentState(accidentKind, accidentS(), accidentOpts);
+      let accident = stateAt();
       if (skipAfterS > 0 && skippedMs === 0 && accident?.phase === 'repair') {
-        const intoRepair = accidentS() - stoppedS - towS;
+        const intoRepair = accidentS() - repairStartS(accidentKind, accidentOpts);
         if (intoRepair >= skipAfterS) {
           const ms = Math.round((repairS - skipLeftS - intoRepair) * 1000);
           // The server first, so its clock and the repair time move together.
@@ -460,9 +446,11 @@ async function main() {
           if (!res.ok) throw new Error(`the server's clock refused the skip: ${res.status}`);
           skippedMs = ms;
           console.log(`[sim] clock-skip ${ms}`);
-          accident = accidentPhase(accidentS());
+          accident = stateAt();
         }
       }
+      const lean = leanAt(lap) || (accident !== null && !accident.carScope);
+      const driverOut = leanAt(lap) || (accident !== null && !accident.inCar);
       if (accidentAt !== null && accident?.phase !== accidentLogged) {
         accidentLogged = accident?.phase ?? null;
         console.log(
@@ -472,8 +460,9 @@ async function main() {
         );
         if (!accident) accidentAt = null;
       }
-      const onPitRoad =
-        (pitting && pct > 0.92) || (outLap && pct < 0.06) || accident?.phase === 'repair';
+      const onPitRoad = accident
+        ? accident.onPitRoad
+        : (pitting && pct > 0.92) || (outLap && pct < 0.06);
       if (fresh && lap === inCarFromLap && i === 0) {
         // iRacing publishes a session-info update when the driver changes.
         Object.assign(drivers[playerCar], playerDriver);
@@ -495,7 +484,7 @@ async function main() {
         await redis.xadd('iracing:events:session', '*', 'payload', sessionEvent());
         console.log(`[sim] YAML now shows ${swapDriver.user_name} (lag ${yamlLagS}s)`);
       }
-      const inStall = (pitting && pct > 0.96) || accident?.phase === 'repair';
+      const inStall = accident ? accident.inStall : pitting && pct > 0.96;
       if (inStall && !accident && fuel < refuelTo)
         fuel = Math.min(refuelTo, fuel + (2.5 * dt * LIVE_HZ) / 4);
       else if (!onPitRoad && !accident) fuel -= burn / stepsPerLap;
@@ -519,7 +508,7 @@ async function main() {
                 SessionState: coolDown ? STATE_CHECKERED : STATE_RACING,
                 SessionFlags: flagsAt(lap, pct),
                 PlayerCarIdx: playerCar,
-                IsOnTrack: !lean,
+                IsOnTrack: !driverOut,
                 PlayerCarMyIncidentCount: myIncidents,
                 PlayerCarTeamIncidentCount: teamIncidents,
                 PlayerCarDriverIncidentCount: myIncidents,
@@ -528,10 +517,10 @@ async function main() {
                 LapDistPct: pct.toFixed(4),
                 OnPitRoad: onPitRoad,
                 PlayerCarInPitStall: inStall,
-                PlayerCarTowTime: accident?.phase === 'tow' ? accident.left.toFixed(1) : 0,
-                PitstopActive: inStall,
+                PlayerCarTowTime: accident ? accident.towTime.toFixed(1) : 0,
+                PitstopActive: accident ? accident.pitstopActive : inStall,
                 PitSvFuel: Math.max(0, refuelTo - fuel).toFixed(1),
-                Speed: accident ? 0 : onPitRoad ? 22 : 55 + 10 * Math.sin(pct * 6.28),
+                Speed: accident ? accident.speed : onPitRoad ? 22 : 55 + 10 * Math.sin(pct * 6.28),
                 Gear: accident ? 0 : onPitRoad ? 2 : 5,
                 RPM: 7200,
                 Throttle: 0.9,
@@ -543,7 +532,7 @@ async function main() {
                 CamCameraNumber: 1,
                 CarIdxLapDistPct: dist.map((d) => Number(d.toFixed(4))),
                 CarIdxTrackSurface: drivers.map((_, c) =>
-                  c === playerCar && accident ? ACCIDENT_SURFACE[accident.phase] : 3,
+                  c === playerCar && accident ? accident.surface : 3,
                 ),
               },
               lean ? PLAYER_LIVE : [],
@@ -590,8 +579,8 @@ async function main() {
                 CarIdxTireCompound: drivers.map(() => 0),
                 CarIdxFastRepairsUsed: drivers.map(() => 0),
                 PitSvFlags: 0x10 | 0x0f,
-                PitRepairLeft: accident?.phase === 'repair' ? accident.left.toFixed(1) : repairLeft,
-                PitOptRepairLeft: optRepairLeft,
+                PitRepairLeft: accident ? accident.repairLeft.toFixed(1) : repairLeft,
+                PitOptRepairLeft: accident ? accident.optRepairLeft.toFixed(1) : optRepairLeft,
               },
               lean ? PLAYER_SESSION : [],
             ),
