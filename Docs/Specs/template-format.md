@@ -1,6 +1,6 @@
 # Code editor: Tab indentation and template formatting
 
-Status: draft, awaiting approval.
+Status: approved.
 
 ## Why
 
@@ -21,17 +21,17 @@ It has failed if formatting ever changes what an overlay renders, apart from ind
 
 ## Approaches
 
-| Approach | Trade-off |
-| --- | --- |
-| **Own re-indenter, a library for CSS (chosen)** | Touches only leading whitespace in templates. We maintain it. |
-| js-beautify for everything | Broke `{{ }}` inside `<style>`; skips `macro`, `call`, `set` blocks. |
-| Prettier with a Nunjucks or Jinja plugin | The Jinja plugin fails on `{{ }}` in `<style>`. Poliklot's Nunjucks plugin (0.2.4) left an `{% if %}` body unindented. Both rewrite markup heavily. |
+| Approach                                        | Trade-off                                                                                                                                           |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Own re-indenter, a library for CSS (chosen)** | Touches only leading whitespace in templates. We maintain it.                                                                                       |
+| js-beautify for everything                      | Broke `{{ }}` inside `<style>`; skips `macro`, `call`, `set` blocks.                                                                                |
+| Prettier with a Nunjucks or Jinja plugin        | The Jinja plugin fails on `{{ }}` in `<style>`. Poliklot's Nunjucks plugin (0.2.4) left an `{% if %}` body unindented. Both rewrite markup heavily. |
 
 ## Package
 
 A new workspace, `packages/template-format` (`@iracing-engineer/template-format`): TypeScript, no DOM, built to `dist/` by `npm run build:packages`, tested on its own. The web app depends on it and loads it in the editor's lazy chunk.
 
-It exposes one function per file kind: `formatTemplate(text)` and `formatCss(text)`, both returning the new text.
+It exposes one function per file kind: `formatTemplate(text)` and `formatCss(text)`, both returning the new text. The web app decides which applies (`format-kind.ts`), so showing the button does not load the package.
 
 The server's image must copy the new package (`apps/server/Dockerfile`), or the release build fails.
 
