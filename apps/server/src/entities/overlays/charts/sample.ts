@@ -2,10 +2,10 @@
 import type { CompareRow, StintPoint } from './svg.js';
 
 export const SAMPLE_ROWS: readonly CompareRow[] = [
-  { label: 'You', name: 'A. Rivera', seconds: 92.41 },
-  { label: 'Ahead', name: 'M. Rossi', seconds: 92.18 },
-  { label: 'Behind', name: 'S. Okafor', seconds: 92.67 },
-  { label: 'Leader', name: 'J. Novak', seconds: 91.94 },
+  { label: 'P3', name: 'A. Rivera', seconds: 92.41 },
+  { label: 'P2', name: 'M. Rossi', seconds: 92.18 },
+  { label: 'P4', name: 'S. Okafor', seconds: 92.67 },
+  { label: 'P1', name: 'J. Novak', seconds: 91.94 },
 ];
 
 export const SAMPLE_NAMES: ReadonlyMap<string, string> = new Map([

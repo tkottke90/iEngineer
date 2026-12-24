@@ -75,6 +75,7 @@ describe('overlay chart drawing', () => {
     );
 
     expect(svg).to.include('1:32.410').and.include('1:32.180').and.include('-0.23');
+    expect(svg).to.include('faster');
   });
 
   it(`should show a dash for an entry with no data ${TestTypes.UNIT}`, () => {
@@ -114,6 +115,21 @@ describe('ChartService', () => {
     const svg = await service().render('compare', QUERY, VIEWER);
 
     expect(svg).to.include('Rival &lt;&amp;&gt;').and.include('-0.23');
+  });
+
+  it(`should label rows by class position against a class rival, else by overall ${TestTypes.ORCHESTRATION}`, async () => {
+    // Overall P7 and P9; first and second in class.
+    const standings = [
+      { ...car(4, 7, 'Rival'), classPosition: 1 },
+      { ...car(5, 9, 'Me'), classPosition: 2 },
+    ];
+    const multiclass = service({ source: async () => ({ ...SOURCE, standings }) });
+
+    const inClass = await multiclass.render('compare', QUERY, VIEWER);
+    const overall = await multiclass.render('compare', { ...QUERY, who: 'player,ahead' }, VIEWER);
+
+    expect(inClass).to.include('>P2<').and.include('>P1<').and.not.include('>You<');
+    expect(overall).to.include('>P9<').and.include('>P7<');
   });
 
   it(`should mark the stint in progress and name its drivers ${TestTypes.ORCHESTRATION}`, async () => {

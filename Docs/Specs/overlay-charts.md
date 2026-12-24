@@ -57,12 +57,12 @@ Optional on both: `width`, `height` (pixels), `title`.
 
 ## Charts
 
-**`compare_chart`:** one row per entry: name, average as a lap time, and the gap to the first entry. Positions are shown as markers on a scale that does not start at zero; bars from zero would look identical for two lap times.
+**`compare_chart`:** one row per entry: position (class position when `who` names a class alias, else overall), name, average as a lap time, and the gap to the first entry. Positions are shown as markers on a scale that does not start at zero; bars from zero would look identical for two lap times. The scale is labelled with which way is faster.
 
 ```
 STINT AVERAGE
-You     J. Driver    1:32.41              ●
-Ahead   M. Rossi     1:32.18  -0.23   ●
+P3   J. Driver    1:32.41              ●
+P2   M. Rossi     1:32.18  -0.23   ●
 ```
 
 **`stint_chart`:** the player's car, one point per stint, coloured by driver, on a lap time axis that does not start at zero, with a legend naming the drivers and the time beside each point. Dots, not bars, because a shortened bar exaggerates differences. The newest 12 stints are shown. A stint still in progress is marked as such.

@@ -58,19 +58,8 @@ const DEFAULTS: Record<ChartKind, ChartSize> = {
   stint: { width: 800, height: 360, title: 'Pace by stint' },
 };
 
-const LABELS: Record<Alias, string> = {
-  player: 'You',
-  camera: 'On cam',
-  ahead: 'Ahead',
-  behind: 'Behind',
-  leader: 'Leader',
-  classLeader: 'Class P1',
-  classAhead: 'Ahead',
-  classBehind: 'Behind',
-  current: 'Driver',
-  cameraDriver: 'On cam',
-  session: 'Field',
-};
+/** With one of these in `who`, rows are labelled by class position, so the numbers belong to one order. */
+const CLASS_ALIASES: readonly Alias[] = ['classAhead', 'classBehind', 'classLeader'];
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 
@@ -152,6 +141,7 @@ export class ChartService {
     const missing = who.find((a) => targets[a] === null);
     if (missing) return placeholderSvg(`Nobody to show for ${missing}`, size);
     const rows: CompareRow[] = [];
+    const inClass = who.some((a) => CLASS_ALIASES.includes(a));
     // One at a time: the pool has two connections, shared with every overlay's metrics.
     for (const alias of who) {
       const target = targets[alias]!;
@@ -163,8 +153,9 @@ export class ChartService {
             ? source.cameraIdx
             : source.playerIdx;
       const car = source.standings.find((s) => s.carIdx === carIdx);
+      const position = inClass ? car?.classPosition : car?.position;
       rows.push({
-        label: LABELS[alias],
+        label: position ? `P${position}` : '—',
         name: car?.abbrevName ?? car?.name ?? '',
         seconds: result.value,
       });

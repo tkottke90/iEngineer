@@ -123,7 +123,9 @@ export function compareSvg(rows: readonly CompareRow[], size: ChartSize): string
       r.seconds === null ? '' : dot(x.at(r.seconds), y, font * 0.4, colour),
     ].join('');
   });
-  return frame(size, heading(size) + body.join(''));
+  // The dots carry no axis, so say which way is better.
+  const faster = text(track.from, 28, '◀ faster', { size: 13, fill: MUTED });
+  return frame(size, heading(size) + faster + body.join(''));
 }
 
 export function stintSvg(
