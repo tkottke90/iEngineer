@@ -26,7 +26,8 @@ type DialogState =
   | null;
 
 const CELL = 'border-b border-border px-3 py-2 align-top';
-const PANEL = 'ht-plate flex flex-col gap-3 p-4';
+/** `--tab` makes the title's tab blue: the green one means online or connected elsewhere. */
+const PANEL = 'ht-plate flex flex-col gap-3 p-4 [--tab:var(--color-info-500)]';
 
 /** A value as the list shows it: the number with its unit, a series' size and last point, or why there is none. */
 export function valueText(metric: MetricSummary, state: ValueState | undefined): string {

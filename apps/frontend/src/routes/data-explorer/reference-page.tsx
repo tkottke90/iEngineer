@@ -28,7 +28,8 @@ import { DataExplorerLayout } from './data-explorer-layout';
 import { encodeQuery } from './explore-query.utils';
 
 const CELL = 'border-b border-border px-3 py-2 align-top';
-const PANEL = 'ht-plate flex flex-col gap-3 p-4';
+/** `--tab` makes the title's tab blue: the green one means online or connected elsewhere. */
+const PANEL = 'ht-plate flex flex-col gap-3 p-4 [--tab:var(--color-info-500)]';
 const H2 = 'mt-0 mb-3 text-xs font-semibold tracking-widest text-text-muted uppercase';
 const OVERLAY_GROUPS = overlayFieldGroups();
 
