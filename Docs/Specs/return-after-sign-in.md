@@ -1,6 +1,6 @@
 # Design: stay on your page through a token refresh and a sign-in
 
-**Status:** Proposed 2026-12-24, awaiting approval.
+**Status:** Approved 2026-12-24. Plan: `Docs/plans/return-after-sign-in-plan.md`.
 **Scope:** `apps/frontend` only. No server, config or wire-contract change.
 
 ## Intent
