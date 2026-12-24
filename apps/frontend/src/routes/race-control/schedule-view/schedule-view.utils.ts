@@ -372,7 +372,9 @@ export function incidentView(
       caption:
         left === null
           ? "From the game's repair time"
-          : `${durationText(left)} left, from the game's repair time`,
+          : inc.repair.estimated
+            ? `${durationText(left)} left, estimated from the game's last repair time`
+            : `${durationText(left)} left, from the game's repair time`,
       tone: 'muted',
       active: false,
     });

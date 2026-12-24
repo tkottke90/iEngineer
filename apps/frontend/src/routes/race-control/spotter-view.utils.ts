@@ -1,5 +1,5 @@
 import type { CarState, CarStatus, HeroState, RaceEvent, RaceState } from '@iracing-engineer/types';
-import { formatElapsed, formatLapTime, UNKNOWN } from './driver-view.utils';
+import { formatElapsed, formatLapTime, formatRepair, UNKNOWN } from './driver-view.utils';
 
 const TROUBLE: ReadonlySet<CarStatus> = new Set(['off_track', 'stopped', 'slow', 'towing']);
 
@@ -324,6 +324,7 @@ const OUR_CAR_TYPES = new Set([
   'hero:pit_window_open',
   'hero:pace_degradation',
   'hero:pit_limiter_active',
+  'hero:repair_cleared',
 ]);
 
 /** The chip an event belongs to; null for internal events the feed never shows. */
@@ -426,6 +427,15 @@ export function describeEvent(event: RaceEvent, race: RaceState | null): Describ
   const isUs = event.type.startsWith('hero:');
 
   if (SIMPLE[event.type]) return SIMPLE[event.type];
+
+  if (event.type === 'hero:repair_cleared') {
+    const left = (numberOr(p.clearedS) ?? 0) + (numberOr(p.optClearedS) ?? 0);
+    const who = typeof p.name === 'string' && p.name ? p.name : 'Someone';
+    return {
+      text: `${who} cleared the repair time (about ${formatRepair(left)} left)`,
+      tone: 'us',
+    };
+  }
 
   if (event.type.endsWith(':status_change')) {
     const to = p.to as CarStatus;

@@ -167,6 +167,26 @@ describe('formatEventTime', () => {
   });
 });
 
+describe('a repair time cleared by hand', () => {
+  it('names who cleared it and what was left', () => {
+    expect(
+      describe1('hero:repair_cleared', {
+        userId: 7,
+        name: 'Jordan Hayes',
+        clearedS: 490,
+        optClearedS: 18,
+        seenAt: 1000,
+      }),
+    ).toEqual({ text: 'Jordan Hayes cleared the repair time (about 8:28 left)', tone: 'us' });
+  });
+
+  it('still reads without a name', () => {
+    expect(describe1('hero:repair_cleared', { clearedS: 45, optClearedS: 0 }).text).toBe(
+      'Someone cleared the repair time (about 45 s left)',
+    );
+  });
+});
+
 describe('chipOf', () => {
   const cases: Array<[string, EventChip | null]> = [
     ['competitor:status_change', 'trouble'],
@@ -180,6 +200,7 @@ describe('chipOf', () => {
     ['gap:battle', 'battles'],
     ['hero:fuel_critical', 'ours'],
     ['hero:blue_flag', 'ours'],
+    ['hero:repair_cleared', 'ours'],
     ['hero:lap_complete', 'laps'],
     ['source:upgraded', null],
   ];

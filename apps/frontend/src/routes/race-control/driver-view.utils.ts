@@ -184,3 +184,10 @@ export function confidenceLine(fuel: FuelAnalysis): string {
   const laps = fuel.validLaps;
   return `Confidence ${fuel.confidence} · ${laps} green-flag lap${laps === 1 ? '' : 's'}`;
 }
+
+/** 200 → "3:20"; under a minute, 45 → "45 s". Rounded to the second. */
+export function formatRepair(seconds: number): string {
+  const whole = Math.round(seconds);
+  if (whole < 60) return `${whole} s`;
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
+}

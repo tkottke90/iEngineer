@@ -515,6 +515,15 @@ describe('the incident card', () => {
       incident({ repair: { stopEnteredAt: iso(72), durationS: 540, leftS: 0 } }),
     );
     expect(tile(noneLeft, 'Repair')?.caption).toBe("From the game's repair time");
+    // The driver is out of the car: the time is counted down from the game's last reading.
+    const estimated = view(
+      incident({
+        repair: { stopEnteredAt: iso(72), durationS: 540, leftS: 300, estimated: true },
+      }),
+    );
+    expect(tile(estimated, 'Repair')?.caption).toBe(
+      "5:00 left, estimated from the game's last repair time",
+    );
   });
 
   it('lights no phase once the incident has ended, and gives the time it came back', () => {

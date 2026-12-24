@@ -5,16 +5,23 @@ import type {
   RaceState,
   StrategySnapshot,
 } from '@iracing-engineer/types';
-import { signal } from '@preact/signals';
+import { signal, type ReadonlySignal } from '@preact/signals';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FuelSettingsState } from '@/services/fuel-settings.service';
+import type { RepairClearState } from '@/services/repair-clear.service';
 import { PitPlan } from './pit-plan';
 import { pitLossKey } from './pit-plan.utils';
 
 const fuelState = vi.hoisted(() => ({ current: null as unknown as FuelSettingsState }));
 vi.mock('@/services/fuel-settings.service', () => ({ useFuelSettings: () => fuelState.current }));
+
+const clearState = vi.hoisted(() => ({ current: null as unknown as RepairClearState }));
+vi.mock('@/services/repair-clear.service', () => ({ useRepairClear: () => clearState.current }));
+
+const userState = vi.hoisted(() => ({ current: null as unknown as ReadonlySignal<unknown> }));
+vi.mock('@/services/user.service', () => ({ useCurrentUser: () => userState.current }));
 
 function car(over: Partial<CarState>): CarState {
   return {
@@ -71,9 +78,11 @@ function strategy(
   over: {
     rec?: Partial<StrategySnapshot['pit']['recommendation']>;
     service?: Partial<StrategySnapshot['pit']['service']>;
+    held?: StrategySnapshot['pit']['heldRepair'];
   } = {},
 ): StrategySnapshot {
   return {
+    computedAt: 1_000_000,
     laps,
     lapStats: { average: 100 },
     fuel: {
@@ -109,6 +118,7 @@ function strategy(
         ...over.service,
       },
       lastStop: { lap: 18, durationS: 54.2, fuelAdded: 62 },
+      heldRepair: over.held ?? null,
     },
   } as unknown as StrategySnapshot;
 }
@@ -119,9 +129,17 @@ describe('PitPlan', () => {
 
   let reload: ReturnType<typeof vi.fn>;
   let save: ReturnType<typeof vi.fn>;
+  let clear: ReturnType<typeof vi.fn>;
   beforeEach(() => {
     reload = vi.fn().mockResolvedValue(undefined);
     save = vi.fn().mockResolvedValue(true);
+    clear = vi.fn().mockResolvedValue(true);
+    clearState.current = {
+      clearing: signal(false),
+      error: signal(null),
+      clear,
+    } as unknown as RepairClearState;
+    userState.current = signal({ id: 7, displayName: 'Jane Doe' });
     fuelState.current = {
       settings: signal(null),
       saving: signal(false),
@@ -437,6 +455,87 @@ describe('PitPlan', () => {
       mount(RACE, strategy(undefined, { service: { repairLeft: 200, optRepairLeft: 35 } }));
 
       expect(text()).toContain('Repairs: 3:20 · +35 s optional');
+    });
+
+    describe('with the repair time held while the driver is out of the car', () => {
+      // No menu at all: the driver is out of the car, so every part of the pit menu is null.
+      const GONE = {
+        pitSvFuel: null,
+        fuelFill: null,
+        fastRepair: null,
+        tiresRequested: null,
+        repairLeft: null,
+        optRepairLeft: null,
+      };
+      const HELD = {
+        leftS: 490,
+        optLeftS: 18,
+        seenLeftS: 600,
+        seenOptLeftS: 18,
+        seenAt: 1_000_000 - 130_000,
+      };
+      const held = () => mount(RACE, strategy(undefined, { service: GONE, held: HELD }));
+
+      it('shows the estimate and when it was last seen, though the menu is gone', () => {
+        held();
+
+        expect(text()).toContain('Repairs: ~8:10 · +18 s optional (estimated, last seen 2:10 ago)');
+        expect(text()).not.toContain('Menu:');
+      });
+
+      it('hides the repairs line, rather than say none, when the driver is out of the car and nothing is held', () => {
+        mount(RACE, strategy(undefined, { service: GONE }));
+
+        expect(text()).not.toContain('Repairs:');
+      });
+
+      it('asks before it clears, then clears', async () => {
+        held();
+
+        await act(async () => button('Clear').click());
+        expect(text()).toContain('Clear about 8:28 of repairs?');
+        expect(clear).not.toHaveBeenCalled();
+
+        const confirm = [...host.querySelectorAll('[role="group"] button')].find(
+          (b) => b.textContent === 'Clear',
+        ) as HTMLButtonElement;
+        await act(async () => confirm.click());
+        expect(clear).toHaveBeenCalledTimes(1);
+        expect(text()).not.toContain('Clear about');
+      });
+
+      it('lets it go when the question is cancelled', async () => {
+        held();
+
+        await act(async () => button('Clear').click());
+        await act(async () => button('Cancel').click());
+
+        expect(clear).not.toHaveBeenCalled();
+        expect(text()).not.toContain('Clear about');
+      });
+
+      it('shows why a clear was refused', async () => {
+        clearState.current = {
+          clearing: signal(false),
+          error: signal('The game is reporting the repair time again'),
+          clear,
+        } as unknown as RepairClearState;
+        held();
+
+        expect(host.querySelector('[role="alert"]')?.textContent).toBe(
+          'The game is reporting the repair time again',
+        );
+      });
+
+      it('offers no clear without a signed-in user, or while the game reports the time', () => {
+        userState.current = signal(null);
+        held();
+        expect(button('Clear')).toBeUndefined();
+
+        userState.current = signal({ id: 7, displayName: 'Jane Doe' });
+        mount(RACE, strategy(undefined, { service: { repairLeft: 200, optRepairLeft: 35 } }));
+        expect(button('Clear')).toBeUndefined();
+      });
     });
 
     it('lists the assumptions, closed while nothing is missing', () => {

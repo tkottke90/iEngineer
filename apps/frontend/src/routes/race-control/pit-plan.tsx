@@ -28,6 +28,7 @@ import {
   UNKNOWN,
   type Tone,
 } from './driver-view.utils';
+import { ClearRepair } from './clear-repair';
 import { LapHistory } from './lap-history';
 import {
   estimateLine,
@@ -274,7 +275,14 @@ function PlanBody({ race, strategy }: PlanBodyProps) {
   );
   const menu = useComputed(() => (strategy.value ? menuLine(strategy.value.pit.service) : ''));
   const check = useComputed(() => (strategy.value ? (menuCheck(strategy.value) ?? '') : ''));
-  const repairs = useComputed(() => (strategy.value ? repairLine(strategy.value.pit.service) : ''));
+  const held = useComputed(() => strategy.value?.pit.heldRepair ?? null);
+  // The repair time shows while it is held, though the menu around it is gone with the driver out of the car.
+  const repairsShown = useComputed(() => menuShown.value || held.value !== null);
+  const repairs = useComputed(() =>
+    strategy.value
+      ? repairLine(strategy.value.pit.service, held.value, strategy.value.computedAt)
+      : '',
+  );
   const last = useComputed(() =>
     strategy.value ? (lastStopLine(strategy.value.pit.lastStop) ?? '') : '',
   );
@@ -324,7 +332,12 @@ function PlanBody({ race, strategy }: PlanBodyProps) {
           {hasCheck.value && <span class="font-semibold text-warning-500"> · {check}</span>}
         </p>
       )}
-      {menuShown.value && <p class="mt-1 mb-0 text-sm">{repairs}</p>}
+      {repairsShown.value && (
+        <p class="mt-1 mb-0 text-sm">
+          {repairs}
+          <ClearRepair held={held} />
+        </p>
+      )}
       <Workings rec={rec} />
 
       <FuelSection strategy={strategy} prompt={needsSetting} />
