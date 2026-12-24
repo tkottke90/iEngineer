@@ -102,7 +102,7 @@ Each entry is `{ name, label, description }`.
   - **"Try it ↗"** links to `/data-explorer?q=` with that source and field, and its first aggregation.
 - **Building a query:** groups, axes, aggregations and layers, one line each.
 - **Concepts:** each a short section.
-- **Overlay charts** (`overlay-charts.md`): `compare_chart` and `stint_chart`, their arguments and how a chart behaves.
+- **Overlay charts** (`overlay-charts.md`, `overlay-line-chart.md`): `compare_chart`, `stint_chart` and `line_chart`, their arguments and how a chart behaves.
 - **Overlay fields:** the groups, each a table of path, type, nullable, description and example. Then the `metrics.<slug>.<alias>` shape and the aliases (`ALL_ALIASES`, `teammates`).
 
 **Anchors:**
