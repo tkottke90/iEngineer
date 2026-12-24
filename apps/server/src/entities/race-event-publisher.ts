@@ -23,6 +23,7 @@ export const VALID_EVENT_TYPES: Set<EventType> = new Set([
   'hero:pace_degradation',
   'hero:status_change',
   'hero:tow',
+  'hero:repair_cleared',
   'competitor:pit_entry',
   'competitor:pit_exit',
   'competitor:position_change',
