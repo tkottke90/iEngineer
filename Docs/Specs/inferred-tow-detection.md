@@ -1,6 +1,6 @@
 # Design: detect a tow from the field arrays
 
-**Status:** Design, for review (2026-12-23).
+**Status:** Implemented (2026-12-23). Suite 010, restored to TOW, was not run: the sandbox has no Docker or sign-in.
 **Issue:** #54, "Verify and hold repair time from iRacing telemetry". Sub-project 3 of four: after the fixtures (`Docs/Specs/crash-fixtures-and-simulator.md`) and the held repair time (`Docs/Specs/hold-repair-time.md`).
 **Touches:** `apps/server` (`CarStatusTracker`, its tests, a fixture replay test, one session-processor test), e2e suite 010, docs. No contract change: `CarStatus` already has `towing`, and its events already exist. No client, migration or frontend change.
 **Builds on:** `Docs/Specs/race-control-spotter-view.md` §1a (the status rules), `Docs/Specs/schedule-actuals.md` (probable tows), `Docs/Research/crash-telemetry.md`, and the fixtures in `fixtures/crash-telemetry/`.

@@ -164,13 +164,13 @@ export const SpotterSeesAnAccidentSuite: TestSuite = {
     {
       action: 'The car is towed',
       expectedOutcome:
-        'The Tow tile is the phase under way, the forecast row is hatched red from the crash, and the Spotter marks our car PIT: it waits out the tow in its stall',
+        'The Tow tile is the phase under way, the forecast row is hatched red from the crash, and the Spotter marks our car TOW',
       test: async () => {
-        // iRacing puts the car straight into its stall (surface 1, on pit road) with the tow time counting down there, so
-        // the Spotter's inferred "TOW" (a car that leaves the world from the track) shows for a fraction of a second at
-        // most. The confirmed tow, from `PlayerCarTowTime`, is what the Tow tile shows.
+        // iRacing puts the car straight into its stall (surface 1) with the tow time counting down there. The Spotter
+        // reads that from the field arrays, as it would for any car (Docs/Specs/inferred-tow-detection.md): TOW from the
+        // arrival until the car leaves the stall. The confirmed tow, from `PlayerCarTowTime`, is what the Tow tile shows.
         await Promise.all([
-          expect(ourCar()).toContainText('PIT', { timeout: PHASE_MS }),
+          expect(ourCar()).toContainText('TOW', { timeout: PHASE_MS }),
           expect(tile('Tow')).toHaveAttribute('aria-current', 'step', { timeout: PHASE_MS }),
         ]);
         await expect(incidentMark()).toHaveCount(markedBefore + 1);
@@ -189,11 +189,12 @@ export const SpotterSeesAnAccidentSuite: TestSuite = {
     {
       action: 'The car is repaired in its pit stall',
       expectedOutcome:
-        "The Repair tile is under way with the game's time left, Back on track gives an expected time, the race stays on plan, and the Spotter still marks our car PIT",
+        "The Repair tile is under way with the game's time left, Back on track gives an expected time, the race stays on plan, and the Spotter still marks our car TOW",
       test: async () => {
-        // The repair starts when the tow ends: the Repair tile, not the Spotter's PIT, tells the phases apart.
+        // The repair starts when the tow ends, with the car still in its stall: the Repair tile, not the Spotter's TOW,
+        // tells the phases apart. The Spotter reads PIT once the car leaves the stall.
         await expect(tile('Repair')).toHaveAttribute('aria-current', 'step', { timeout: PHASE_MS });
-        await expect(ourCar()).toContainText('PIT');
+        await expect(ourCar()).toContainText('TOW');
         await expect(tile('Repair')).toContainText("left, from the game's repair time");
         await expect(tile('Back on track')).toContainText('~');
         // The stop holds Jordan's slot open: the next slot does not start at the pit entry.

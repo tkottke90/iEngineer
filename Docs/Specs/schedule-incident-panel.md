@@ -97,7 +97,7 @@ The threshold's ratio for colouring is the plan state's `running.ofThreshold` wh
 
 `--accident-kind tow-no-repair` leaves out the repair; `drive-in` has the car drive to the pits (surface 2, then 1) with the repair starting in the stall. `--leave-car-at S --leave-car-s D` has the driver out of the car for `D` seconds: `IsOnTrack` goes false and a second later the Car-scope fields stop, the counters running on unseen.
 
-The stop at the contact (stopped within 10 s of the rise) is what makes it a contact incident; the tow and the repair stop join it (`Docs/Specs/schedule-off-plan.md` §1). Because the car is on pit road for the tow wait, the pit stop now begins at the tow, and the Spotter marks the car PIT, not TOW, during it (the inferred "towing" status is for a car that leaves the world from the track). The header comment lists the options. `e2e/Utilities/simulator.ts`'s `Drive` has `accidentLap`, `accidentKind`, `accidentPct`, `stoppedS`, `towS`, `repairS`, `optRepairS`, `leaveCarAt` and `leaveCarS`.
+The stop at the contact (stopped within 10 s of the rise) is what makes it a contact incident; the tow and the repair stop join it (`Docs/Specs/schedule-off-plan.md` §1). Because the car is on pit road for the tow wait, the pit stop now begins at the tow. The Spotter marks the car TOW from its arrival in the stall until it leaves it, the repair included (`Docs/Specs/inferred-tow-detection.md`), then PIT down pit road. The header comment lists the options. `e2e/Utilities/simulator.ts`'s `Drive` has `accidentLap`, `accidentKind`, `accidentPct`, `stoppedS`, `towS`, `repairS`, `optRepairS`, `leaveCarAt` and `leaveCarS`.
 
 ### 3.2 The suite
 
@@ -110,8 +110,8 @@ The stop at the contact (stopped within 10 s of the rise) is what makes it a con
 Steps:
 
 1. **The car crashes.** The Incident panel takes Now and Next's place; its title names Jordan Hayes; the Detected tile shows, its caption saying the incident count rose. The Spotter's Around us shows our car as OFF or STP.
-2. **It is towed.** The Tow tile shows and is active (`aria-current="step"`). The Spotter shows car 7 as PIT: the car waits out the tow in its stall.
-3. **It is repaired in the pits.** The Repair tile shows and is active, with time left; Back on track shows an expected time. The Spotter still shows car 7 as PIT.
+2. **It is towed.** The Tow tile shows and is active (`aria-current="step"`). The Spotter shows car 7 as TOW.
+3. **It is repaired in the pits.** The Repair tile shows and is active, with time left; Back on track shows an expected time. The Spotter still shows car 7 as TOW: it is in its stall until the repair is done.
 4. **It rejoins.** Once the car is back at race pace the incident has ended. Its cost (a little over a minute) is under the 10 min threshold and the schedule is on plan, so the card gives way to Now and Next (`shownIncident`).
 
 The ended card (no tile lit, "Cost" without "so far") is covered by the developer tests: on plan, an ended incident does not show.
