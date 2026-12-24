@@ -21,7 +21,8 @@ packages/types/      Shared TS types; src/generated/ comes from Rust (ts-rs)
 packages/ui/         Shared Preact components (the Tauri client only)
 packages/shared-styles/ The theme mapping and `ht-*` styles (Tailwind 4), built to `dist/` before the apps
 infra/               Docker Compose: redis, postgres, server
-scripts/             Session simulator, fake camera client, .ibt extractor, session recorder, Windows build helpers
+scripts/             Session simulator, fake camera client, .ibt extractor, session recorder, scenario report, Windows build helpers
+fixtures/            Recorded telemetry for tests and the simulator (crash-telemetry/: real tow and repair runs, with labels)
 pocs/                Historical experiments (not workspaces; see pocs/README.md)
 ```
 

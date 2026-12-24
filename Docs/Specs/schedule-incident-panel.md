@@ -83,17 +83,21 @@ The threshold's ratio for colouring is the plan state's `running.ofThreshold` wh
 
 ### 3.1 The simulator
 
-`scripts/simulate-session.mjs` gains `--accident-lap N` and `--accident-pct P` [0.5]: `P` of the way through lap N driven, the player's car plays out an accident, at real time whatever `--speed` is, while the other cars race on.
+`scripts/simulate-session.mjs` gains `--accident-lap N` and `--accident-pct P` [0.5]: `P` of the way through lap N driven, the player's car plays out an accident, at real time whatever `--speed` is, while the other cars race on. The sequence is what iRacing sent in the staged runs (`Docs/Research/crash-telemetry.md`, checked against `fixtures/crash-telemetry/` by `scripts/accident-scenario.test.mjs`); it lives in `scripts/lib/accident-scenario.mjs`, which `Docs/Specs/crash-fixtures-and-simulator.md` describes. The default kind, `tow`:
 
-| Phase    | Lasts                 | Published                                                                                             |
-| -------- | --------------------- | ----------------------------------------------------------------------------------------------------- |
-| Accident | An instant            | `PlayerCarMyIncidentCount`, `PlayerCarTeamIncidentCount` and `PlayerCarDriverIncidentCount` rise by 4 |
-| Stopped  | `--stopped-s` [5]     | `Speed` 0, the car's `LapDistPct` held, its `TrackSurface` 0 (off track)                              |
-| Tow      | `--tow-s` [20]        | `PlayerCarTowTime` counting down from `--tow-s`; the car's `TrackSurface` -1 (not in the world)       |
-| Repair   | `--repair-s` [40]     | In its pit stall: on pit road, `TrackSurface` 1, `PitRepairLeft` counting down from `--repair-s` to 0 |
-| Rejoin   | The rest of the drive | Leaves pit road and drives on at its lap time                                                         |
+| Phase    | Lasts                 | Published                                                                                                                                           |
+| -------- | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Accident | An instant            | `PlayerCarMyIncidentCount`, `PlayerCarTeamIncidentCount` and `PlayerCarDriverIncidentCount` rise by 4                                               |
+| Stopped  | `--stopped-s` [5]     | `Speed` 0, the car's `LapDistPct` held, its `TrackSurface` 0 (off track)                                                                            |
+| Tow      | `--tow-s` [20]        | In its pit stall at once (`TrackSurface` -1 for 0.2 s, then 1; on pit road, `PlayerCarInPitStall`), `PlayerCarTowTime` counting down from `--tow-s` |
+| Repair   | `--repair-s` [40]     | `PitstopActive` on, `PitRepairLeft` counting down from `--repair-s` to 0, `PitOptRepairLeft` held at `--opt-repair-s`                               |
+| Optional | `--opt-repair-s` [0]  | `PitOptRepairLeft` counting down to 0                                                                                                               |
+| Leaving  | 0.8 s, then 15 s      | The stall flag goes off, then `TrackSurface` 2 on pit road                                                                                          |
+| Rejoin   | The rest of the drive | `TrackSurface` 3, driving on at its lap time                                                                                                        |
 
-The stop at the contact (stopped within 10 s of the rise) is what makes it a contact incident; the tow and the repair stop join it (`Docs/Specs/schedule-off-plan.md` §1). The header comment lists the new options. `e2e/Utilities/simulator.ts`'s `Drive` gains `accidentLap`, `accidentPct`, `stoppedS`, `towS` and `repairS`.
+`--accident-kind tow-no-repair` leaves out the repair; `drive-in` has the car drive to the pits (surface 2, then 1) with the repair starting in the stall. `--leave-car-at S --leave-car-s D` has the driver out of the car for `D` seconds: `IsOnTrack` goes false and a second later the Car-scope fields stop, the counters running on unseen.
+
+The stop at the contact (stopped within 10 s of the rise) is what makes it a contact incident; the tow and the repair stop join it (`Docs/Specs/schedule-off-plan.md` §1). Because the car is on pit road for the tow wait, the pit stop now begins at the tow, and the Spotter marks the car PIT, not TOW, during it (the inferred "towing" status is for a car that leaves the world from the track). The header comment lists the options. `e2e/Utilities/simulator.ts`'s `Drive` has `accidentLap`, `accidentKind`, `accidentPct`, `stoppedS`, `towS`, `repairS`, `optRepairS`, `leaveCarAt` and `leaveCarS`.
 
 ### 3.2 The suite
 
@@ -106,8 +110,8 @@ The stop at the contact (stopped within 10 s of the rise) is what makes it a con
 Steps:
 
 1. **The car crashes.** The Incident panel takes Now and Next's place; its title names Jordan Hayes; the Detected tile shows, its caption saying the incident count rose. The Spotter's Around us shows our car as OFF or STP.
-2. **It is towed.** The Tow tile shows and is active (`aria-current="step"`). The Spotter shows car 7 as TOW.
-3. **It is repaired in the pits.** The Repair tile shows and is active, with time left; Back on track shows an expected time. The Spotter shows car 7 as PIT.
+2. **It is towed.** The Tow tile shows and is active (`aria-current="step"`). The Spotter shows car 7 as PIT: the car waits out the tow in its stall.
+3. **It is repaired in the pits.** The Repair tile shows and is active, with time left; Back on track shows an expected time. The Spotter still shows car 7 as PIT.
 4. **It rejoins.** Once the car is back at race pace the incident has ended. Its cost (a little over a minute) is under the 10 min threshold and the schedule is on plan, so the card gives way to Now and Next (`shownIncident`).
 
 The ended card (no tile lit, "Cost" without "so far") is covered by the developer tests: on plan, an ended incident does not show.

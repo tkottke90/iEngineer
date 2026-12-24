@@ -171,15 +171,16 @@ From reading the code, not from running these recordings through it. Each point 
 - Whether the 12 and 3 Hz rates come from the client or the game.
 - Another car, track, or sim version. All runs are one car and one track.
 
-## Fixtures to cut
+## Fixtures
 
-For the simulator and the e2e tests (`npm run scenario:report -- <recording> --fixture-out <file> --around tow`), about 30 to 60 s of a window each:
+Cut from these runs by `scripts/cut-crash-fixtures.mjs` into `fixtures/crash-telemetry/` (design: `Docs/Specs/crash-fixtures-and-simulator.md`; what was done to them: that folder's README). Each has a `.labels.json` with its phase times.
 
-| Fixture                     | From                   | Shows                               |
-| --------------------------- | ---------------------- | ----------------------------------- |
-| Tow then full repair        | run 1, incident 1 or 4 | the whole sequence above            |
-| Driven-in repair            | run 4, incident 1      | no tow, repair appears in the stall |
-| Tow, no repair              | run 5, incident 1      | tow ends and the car leaves         |
-| Repair with a field dropout | run 1, 700 to 710 s    | absent is not 0                     |
-| Spin                        | run 6                  | no incident                         |
-| Normal stop                 | run 7                  | no repair, short dwell              |
+| Fixture                | From                  | Shows                                                |
+| ---------------------- | --------------------- | ---------------------------------------------------- |
+| `tow-repair`           | run 1, 2650 to 3600 s | A 92 s tow, a 750 s repair, a 42.9 s optional repair |
+| `tow-repair-leave-car` | run 1, 1260 to 1850 s | A tow straight to the stall, 2.6 s out of the car    |
+| `repair-leave-car`     | run 1, 690 to 720 s   | 5 s out of the car mid-repair, the counter resumes   |
+| `drive-in-repair`      | run 4, 230 to 730 s   | No tow, the repair appears in the stall              |
+| `tow-no-repair`        | run 5, 150 to 380 s   | A tow, then the car leaves                           |
+| `lobby-gap`            | run 1, 2040 to 2432 s | A 318 s gap inside a tow                             |
+| `spin`, `normal-stop`  | runs 6 and 7          | No incident, a short stall dwell                     |

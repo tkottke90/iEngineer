@@ -1,6 +1,6 @@
 # Design: real-data crash fixtures and a simulator that matches them
 
-**Status:** Design, approved; in implementation (2026-12-23). Corrected after probing the recordings again: `PitOptRepairLeft` counts down after the required repair, not alongside it.
+**Status:** Implemented (2026-12-23). Corrected after probing the recordings again: `PitOptRepairLeft` counts down after the required repair, not alongside it.
 **Issue:** #54, "Verify and hold repair time from iRacing telemetry". This is the first of four sub-projects that act on what the staged runs found (`Docs/Research/crash-telemetry.md`). The others (hold the repair time; inferred tow detection; tow against repair in the schedule) each get their own spec and test against what this one delivers.
 **Touches:** `scripts/` (the simulator, a new scenario module, the report's fixture cut), a new `fixtures/crash-telemetry/` folder, `apps/frontend/e2e` (the simulator options and suite 010), one server test, docs. No server behaviour, contract, client or `packages/types` change.
 **Builds on:** `Docs/Specs/crash-telemetry-capture.md` (the recorder and report), `Docs/Specs/schedule-incident-panel.md` §3.1 (the simulator's accident, which this replaces), `Docs/Specs/contracts/redis-streams.md` (field scope and the in-car gate).
@@ -43,7 +43,7 @@ The runs show both paths into the stall, 3 to -1 to 1 (five tows) and 3 straight
 
 - **Format.** The recorder's JSONL, cut by `scenario-report --fixture-out`. Fields stay as published (wire strings, absent when the driver is out of the car) and `_ts` keeps its real spacing. Two new cut options keep the files small: `--keep-fields` (only the fields the app reads, about 30 of 290) and `--thin` (1 entry per second where nothing changes, full rate around each change).
 - **Labels.** The phase times from the report (contact, stopped, stall in, tow end, repair start and end, stall out, rejoin), checked by hand against the report. Tests assert against these, not against magic numbers.
-- **Budget.** Each fixture is about 1 MB at most. The sizes are measured after the first cut and thinned harder if over.
+- **Budget.** Aimed at about 1 MB each; as cut they are 0.2 to 1.5 MB (the longest is a 950 s window). A quiet stretch is 1 entry per 2 s, and the driver's identity is replaced.
 
 | Fixture                | From                    | Covers                                                      |
 | ---------------------- | ----------------------- | ----------------------------------------------------------- |
