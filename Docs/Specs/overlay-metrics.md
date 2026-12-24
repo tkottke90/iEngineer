@@ -82,6 +82,8 @@ An alias resolves, at read time and from live state already in memory, to one co
 | `ahead`, `behind` | car            | the cars one position ahead of and behind the player's car (overall) |
 | `leader`          | car            | the overall leader                                                   |
 | `classLeader`     | car            | the leader of the player's class                                     |
+| `classAhead`      | car            | the car one class position ahead of the player, in their class       |
+| `classBehind`     | car            | the car one class position behind the player, in their class         |
 | `current`         | driver         | the driver in the player's car now                                   |
 | `cameraDriver`    | driver         | the driver in the camera car now                                     |
 | `teammates`       | driver, plural | every driver of the player's car, as a list                          |

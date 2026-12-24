@@ -2,10 +2,13 @@ import {
   AGGREGATION_DOCS,
   ALL_ALIASES,
   AXIS_DOCS,
+  CHART_ARGUMENTS,
+  CHART_NOTES,
   CONCEPTS,
   DIMENSION_DOCS,
   EXPLORE_SOURCE_DOCS,
   MARKER_DOCS,
+  OVERLAY_UTILITIES,
   QUERY_OPTION_DOCS,
   TEAMMATES,
   conceptAnchor,
@@ -32,6 +35,7 @@ const CELL = 'border-b border-border px-3 py-2 align-top';
 const PANEL = 'ht-plate flex flex-col gap-3 p-4 [--tab:var(--color-info-500)]';
 const H2 = 'mt-0 mb-3 text-xs font-semibold tracking-widest text-text-muted uppercase';
 const OVERLAY_GROUPS = overlayFieldGroups();
+const CHARTS = OVERLAY_UTILITIES.filter((u) => u.group === 'charts');
 
 /** Whether any of the texts holds the search, ignoring case; an empty search matches everything. */
 const matches = (search: string, ...texts: (string | undefined)[]) =>
@@ -116,13 +120,26 @@ export function ReferencePage() {
       fields: hits.length === 0 && g.name === 'metrics' && aliasesHit ? g.fields : hits,
     };
   }).filter((g) => g.fields.length > 0);
-  const empty = !sources.length && !building.length && !concepts.length && !overlays.length;
+  // The section is short, so a match anywhere in it keeps all of it.
+  const showCharts = matches(
+    q,
+    'overlay charts',
+    ...CHARTS.flatMap((c) => [c.name, c.summary]),
+    ...CHART_ARGUMENTS.flatMap((a) => [a.name, a.description]),
+    ...CHART_NOTES,
+  );
+  const empty =
+    !sources.length && !building.length && !concepts.length && !overlays.length && !showCharts;
 
   const index = (
     <nav aria-label="Reference index" class="flex flex-col gap-3 text-sm">
       <IndexGroup title="Sources" links={sources.map(({ s }) => [sourceAnchor(s.name), s.label])} />
       <IndexGroup title="Building a query" links={building.map((b) => [b.id, b.title])} />
       <IndexGroup title="Concepts" links={concepts.map((c) => [conceptAnchor(c.id), c.title])} />
+      <IndexGroup
+        title="Overlay charts"
+        links={showCharts ? CHARTS.map((c) => [`chart-${c.name}`, c.name]) : []}
+      />
       <IndexGroup
         title="Overlay fields"
         links={overlays.map((g) => [`overlay-${g.name}`, g.name])}
@@ -204,6 +221,38 @@ export function ReferencePage() {
                         ))}
                       </article>
                     ))}
+                  </div>
+                </section>
+              )}
+              {showCharts && (
+                <section aria-labelledby="overlay-charts">
+                  <h2 id="overlay-charts" class={H2}>
+                    Overlay charts
+                  </h2>
+                  <div class="flex flex-col gap-4">
+                    {CHARTS.map((c) => (
+                      <article key={c.name} id={`chart-${c.name}`} class={PANEL}>
+                        <h3 class="ht-plate-title normal-case">{c.name}</h3>
+                        <p class="m-0 text-sm text-text-muted">{c.summary}</p>
+                        <code class="block overflow-x-auto text-sm">{c.example}</code>
+                      </article>
+                    ))}
+                    <div class={PANEL}>
+                      <h3 class="ht-plate-title">Arguments</h3>
+                      <ul class="m-0 flex list-none flex-col gap-1 p-0 text-sm">
+                        {CHART_ARGUMENTS.map((a) => (
+                          <li key={a.name}>
+                            <code>{a.name}</code>{' '}
+                            <span class="text-text-muted">— {a.description}</span>
+                          </li>
+                        ))}
+                      </ul>
+                      {CHART_NOTES.map((n) => (
+                        <p key={n} class="m-0 text-sm text-text-muted">
+                          {n}
+                        </p>
+                      ))}
+                    </div>
                   </div>
                 </section>
               )}

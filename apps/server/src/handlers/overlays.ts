@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { Router, type Request, type Response } from 'express';
 import type { NamespacedLogger } from '@tkottke90/logger';
 import type { OverlayContext } from '@iracing-engineer/types';
@@ -21,6 +21,7 @@ import {
   servedFromPreview,
   type PreviewStore,
 } from '../entities/overlays/previews.js';
+import { isChartKind, type ChartService } from '../entities/overlays/charts/chart-service.js';
 
 // The hub's overlay routes (apps/hub-server/src/overlays/routes.ts, and /o/_data from its api.ts) on an Express router
 // (Docs/Specs/server-overlays-serving.md), plus the editor's previews (Docs/Specs/server-overlays-editor.md). An
@@ -59,6 +60,7 @@ export interface OverlayRouterDeps {
   /** The metrics an owner's overlays read, for sample data; null is the built-ins only. */
   metricsList: (ownerId: number | null) => Promise<readonly ExposedMetric[]>;
   assets: OverlayStaticAssets;
+  charts: Pick<ChartService, 'render'>;
   cspExtra?: string;
   logger: NamespacedLogger;
 }
@@ -262,6 +264,22 @@ export function createOverlayRouter(deps: OverlayRouterDeps): Router {
   router.get('/_vendor/nunjucks-slim.min.js', (_req, res) => js(res, deps.assets.nunjucksSlim));
   router.get('/_vendor/idiomorph.js', (_req, res) => js(res, deps.assets.idiomorphEsm));
 
+  // A chart is cached by its URL, which names one page load: an element the runtime rebuilds shows the same drawing.
+  const chartImage = async (req: Request, res: Response, served: ServedOverlay) => {
+    const kind = String(req.params.file).replace(/\.svg$/, '');
+    if (!isChartKind(kind) || !String(req.params.file).endsWith('.svg')) return notFound(res);
+    const svg = await deps.charts.render(kind, req.query, {
+      userId: served.userId,
+      ownerId: served.ownerId,
+    });
+    res
+      .status(200)
+      .set('Cache-Control', 'private, max-age=86400')
+      .set('Content-Security-Policy', "default-src 'none'")
+      .type('image/svg+xml; charset=utf-8')
+      .send(svg);
+  };
+
   // Editor previews: unsaved buffers layered over the saved overlay and style. The random id is the capability.
   const resolvePreview = (req: Request, res: Response): ServedOverlay | null => {
     const id = String(req.params.id);
@@ -282,6 +300,10 @@ export function createOverlayRouter(deps: OverlayRouterDeps): Router {
   router.get('/_preview/:id/_template.js', (req, res) => {
     const served = resolvePreview(req, res);
     if (served) precompiled(res, served);
+  });
+  router.get('/_preview/:id/_chart/:file', async (req, res) => {
+    const served = resolvePreview(req, res);
+    if (served) await chartImage(req, res, served);
   });
   router.get('/_preview/:id/_data', async (req, res) => {
     const served = resolvePreview(req, res);
@@ -342,8 +364,10 @@ export function createOverlayRouter(deps: OverlayRouterDeps): Router {
         await deps.metricsList(served.ownerId),
       );
     res.set('Cache-Control', 'no-store');
+    const chart = { sample, load: randomBytes(6).toString('hex') };
     try {
       const page = await deps.renderer.render(served.source, context, {
+        chart,
         styleHref: served.styleHref,
         runtime: served.live
           ? {
@@ -351,6 +375,7 @@ export function createOverlayRouter(deps: OverlayRouterDeps): Router {
               pollMs: served.pollMs,
               dataUrl: `${served.base}_data${sample ? '?source=sample' : ''}`,
               rev: served.rev,
+              chart,
             }
           : undefined,
       });
@@ -405,6 +430,10 @@ export function createOverlayRouter(deps: OverlayRouterDeps): Router {
     if (served) res.set('Cache-Control', 'no-store').json({ rev: served.rev });
   });
 
+  router.get('/:owner/:slug/:key/_chart/:file', async (req, res) => {
+    const served = resolve(req, res);
+    if (served) await chartImage(req, res, served);
+  });
   router.get('/:owner/:slug/:key/_data', async (req, res) => {
     const served = resolve(req, res);
     if (served)

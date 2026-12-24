@@ -35,6 +35,7 @@ describe('UtilityPanel', () => {
     await mount();
     const headings = [...host.querySelectorAll('button[aria-expanded]')];
     expect(headings.map((h) => h.textContent?.replace(/^[▸▾]/, ''))).toEqual([
+      'Charts3',
       'App filters8',
       expect.stringMatching(/^Tags\d+$/),
       'Loop variables7',

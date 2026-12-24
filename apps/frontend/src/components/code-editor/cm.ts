@@ -37,6 +37,14 @@ const FIELD_OPTIONS = OVERLAY_FIELDS.filter((f) => !f.path.includes('[]')).map((
   info: f.description,
 }));
 
+/** The chart functions, offered beside the fields. */
+const CHART_OPTIONS = OVERLAY_UTILITIES.filter((u) => u.group === 'charts').map((u) => ({
+  label: u.name,
+  type: 'function',
+  detail: u.signature,
+  info: `${u.description} ${u.example}`,
+}));
+
 /** Whether the text ends inside `{{ … }}` or `{% … %}`. */
 export function inNunjucksTag(text: string): boolean {
   const open = Math.max(text.lastIndexOf('{{'), text.lastIndexOf('{%'));
@@ -57,7 +65,7 @@ export function nunjucksCompletions(ctx: CompletionContext): CompletionResult | 
   }
   const word = ctx.matchBefore(/[\w.]*/);
   if (!word || (word.from === word.to && !ctx.explicit)) return null;
-  return { from: word.from, options: FIELD_OPTIONS, validFor: /^[\w.]*$/ };
+  return { from: word.from, options: [...FIELD_OPTIONS, ...CHART_OPTIONS], validFor: /^[\w.]*$/ };
 }
 
 export type LanguageKind = 'html' | 'css' | 'js' | null;

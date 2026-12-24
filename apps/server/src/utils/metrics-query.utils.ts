@@ -185,6 +185,28 @@ export const LAPS_TO_STINT_JOIN = `JOIN stints gs ON gs.session_key = t.session_
           (SELECT gn.start_lap FROM stints gn WHERE gn.session_key = gs.session_key
              AND gn.car_idx = gs.car_idx AND gn.stint_no = gs.stint_no + 1), gs.end_lap))`;
 
+export interface QueryOptions {
+  /**
+   * Charts only (Docs/Specs/overlay-charts.md): a `validForPace` definition reads laps by one rule every car can meet,
+   * since `valid_for_pace` is stricter for an analysed car than for one known only from field data.
+   */
+  commonPace?: boolean;
+}
+
+/** An outlier is a lap this much over its car's median. */
+const OUTLIER_FACTOR = 1.07;
+
+function commonPaceClauses(): string[] {
+  const clean = (t: string) =>
+    `NOT (${t}.exclusions && ARRAY['in_lap','out_lap','partial']::text[])`;
+  return [
+    clean('t'),
+    `t.lap_time <= ${OUTLIER_FACTOR} * (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY m.lap_time)
+       FROM laps m WHERE m.session_key = t.session_key AND m.car_idx = t.car_idx
+         AND m.lap_time IS NOT NULL AND ${clean('m')})`,
+  ];
+}
+
 /** The rows a definition and a target select for one session, shared by the value and the series compilers. */
 function prepare(
   def: MetricDefinition,
@@ -192,19 +214,26 @@ function prepare(
   sessionKey: string,
   cars: CarRestriction,
   rolledUp = false,
+  options: QueryOptions = {},
 ): Prepared {
   const spec = SOURCES[def.source];
   const field = spec.fields[def.field];
   const rollup = rolledUp && 'rollup' in spec ? spec.rollup : undefined;
   const rollupField = rollup ? def.field : null;
   const params = newParams();
+  const commonPace =
+    options.commonPace === true &&
+    def.source === 'laps' &&
+    def.field === 'lap_time' &&
+    def.filter.validForPace === true;
   const { where, partial, driverParam, stint } = whereFor(
-    def,
+    commonPace ? { ...def, filter: { ...def.filter, validForPace: undefined } } : def,
     target,
     { kind: 'one', sessionKey, cars },
     rollupField,
     params,
   );
+  if (commonPace) where.push(...commonPaceClauses());
   return {
     spec,
     field,
@@ -234,6 +263,7 @@ export function buildQuery(
   sessionKey: string,
   cars: CarRestriction = 'all',
   rolledUp = false,
+  options: QueryOptions = {},
 ): BuiltQuery {
   const { field, table, orderBy, rollupField, values, param, where, partial } = prepare(
     def,
@@ -241,6 +271,7 @@ export function buildQuery(
     sessionKey,
     cars,
     rolledUp,
+    options,
   );
   const limit =
     def.window.kind === 'lastN'
@@ -336,6 +367,7 @@ export function buildSeriesQuery(
   sessionKey: string,
   cars: CarRestriction = 'all',
   rolledUp = false,
+  options: QueryOptions = {},
 ): BuiltSeriesQuery {
   const groupBy = def.groupBy;
   if (def.shape !== 'series' || !groupBy) {
@@ -348,6 +380,7 @@ export function buildSeriesQuery(
     sessionKey,
     cars,
     rolledUp,
+    options,
   );
   const limit = Math.trunc(def.limit ?? DEFAULT_SERIES_LIMIT);
   const ordered = isFirstLast(def.aggregation) ? `, ${orderBy} AS o` : '';

@@ -69,7 +69,8 @@ export type OverlayMetricTeammate = OverlayMetricEntry & { driver: { id: string;
 
 /**
  * `metrics.<slug>.<alias>`. Aliases: car (`player`, `camera`, `ahead`, `behind`,
- * `leader`, `classLeader`), driver (`current`, `cameraDriver`), the whole session
+ * `leader`, `classLeader`, `classAhead`,
+ * `classBehind`), driver (`current`, `cameraDriver`), the whole session
  * (`session`) and the list `teammates`. The built-ins and the overlay owner's
  * metrics appear (Docs/Specs/metric-builder.md §5).
  */

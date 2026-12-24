@@ -72,9 +72,38 @@ describe('ReferencePage', () => {
       '#building-aggregations',
       '#building-layers',
       ...CONCEPTS.map((c) => `#concept-${c.id}`),
+      '#chart-compare_chart',
+      '#chart-stint_chart',
+      '#chart-line_chart',
       ...overlayFieldGroups().map((g) => `#overlay-${g.name}`),
     ]);
     expect(links).toContain('#overlay-metrics');
+  });
+
+  it('documents both chart functions with their arguments', async () => {
+    await mount();
+
+    expect(host.querySelector('#chart-compare_chart')!.textContent).toContain(
+      'compare_chart(metric=',
+    );
+    expect(host.querySelector('#chart-stint_chart')!.textContent).toContain('stint_chart(metric=');
+    for (const name of ['metric', 'who', 'last', 'legend', 'width, height', 'title'])
+      expect([...host.querySelectorAll('li code')].map((c) => c.textContent)).toContain(name);
+  });
+
+  it('says once that a chart is drawn when the overlay loads', async () => {
+    await mount();
+
+    const section = host.querySelector('section[aria-labelledby="overlay-charts"]')!;
+    expect(section.textContent!.split('Refresh browser when scene becomes active')).toHaveLength(2);
+  });
+
+  it('keeps the charts when the search names one of their arguments', async () => {
+    await mount();
+
+    search('classAhead');
+
+    expect(host.querySelector('#chart-compare_chart')).not.toBeNull();
   });
 
   it('gives every index link an entry to land on', async () => {

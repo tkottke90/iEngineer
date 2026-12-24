@@ -7,9 +7,17 @@
 // Templates mark placeholders as [[name]]: the first is selected after an
 // insert. [[selection]] is the selected text (or where the cursor goes).
 
-export type UtilityGroup = 'app-filters' | 'tags' | 'loop' | 'tests' | 'filters' | 'functions';
+export type UtilityGroup =
+  | 'charts'
+  | 'app-filters'
+  | 'tags'
+  | 'loop'
+  | 'tests'
+  | 'filters'
+  | 'functions';
 
 export const UTILITY_GROUPS: readonly { id: UtilityGroup; label: string }[] = [
+  { id: 'charts', label: 'Charts' },
   { id: 'app-filters', label: 'App filters' },
   { id: 'tags', label: 'Tags' },
   { id: 'loop', label: 'Loop variables' },
@@ -26,6 +34,8 @@ export interface OverlayUtility {
   signature: string;
   /** The tooltip's first line. */
   description: string;
+  /** The description without what a page listing several says once; charts only. */
+  summary?: string;
   /** `3.4567 | round(2) → 3.46`. */
   example: string;
   /** Inserted inside `{{ }}` or `{% %}`; null: only outside (tags). */
@@ -660,7 +670,80 @@ const FUNCTIONS: OverlayUtility[] = [
   },
 ];
 
+/** Drawn by the server as an image, read once per page load (Docs/Specs/overlay-charts.md). */
+const RELOAD_NOTE =
+  'Drawn once when the overlay loads: in OBS turn on "Refresh browser when scene becomes active".';
+
+function chart(name: string, signature: string, description: string, call: string): OverlayUtility {
+  return {
+    group: 'charts',
+    name,
+    signature,
+    description: `${description} ${RELOAD_NOTE}`,
+    summary: description,
+    example: `{{ ${unmark(call)} }}`,
+    inTag: call,
+    outside: `{{ ${call} }}`,
+  };
+}
+
+const CHARTS: OverlayUtility[] = [
+  chart(
+    'compare_chart',
+    'compare_chart(metric, who, width, height, title)',
+    'Lap times of two to four cars side by side, with the gap to the first.',
+    "compare_chart(metric='[[stint_avg]]', who=['player', 'classAhead'])",
+  ),
+  chart(
+    'stint_chart',
+    'stint_chart(metric, legend, width, height, title)',
+    "Your car's pace in each stint, coloured by driver.",
+    "stint_chart(metric='[[avg_by_stint]]')",
+  ),
+  chart(
+    'line_chart',
+    'line_chart(metric, who, last, legend, width, height, title)',
+    'A series metric as a line graph, one line per car. Put the slug of your own series metric.',
+    "line_chart(metric='[[my_metric]]', who=['player'], last=20)",
+  ),
+];
+
+/** The chart functions' arguments, for the References page. */
+export const CHART_ARGUMENTS: readonly { name: string; description: string }[] = [
+  {
+    name: 'metric',
+    description:
+      "Required. The slug of a built-in metric or one of the overlay owner's. compare_chart takes a lap time value (stint_avg, avg_lap, best_lap); stint_chart a lap time series by stint (avg_by_stint); line_chart any series, by lap or stint.",
+  },
+  {
+    name: 'who',
+    description:
+      'A list of cars or drivers: two to four for compare_chart (required), one to four for line_chart (default player). Choose from: player, classAhead, classBehind, ahead, behind, leader, classLeader, camera, current, cameraDriver. The gap in compare_chart is to the first. ahead and behind are overall positions; classAhead and classBehind are in your class.',
+  },
+  {
+    name: 'last',
+    description:
+      "Optional, line_chart only. How many of the newest laps or stints to show, 2 to 60; 20 by default. The metric's own limit applies first.",
+  },
+  {
+    name: 'legend',
+    description:
+      "Optional, stint_chart and line_chart. Where the legend goes: 'above' (default), 'below', 'left' or 'right'.",
+  },
+  { name: 'width, height', description: 'Optional. Size in pixels, 100 to 1920.' },
+  { name: 'title', description: 'Optional. The heading, up to 60 characters.' },
+];
+
+/** How every chart behaves, for the References page. */
+export const CHART_NOTES: readonly string[] = [
+  'The server draws a chart as an image when the overlay loads, and it stays that way until the overlay is loaded again. In OBS, turn on "Refresh browser when scene becomes active" to redraw it each time it appears.',
+  "Lap time charts choose laps the same way for every car: no in, out or partial laps, and none over 1.07 times that car's median. A chart can differ slightly from the same metric shown as text.",
+  'Fuel, speed and pedal data of other cars is private: their line usually reads "no data".',
+  'When there is nothing to draw, the chart says why. It shows sample data only when the overlay is loaded with ?source=sample.',
+];
+
 export const OVERLAY_UTILITIES: readonly OverlayUtility[] = [
+  ...CHARTS,
   ...APP_FILTERS,
   ...TAGS,
   ...LOOP,

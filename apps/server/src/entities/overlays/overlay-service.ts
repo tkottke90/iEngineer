@@ -9,6 +9,9 @@ import { OverlayDataFeed } from './data-feed.js';
 import { OverlayMetrics, offered } from './metrics/overlay-metrics.js';
 import type { ExposedMetric } from './metrics/types.js';
 import { listMetrics } from '../metrics/store.js';
+import { evaluate, evaluateSeries } from '../metrics/evaluate.js';
+import { drivingTimeByDriver } from '../car-queries.js';
+import { ChartService, type ChartSource } from './charts/chart-service.js';
 import type { CarRestriction } from '../../utils/metrics-query.utils.js';
 import { OverlayError } from './files.js';
 import { PreviewStore } from './previews.js';
@@ -85,6 +88,7 @@ export class OverlayService {
   readonly store: OverlayStore;
   readonly renderer = new OverlayRenderer();
   readonly assets: OverlayStaticAssets;
+  readonly charts: ChartService;
   /** One feed and its metrics per view, key holder and owner, created when an overlay first asks for it. */
   private readonly watches = new Map<string, Watch>();
   /** Every watch's metrics share this pool. */
@@ -127,6 +131,42 @@ export class OverlayService {
     this.metricsPool.on('error', (err) =>
       this.logger.warn('Overlay metrics pool error', { error: String(err) }),
     );
+    // Charts are the one `/o/*` read that reaches PostgreSQL per request; they share the metrics' two connections.
+    this.charts = new ChartService({
+      source: (holderId, ownerId) => this.chartSource(holderId, ownerId),
+      metrics: (ownerId) => this.metricsList(ownerId),
+      value: (key, def, target, cars) =>
+        evaluate(this.metricsPool, key, def, target, cars, { commonPace: true }),
+      series: (key, def, target, cars) =>
+        evaluateSeries(this.metricsPool, key, def, target, cars, { commonPace: true }),
+      driverNames: async (key, carIdx) =>
+        new Map(
+          (await drivingTimeByDriver(this.metricsPool, key, carIdx))
+            .filter((r) => r.driverId)
+            .map((r) => [r.driverId as string, r.driverName ?? (r.driverId as string)]),
+        ),
+      logger,
+    });
+  }
+
+  /** What a chart reads: the holder's live session and car, as their overlay shows it; null without one. */
+  private async chartSource(
+    holderId: number | null,
+    ownerId: number | null,
+  ): Promise<ChartSource | null> {
+    const feed = await this.liveFeed(holderId, ownerId);
+    const view = holderId === null ? null : await this.viewOf(holderId);
+    if (!feed || !view || holderId === null) return null;
+    const { sessionKey } = view;
+    const context = feed.current().context;
+    return {
+      sessionKey,
+      standings: context.standings,
+      playerIdx: context.player?.carIdx ?? null,
+      cameraIdx: context.camera.driver?.carIdx ?? null,
+      occupant: (carIdx) => this.deps.occupant(sessionKey, carIdx),
+      cars: await this.deps.carsOf(holderId, sessionKey).catch(() => [] as number[]),
+    };
   }
 
   /**

@@ -62,6 +62,22 @@ Each error page is a small card in the app's panel style, on a transparent page,
 
 **Startup and storage.** Serving reads only memory: overlays are loaded into memory at startup and updated on every write, and the data feed reads in-memory race state. Overlays load on a pool of their own (two connections, 3 s timeouts), retrying with backoff while PostgreSQL is down; the runtime, filters and vendored libraries are served from the start. Once loaded, a PostgreSQL outage leaves every `/o/` route working. On first run with no overlays, `driver-tag` is seeded, with `wsu.style.css` when the server's `public/assets/` holds it.
 
+## Charts
+
+Design: `Docs/Specs/overlay-charts.md`. Templates call `compare_chart(metric, who, width?, height?, title?)`, `stint_chart(metric, legend?, width?, height?, title?)` or `line_chart(metric, who?, last?, legend?, width?, height?, title?)` (`Docs/Specs/overlay-line-chart.md`). All exist on the server and in the live runtime, and only write `<img class="ie-chart" src="_chart/<compare|stint|line>.svg?…">`. The server draws the SVG.
+
+`GET <base>_chart/<compare|stint|line>.svg?metric=&who=&last=&legend=&w=&h=&title=&source=&t=` behind the same key (or preview id) check as the page:
+
+- `200` `image/svg+xml`, whatever the data: a problem (no live session, no such car, no laps, unknown or unsuitable metric, database down) is a placeholder drawing that says so.
+- `404` for a bad key, expired preview or unknown kind.
+- `Cache-Control: private, max-age=86400`. `t` is a token of one page load, so a live update shows the same drawing and a reload reads again.
+- `source=sample` (set by a page loaded with it) draws sample data. Without it a chart never shows sample data.
+- `metric` is a built-in or one of the overlay owner's: a lap time value for `compare`, a lap time series by stint for `stint`, any series for `line`. Lap times are chosen by one rule for every car.
+- `legend` (`stint` and `line`): `above` (default), `below`, `left` or `right`.
+- `line`: one to four entries in `who` (default `player`), the newest `last` laps or stints (2 to 60, default 20), a gap wherever a number is missing.
+
+This is the one `/o/` route that reads PostgreSQL per request, on the overlay metrics pool.
+
 ## Data feed
 
 `GET <base>_data?since=<dataVersion>`, where `<base>` is the keyed URL (or the preview's):

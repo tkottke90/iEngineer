@@ -143,6 +143,9 @@ function router(
   const feed = opts.feed === undefined ? feedStub() : opts.feed;
   const logger = { warn: stub(), info: stub(), error: stub() } as unknown as NamespacedLogger;
   return createOverlayRouter({
+    charts: {
+      render: async (kind, query, viewer) => `<svg>${kind}|${query.metric}|${viewer.ownerId}</svg>`,
+    },
     store: () =>
       ({
         ready: opts.ready ?? true,
@@ -324,6 +327,30 @@ describe('createOverlayRouter', () => {
 
       expect(res.status).to.equal(200);
       expect(res.body).to.not.contain('data-iengineer-style');
+    });
+  });
+
+  describe('charts', () => {
+    it(`should draw a chart at the overlay's keyed URL, cacheable by that URL ${TestTypes.ORCHESTRATION}`, async () => {
+      const res = await get(router(), `${BASE}/_chart/compare.svg?metric=stint_avg`);
+
+      expect(res.status).to.equal(200);
+      expect(String(res.body)).to.include('<svg>compare|stint_avg|');
+      expect(res.headers['content-type']).to.contain('image/svg+xml');
+      expect(res.headers['cache-control']).to.equal('private, max-age=86400');
+      expect(res.headers['content-security-policy']).to.equal("default-src 'none'");
+    });
+
+    it(`should draw no chart for a wrong key ${TestTypes.ORCHESTRATION}`, async () => {
+      const res = await get(router(), `/${OWNER}/other/${KEY}/_chart/compare.svg`);
+
+      expect(res.status).to.equal(404);
+    });
+
+    it(`should answer 404 for an unknown kind of chart ${TestTypes.ORCHESTRATION}`, async () => {
+      const res = await get(router(), `${BASE}/_chart/pie.svg`);
+
+      expect(res.status).to.equal(404);
     });
   });
 

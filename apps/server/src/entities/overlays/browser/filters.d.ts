@@ -9,6 +9,8 @@ export function ordinal(v: Num): string;
 export function pos(v: Num): string;
 export function initials(v: string | null | undefined): string;
 export const FILTERS: Record<string, (...args: never[]) => string>;
+/** Template function name to the chart it writes. */
+export const CHARTS: Record<string, 'compare' | 'stint' | 'line'>;
 export function registerFilters<
   T extends { addFilter(name: string, fn: (...args: never[]) => unknown): unknown },
 >(env: T): T;

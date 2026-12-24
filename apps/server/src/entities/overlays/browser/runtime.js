@@ -21,6 +21,7 @@ const base = params.get('base') || './';
 const pollMs = Math.max(250, Number(params.get('poll')) || 1000);
 const dataUrl = params.get('data') || '/o/_data';
 const rev = params.get('rev');
+const chart = { sample: params.get('sample') === '1', load: params.get('load') || '' };
 const MAX_BACKOFF_MS = 5000;
 const REV_CHECK_MS = 5000;
 
@@ -78,7 +79,7 @@ function apply(next) {
   data = next;
   // Callback form: errors from included templates arrive here instead of
   // being thrown from Nunjucks' task queue.
-  env.render('index.njk', data, (err, html) => {
+  env.render('index.njk', { ...data, ie_chart: chart }, (err, html) => {
     if (err) {
       console.error('[iengineer] render failed', err);
       return;

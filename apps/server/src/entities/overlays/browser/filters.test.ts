@@ -2,7 +2,7 @@ import { expect } from 'chai';
 import nunjucks from 'nunjucks';
 import { OVERLAY_UTILITIES } from '@iracing-engineer/types';
 import { TestTypes } from '../../../../test/helpers/test-types.js';
-import { FILTERS, hms } from './filters.js';
+import { FILTERS, hms, CHARTS } from './filters.js';
 
 describe('hms', () => {
   it(`should show hours, minutes and seconds when given 3725 ${TestTypes.UNIT}`, () => {
@@ -53,6 +53,10 @@ describe('the overlay utilities catalogue', () => {
       expect(fn(u.check!.input, ...(u.check!.args ?? []))).to.equal(u.check!.output);
     });
   }
+
+  it(`should list exactly the app's chart functions as charts ${TestTypes.UNIT}`, () => {
+    expect([...names('charts')].sort()).to.deep.equal(Object.keys(CHARTS).sort());
+  });
 
   it(`should list only filters Nunjucks has ${TestTypes.UNIT}`, () => {
     expect(

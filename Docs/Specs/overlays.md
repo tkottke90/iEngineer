@@ -270,7 +270,7 @@ hono-preact pages (unauthenticated, §10):
 
   The extra sources are configurable with `OVERLAY_CSP_EXTRA`. The `https:` style and font sources let overlays use web fonts (e.g. Google Fonts).
 
-- **Nunjucks** renders with autoescape, no globals, and a plain-data context. Templates cannot reach hub objects.
+- **Nunjucks** renders with autoescape, a plain-data context, and no globals but the two chart functions (`overlay-charts.md`), which only write an `<img>` tag. Templates cannot reach hub objects.
 - **Upload validation:** paths are validated (no `..`, no leading `/`), and content types come from an allowlist.
 - **Known gap, out of scope:** the race-control dashboard and its camera action stay unauthenticated on the LAN. Putting them behind the same guard is a one-line follow-up once this lands.
 
