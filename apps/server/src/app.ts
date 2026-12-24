@@ -93,6 +93,7 @@ export async function createApp() {
       previews: app.overlays.previews,
       metricsList: (ownerId) => app.overlays.metricsList(ownerId),
       assets: app.overlays.assets,
+      charts: app.overlays.charts,
       cspExtra: app.config.getSection('overlays', OverlaysConfigSchema).cspExtra,
       logger: app.logger.createChildLogger('overlay-routes'),
     }),

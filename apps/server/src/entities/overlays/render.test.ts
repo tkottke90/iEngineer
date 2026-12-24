@@ -1,3 +1,7 @@
+import nunjucks from 'nunjucks';
+import vm from 'node:vm';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 // Ported from apps/hub-server/tests/unit/overlays/render.test.ts (all but the route cases, which are in src/handlers/overlays.test.ts).
 import { expect } from 'chai';
 import { TestTypes } from '../../../test/helpers/test-types.js';
@@ -11,6 +15,7 @@ import {
   validateSlug,
 } from './files.js';
 import * as filters from './browser/filters.js';
+import { registerFilters } from './browser/filters.js';
 import {
   OverlayRenderError,
   OverlayRenderer,
@@ -215,5 +220,44 @@ describe('OverlayRenderer', () => {
       line: 2,
       column: 7,
     });
+  });
+});
+
+describe('chart functions', () => {
+  const template =
+    "{{ compare_chart(metric='stint_avg', who=['player', 'classAhead'], width=600) }}";
+  const source = sourceFrom([{ path: 'index.njk', content: template }]);
+  const context = sampleContext(1, 0);
+
+  it(`should write an image carrying the page's load token and sample flag ${TestTypes.ORCHESTRATION}`, async () => {
+    const html = await new OverlayRenderer().render(source, context, {
+      chart: { sample: true, load: 'abc' },
+    });
+
+    expect(html).to.equal(
+      '<img class="ie-chart" alt="" width="600" src="_chart/compare.svg?metric=stint_avg&amp;who=player%2CclassAhead&amp;w=600&amp;source=sample&amp;t=abc">',
+    );
+  });
+
+  it(`should write the same image from the precompiled template in the slim runtime ${TestTypes.ORCHESTRATION}`, () => {
+    const window: { nunjucks?: typeof nunjucks; nunjucksPrecompiled?: object } = {};
+    const slim = createRequire(import.meta.url).resolve('nunjucks/browser/nunjucks-slim.min.js');
+    vm.runInNewContext(
+      `${readFileSync(slim, 'utf8')}\n;${new OverlayRenderer().precompile(source)}`,
+      { window, self: window },
+    );
+    const slimNunjucks = window.nunjucks!;
+    const env = registerFilters(
+      new slimNunjucks.Environment(
+        new (
+          slimNunjucks as unknown as { PrecompiledLoader: new (t: object) => nunjucks.ILoader }
+        ).PrecompiledLoader(window.nunjucksPrecompiled!),
+        { autoescape: true },
+      ),
+    );
+
+    const html = env.render('index.njk', { ...context, ie_chart: { sample: false, load: 'abc' } });
+
+    expect(html).to.include('<img class="ie-chart"').and.include('&amp;t=abc');
   });
 });

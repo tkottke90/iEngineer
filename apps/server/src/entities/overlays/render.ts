@@ -39,6 +39,14 @@ export interface InjectOptions {
   dataUrl: string;
   /** Content version of the overlay's files; the runtime reloads when it changes. */
   rev?: string;
+  /** What chart URLs carry, so a re-render in the browser writes the same ones. */
+  chart?: ChartPage;
+}
+
+/** Read by the chart functions (browser/filters.js). */
+export interface ChartPage {
+  sample: boolean;
+  load: string;
 }
 
 export interface RenderOptions {
@@ -46,6 +54,7 @@ export interface RenderOptions {
   runtime?: InjectOptions;
   /** Link the attached shared style's entry stylesheet. */
   styleHref?: string | null;
+  chart?: ChartPage;
 }
 
 /** Build a RenderSource from file contents (only `*.njk` are templates). */
@@ -116,13 +125,17 @@ export class OverlayRenderer {
     }
     return new Promise((resolve, reject) => {
       try {
-        this.env(source).render(ENTRY_TEMPLATE, context, (err, html) => {
-          if (err) return reject(new OverlayRenderError(parseNunjucksError(err)));
-          let out = html ?? '';
-          if (opts.styleHref) out = injectStyle(out, opts.styleHref);
-          if (opts.runtime) out = injectRuntime(out, context, opts.runtime);
-          resolve(out);
-        });
+        this.env(source).render(
+          ENTRY_TEMPLATE,
+          { ...context, ie_chart: opts.chart },
+          (err, html) => {
+            if (err) return reject(new OverlayRenderError(parseNunjucksError(err)));
+            let out = html ?? '';
+            if (opts.styleHref) out = injectStyle(out, opts.styleHref);
+            if (opts.runtime) out = injectRuntime(out, context, opts.runtime);
+            resolve(out);
+          },
+        );
       } catch (err) {
         reject(new OverlayRenderError(parseNunjucksError(err)));
       }
@@ -207,6 +220,8 @@ export function injectStyle(html: string, href: string): string {
 export function injectRuntime(html: string, context: OverlayContext, o: InjectOptions): string {
   const params = new URLSearchParams({ base: o.base, poll: String(o.pollMs), data: o.dataUrl });
   if (o.rev) params.set('rev', o.rev);
+  if (o.chart) params.set('load', o.chart.load);
+  if (o.chart?.sample) params.set('sample', '1');
   const tags = [
     `<script type="application/json" id="iengineer-data">${scriptJson(context)}</script>`,
     `<script src="/o/_vendor/nunjucks-slim.min.js"></script>`,

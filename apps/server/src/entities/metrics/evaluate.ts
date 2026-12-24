@@ -3,7 +3,9 @@ import type { Pool } from 'pg';
 import {
   buildQuery,
   buildSeriesQuery,
-  type CarRestriction, type QueryOptions } from '../../utils/metrics-query.utils.js';
+  type CarRestriction,
+  type QueryOptions,
+} from '../../utils/metrics-query.utils.js';
 import { MetricError } from '../../types/metrics.js';
 import type {
   MetricDefinition,

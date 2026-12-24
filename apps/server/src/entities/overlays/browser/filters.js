@@ -68,8 +68,39 @@ export function initials(v) {
 
 export const FILTERS = { laptime, duration, hms, gap, fixed, ordinal, pos, initials };
 
-/** Register every filter on a Nunjucks environment (server or browser). */
+// Chart functions (Docs/Specs/overlay-charts.md). They only write an <img> for the server's chart route to fill, so
+// the browser draws nothing. The `src` is relative: it resolves inside the overlay's keyed or preview URL.
+
+/**
+ * `page` is `{ sample, load }`: whether the page shows sample data, and a token of this page load. The same token
+ * gives the same URL, so a live update leaves the drawn chart alone and only a reload fetches it again.
+ */
+function chartImg(kind, args, page) {
+  const q = new URLSearchParams();
+  q.set('metric', String(args.metric ?? ''));
+  if (kind === 'compare') q.set('who', [args.who ?? []].flat().join(','));
+  if (args.width) q.set('w', String(args.width));
+  if (args.height) q.set('h', String(args.height));
+  if (args.title) q.set('title', String(args.title));
+  if (page?.sample) q.set('source', 'sample');
+  if (page?.load) q.set('t', page.load);
+  const size = ['width', 'height']
+    .map((name) => (Number(args[name]) > 0 ? ` ${name}="${Math.round(Number(args[name]))}"` : ''))
+    .join('');
+  const src = `_chart/${kind}.svg?${q}`.replace(/&/g, '&amp;');
+  return `<img class="ie-chart" alt=""${size} src="${src}">`;
+}
+
+export const CHARTS = { compare_chart: 'compare', stint_chart: 'stint' };
+
+/** Register every filter and chart function on a Nunjucks environment (server or browser). */
 export function registerFilters(env) {
   for (const [name, fn] of Object.entries(FILTERS)) env.addFilter(name, fn);
+  for (const [name, kind] of Object.entries(CHARTS)) {
+    // Nunjucks calls a global with the template's context as `this`.
+    env.addGlobal(name, function (args = {}) {
+      return env.getFilter('safe')(chartImg(kind, args, this.ctx.ie_chart));
+    });
+  }
   return env;
 }
