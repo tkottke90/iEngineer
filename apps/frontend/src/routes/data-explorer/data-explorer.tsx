@@ -12,6 +12,7 @@ import {
   DEFAULT_QUERY,
   EXAMPLES,
   EXAMPLE_GROUPS,
+  chartTitle,
   decodeQuery,
   encodeQuery,
   exampleQuery,
@@ -332,12 +333,34 @@ function Body({
       )}
       {/* A single value is drawn as a plate of its own. */}
       {model.result.value && model.result.value.shape !== 'value' ? (
-        <div class="ht-plate p-4">
+        <div class="ht-plate flex flex-col gap-3 p-4">
+          <ResultTitle model={model} />
           <ResultView model={model} flags={flags} />
         </div>
       ) : (
         <ResultView model={model} flags={flags} />
       )}
     </div>
+  );
+}
+
+/** The result's title, from the query that ran rather than the chips being edited. */
+function ResultTitle({ model }: { model: ExploreModel }) {
+  const ran = model.ran.value;
+  const result = model.result.value;
+  if (!ran || !result) return null;
+  const only = result.sessions.length === 1 ? result.sessions[0] : null;
+  const cars = only ? model.cars.value.get(only) : undefined;
+  const { title, subtitle } = chartTitle(
+    ran,
+    result.sessions,
+    model.sessions.value ?? [],
+    (carIdx) => cars?.find((c) => c.carIdx === carIdx)?.carNumber ?? null,
+  );
+  return (
+    <header>
+      <h2 class="ht-plate-title m-0">{title}</h2>
+      <p class="m-0 text-xs text-text-muted">{subtitle}</p>
+    </header>
   );
 }

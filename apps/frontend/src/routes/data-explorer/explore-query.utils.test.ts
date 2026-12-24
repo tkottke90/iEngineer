@@ -27,6 +27,7 @@ import {
   sourceOf,
   viewOf,
   viewsFor,
+  chartTitle,
 } from './explore-query.utils';
 
 const q = (over: Partial<ExploreQuery>): ExploreQuery => ({ ...DEFAULT_QUERY, ...over });
@@ -354,5 +355,38 @@ describe('live charts', () => {
       "Who's fading",
       'Driver pace',
     ]);
+  });
+});
+
+describe('chartTitle', () => {
+  const query = {
+    source: 'laps',
+    field: 'lap_time',
+    aggregation: 'avg',
+    sessions: ['1:0'],
+    filter: { validForPace: true, cars: ['player'] },
+    window: { kind: 'all' },
+    groupBy: ['driver'],
+    axis: 'driverStint',
+  } satisfies Parameters<typeof chartTitle>[0];
+  const sessions = [
+    { sessionKey: '1:0', trackName: 'Spa', startedAt: '2026-12-17T10:00:00Z' },
+  ] as Parameters<typeof chartTitle>[2];
+
+  it('says what is measured, then over what', () => {
+    expect(chartTitle(query, ['1:0'], sessions)).toEqual({
+      title: 'Average lap time per driver stint, by driver',
+      subtitle: 'Spa · 17 Dec · Your car · Valid-for-pace laps',
+    });
+  });
+
+  it('words a percentile and the pace filter the server adds by itself', () => {
+    const { title, subtitle } = chartTitle(
+      { ...query, aggregation: 'percentile', p: 0.9, filter: {}, groupBy: [], axis: undefined },
+      ['1:0'],
+      sessions,
+    );
+    expect(title).toBe('90th percentile lap time');
+    expect(subtitle).toBe('Spa · 17 Dec · Valid-for-pace laps');
   });
 });

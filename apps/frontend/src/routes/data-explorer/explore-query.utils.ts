@@ -503,3 +503,88 @@ export function sessionsLabel(
 }
 
 /** The unit a field's values are in, for the stat view. */
+
+const AGGREGATION_WORDS: Record<Exclude<ExploreAggregation, 'percentile'>, string> = {
+  avg: 'Average',
+  min: 'Lowest',
+  max: 'Highest',
+  sum: 'Total',
+  count: 'Count of',
+  stddev: 'Standard deviation of',
+  first: 'First',
+  last: 'Last',
+};
+
+/** 90 as "90th". */
+const ordinal = (n: number) => {
+  const tens = n % 100;
+  const suffix = tens > 10 && tens < 14 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
+  return `${n}${suffix}`;
+};
+
+function aggregationWords({ aggregation, field, p }: ExploreQuery): string {
+  if (aggregation === 'percentile') return `${ordinal(Math.round((p ?? 0) * 100))} percentile`;
+  // A low lap time is the good one.
+  if (field === 'lap_time' && aggregation === 'min') return 'Best';
+  if (field === 'lap_time' && aggregation === 'max') return 'Slowest';
+  return AGGREGATION_WORDS[aggregation];
+}
+
+function filterWords(query: ExploreQuery, carNumber?: (carIdx: number) => string | null): string[] {
+  const { cars, carClass, driverId, stint, validForPace, validForFuel } = query.filter;
+  const words: string[] = [];
+  if (cars?.length) {
+    words.push(
+      cars
+        .map((pick) => {
+          if (typeof pick === 'string') return PICK_LABELS[pick];
+          const n = carNumber?.(pick);
+          return n ? `Car #${n}` : 'One car';
+        })
+        .join(', '),
+    );
+  }
+  // The query holds ids for a class and a driver, which mean nothing to a reader.
+  if (carClass != null) words.push('One class');
+  if (driverId != null) words.push('One driver');
+  if (stint != null) words.push(stint === 'last' ? 'Latest stint' : `Stint ${stint}`);
+  // The server keeps a lap time to valid-for-pace laps unless the query says otherwise.
+  const pace =
+    validForPace === undefined && query.source === 'laps' && query.field === 'lap_time'
+      ? true
+      : validForPace;
+  if (pace != null) words.push(pace ? 'Valid-for-pace laps' : 'Laps not valid for pace');
+  if (validForFuel != null)
+    words.push(validForFuel ? 'Valid-for-fuel laps' : 'Laps not valid for fuel');
+  return words;
+}
+
+/**
+ * A result's heading in words, from the query that ran: what is measured, then over what. The same query always reads
+ * the same.
+ */
+export function chartTitle(
+  query: ExploreQuery,
+  sessionKeys: readonly string[],
+  sessions: readonly SessionSummary[],
+  carNumber?: (carIdx: number) => string | null,
+): { title: string; subtitle: string } {
+  const field = humanize(query.field);
+  let title = `${aggregationWords(query)} ${field}`;
+  if (query.axis)
+    title += ` ${query.axis === 'lapDistance' ? 'along' : 'per'} ${axisName(query.axis)}`;
+  const groups: string[] = [...query.groupBy];
+  if (sessionKeys.length > 1 && !groups.includes('session')) groups.push('session');
+  if (groups.length) title += `, by ${groups.join(' and ')}`;
+
+  const names = sessionNames(sessions);
+  const parts = [sessionKeys.map((k) => names.get(k) ?? k).join(' vs ')];
+  parts.push(...filterWords(query, carNumber));
+  if (query.window.kind === 'lastN') parts.push(`Last ${query.window.n}`);
+  if (query.window.kind === 'lastStint') parts.push('Latest stint');
+  if (query.rolling) parts.push(`Rolling over ${query.rolling}`);
+  if (query.cumulative) parts.push('Running total');
+  if (query.topK)
+    parts.push(`${query.topK.order === 'asc' ? 'Lowest' : 'Highest'} ${query.topK.k} only`);
+  return { title, subtitle: parts.filter(Boolean).join(' · ') };
+}
