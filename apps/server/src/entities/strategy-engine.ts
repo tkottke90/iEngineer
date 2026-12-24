@@ -3,6 +3,8 @@ import type {
   FuelAnalysis,
   FuelAnchor,
   FuelSettings,
+  HeldRepair,
+  HeldRepairView,
   LapExclusion,
   LapRecord,
   LapStats,
@@ -13,7 +15,7 @@ import type {
   SessionFrame,
   StrategySnapshot,
 } from '@iracing-engineer/types';
-import { SessionFlags } from '@iracing-engineer/types';
+import { heldRepairView, SessionFlags } from '@iracing-engineer/types';
 import { FuelModelEngine } from './fuel-model.js';
 import { PitSvFlag } from '../utils/telemetry-decode.utils.js';
 import { LIVE_STALE_MS } from './telemetry-store.js';
@@ -30,6 +32,11 @@ import { LIVE_STALE_MS } from './telemetry-store.js';
 
 export interface StrategyOptions {
   fuelModel?: FuelModelEngine;
+  /**
+   * The car this engine analyses. It reads the car's own `CarIdxOnPitRoad` while the driver is out of the car and the
+   * player's `OnPitRoad` is not sent. Without it: the live frame's player car, else the session event's.
+   */
+  carIdx?: number;
   /** Extra laps of fuel added to the requirement. */
   safetyMarginLaps?: number;
   /** Completed laps kept in memory / in the snapshot. */
@@ -104,7 +111,8 @@ const FIELD_LAP_HISTORY = 50;
 
 export class StrategyEngine {
   readonly fuelModel: FuelModelEngine;
-  private readonly opts: Required<Omit<StrategyOptions, 'fuelModel'>>;
+  private readonly opts: Required<Omit<StrategyOptions, 'fuelModel' | 'carIdx'>>;
+  private readonly carIdx: number | null;
   private readonly cb: StrategyCallbacks;
 
   private sessionKey: string | null = null;
@@ -117,6 +125,10 @@ export class StrategyEngine {
   private lastLapCompleted: number | null = null;
   private open: OpenLap | null = null;
   private pit: OpenPit | null = null;
+  /** Whether the car was on pit road at the last live frame; null before one. A frame that cannot say keeps it. */
+  private prevOnPit: boolean | null = null;
+  /** The repair time the game last reported, for when it stops reporting it (Docs/Specs/hold-repair-time.md). */
+  private held: HeldRepair | null = null;
   private laps: LapRecord[] = [];
   private lastStop: PitStopRecord | null = null;
 
@@ -141,6 +153,7 @@ export class StrategyEngine {
       refuelThreshold: opts.refuelThreshold ?? 0.05,
       outlierFactor: opts.outlierFactor ?? 1.07,
     };
+    this.carIdx = opts.carIdx ?? null;
     this.cb = callbacks;
   }
 
@@ -198,7 +211,10 @@ export class StrategyEngine {
     }
     this.session = frame;
     this.sessionReceivedAt = receivedAt;
-    if (this.sessionKey) this.trackField(frame);
+    if (this.sessionKey) {
+      this.trackField(frame);
+      this.trackHeld(frame, receivedAt);
+    }
     if (frame.fuelLevel !== null) {
       // The estimate counts whole laps, so it anchors on the first reading of each lap (the fuel at the line), and on
       // any reading that went up (a refuel). A reading after a stop replaces the stop's assumed fill. The lap comes
@@ -249,7 +265,7 @@ export class StrategyEngine {
     if (!this.sessionKey) return;
 
     if (this.open) {
-      if (frame.onPitRoad) this.open.exclusions.add('pit_road');
+      if (this.onPitRoadOf(frame)) this.open.exclusions.add('pit_road');
       if (frame.sessionFlags !== null && (frame.sessionFlags & CAUTION_MASK) !== 0) {
         this.open.exclusions.add('caution');
       }
@@ -265,8 +281,11 @@ export class StrategyEngine {
       // its exit time and service flags are not trustworthy.
       this.pit = null;
     }
-    const wasOn = prev?.onPitRoad === true;
-    const isOn = frame.onPitRoad === true;
+    const wasOn = this.prevOnPit === true;
+    // A frame without the player's own flag (the driver is out of the car) says nothing: the stop goes on.
+    const isOn = this.onPitRoadOf(frame) ?? wasOn;
+    this.prevOnPit = isOn;
+    if (wasOn && !isOn) this.held = null; // the car left pit road: the repair is done (or was never going to be)
     if (!wasOn && isOn) {
       const lap = this.pitEntryLap(frame, receivedAt);
       // With no lap from any source the stop is left to CarTracker, whose copy the pipeline keeps instead.
@@ -318,6 +337,53 @@ export class StrategyEngine {
       this.lastStop = stop;
       this.cb.onPitStop?.(stop);
     }
+  }
+
+  /**
+   * Whether our car is on pit road: the player's own flag, else the car's entry in the field array (sent whether or not
+   * the driver is in the car), else unknown.
+   */
+  private onPitRoadOf(frame: LiveFrame): boolean | null {
+    if (frame.onPitRoad !== null) return frame.onPitRoad;
+    const idx = this.carIdx ?? frame.playerCarIdx ?? this.eventPlayerCarIdx;
+    return (idx === null ? undefined : this.session?.carIdxOnPitRoad[idx]) ?? null;
+  }
+
+  /**
+   * The repair time to hold. A reading above 0 is kept with when it was seen; a reading that is all 0 means the repair
+   * is done; no reading (the driver is out of the car) leaves what was held.
+   */
+  private trackHeld(frame: SessionFrame, receivedAt: number): void {
+    const req = frame.pitRepairLeft;
+    const opt = frame.pitOptRepairLeft;
+    if (req === null && opt === null) return;
+    this.held =
+      (req ?? 0) > 0 || (opt ?? 0) > 0
+        ? { leftS: req ?? 0, optLeftS: opt ?? 0, seenAt: receivedAt }
+        : null;
+  }
+
+  /** Whether the game is reporting the repair time now: a fresh session frame that carries it. */
+  reportingRepair(now = Date.now()): boolean {
+    const s = this.session;
+    return (
+      s !== null &&
+      this.sessionReceivedAt !== null &&
+      now - this.sessionReceivedAt <= this.opts.sessionGapMs &&
+      (s.pitRepairLeft !== null || s.pitOptRepairLeft !== null)
+    );
+  }
+
+  /** The repair time left, counted down from the last reading, while the game is not reporting it; else null. */
+  heldRepair(now = Date.now()): HeldRepairView | null {
+    return this.held && !this.reportingRepair(now) ? heldRepairView(this.held, now) : null;
+  }
+
+  /** A spotter's clear: drops the held repair time and returns what it was, or null when nothing was held. */
+  clearHeldRepair(now = Date.now()): HeldRepairView | null {
+    const view = this.held ? heldRepairView(this.held, now) : null;
+    this.held = null;
+    return view;
   }
 
   /**
@@ -695,6 +761,7 @@ export class StrategyEngine {
         recommendation: this.recommendation(fuel),
         service: this.service(),
         lastStop: this.lastStop,
+        heldRepair: this.heldRepair(now),
       },
     };
   }
@@ -704,6 +771,8 @@ export class StrategyEngine {
     this.lastLapCompleted = null;
     this.open = null;
     this.pit = null;
+    this.prevOnPit = null;
+    this.held = null;
     this.laps = [];
     this.lastStop = null;
     this.fieldLapCompleted = null;

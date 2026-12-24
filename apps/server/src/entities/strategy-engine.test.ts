@@ -289,6 +289,143 @@ describe('StrategyEngine', () => {
     });
   });
 
+  describe('the repair time when the driver leaves the car', () => {
+    // The in-car gate: no player OnPitRoad, no pit flags, no repair time; the car's own entry in the field arrays stays.
+    const lean = { onPitRoad: null, inPitStall: null, pitstopActive: null, isOnTrack: false };
+    const away = { pitRepairLeft: null, pitOptRepairLeft: null, carIdxOnPitRoad: [true] };
+    const here = { pitRepairLeft: 100, pitOptRepairLeft: 20, carIdxOnPitRoad: [true] };
+
+    beforeEach(() => {
+      engine = build({ carIdx: 0, liveGapMs: GAP_OFF });
+      tick(engine, 0, { lapCompleted: 3 }, { fuelLevel: 20, carIdxOnPitRoad: [false] });
+      tick(engine, 1000, { lapCompleted: 3, onPitRoad: true }, { fuelLevel: 20, ...here });
+    });
+
+    it(`should keep the stop open on a frame that cannot say whether the car is on pit road ${TestTypes.UNIT}`, () => {
+      tick(engine, 2000, { lapCompleted: 3, ...lean }, { ...away });
+      tick(engine, 3000, { lapCompleted: 3, ...lean }, { ...away });
+      expect(stops).to.deep.equal([]);
+      expect(engine.openPit()).to.deep.equal({ enteredAt: 1000, repairLeft: 100 });
+      tick(engine, 9000, { lapCompleted: 3, onPitRoad: false }, { carIdxOnPitRoad: [false] });
+      expect(stops).to.have.length(1);
+      expect(stops[0]).to.include({ enteredAt: 1000, exitedAt: 9000, repairLeftAtEntry: 100 });
+    });
+
+    it(`should end the stop when the field array says the car left, with the player's own flag missing ${TestTypes.UNIT}`, () => {
+      tick(engine, 2000, { lapCompleted: 3, ...lean }, { ...away });
+      tick(engine, 9000, { lapCompleted: 3, ...lean }, { ...away, carIdxOnPitRoad: [false] });
+      expect(stops).to.have.length(1);
+    });
+
+    it(`should hold nothing while the game reports the repair time ${TestTypes.UNIT}`, () => {
+      expect(engine.reportingRepair(1000)).to.equal(true);
+      expect(engine.heldRepair(1000)).to.equal(null);
+      expect(engine.snapshot(1000).pit.heldRepair).to.equal(null);
+    });
+
+    it(`should count the last reading down once the game stops reporting it ${TestTypes.UNIT}`, () => {
+      tick(engine, 2000, { lapCompleted: 3, ...lean }, { ...away });
+      expect(engine.reportingRepair(2000)).to.equal(false);
+      expect(engine.heldRepair(1000 + 31_000)).to.deep.equal({
+        leftS: 69,
+        optLeftS: 20,
+        seenLeftS: 100,
+        seenOptLeftS: 20,
+        seenAt: 1000,
+      });
+      // The required repair first, then the optional one.
+      expect(engine.heldRepair(1000 + 110_000)).to.include({ leftS: 0, optLeftS: 10 });
+      expect(engine.snapshot(1000 + 31_000).pit.heldRepair?.leftS).to.equal(69);
+    });
+
+    it(`should leave the live reading null, never 0, while the driver is out ${TestTypes.UNIT}`, () => {
+      tick(engine, 2000, { lapCompleted: 3, ...lean }, { ...away });
+      const { service } = engine.snapshot(2000).pit;
+      expect(service.repairLeft).to.equal(null);
+      expect(service.optRepairLeft).to.equal(null);
+    });
+
+    it(`should drop it when the game reports the repair done while it can see the car ${TestTypes.UNIT}`, () => {
+      tick(engine, 2000, { lapCompleted: 3, ...lean }, { ...away });
+      tick(
+        engine,
+        3000,
+        { lapCompleted: 3, onPitRoad: true },
+        {
+          pitRepairLeft: 0,
+          pitOptRepairLeft: 0,
+          carIdxOnPitRoad: [true],
+        },
+      );
+      tick(engine, 4000, { lapCompleted: 3, ...lean }, { ...away });
+      expect(engine.heldRepair(4000)).to.equal(null);
+    });
+
+    it(`should keep it while only the optional repair is left ${TestTypes.UNIT}`, () => {
+      tick(
+        engine,
+        3000,
+        { lapCompleted: 3, onPitRoad: true },
+        {
+          pitRepairLeft: 0,
+          pitOptRepairLeft: 12,
+          carIdxOnPitRoad: [true],
+        },
+      );
+      tick(engine, 4000, { lapCompleted: 3, ...lean }, { ...away });
+      expect(engine.heldRepair(4000)).to.include({
+        leftS: 0,
+        optLeftS: 11,
+        seenAt: 3000,
+        seenOptLeftS: 12,
+      });
+    });
+
+    it(`should refresh it from a later reading ${TestTypes.UNIT}`, () => {
+      tick(engine, 2000, { lapCompleted: 3, ...lean }, { ...away });
+      tick(
+        engine,
+        40_000,
+        { lapCompleted: 3, onPitRoad: true },
+        {
+          pitRepairLeft: 63,
+          pitOptRepairLeft: 20,
+          carIdxOnPitRoad: [true],
+        },
+      );
+      tick(engine, 41_000, { lapCompleted: 3, ...lean }, { ...away });
+      expect(engine.heldRepair(41_000)).to.include({ seenLeftS: 63, seenAt: 40_000 });
+    });
+
+    it(`should drop it when the car leaves pit road ${TestTypes.UNIT}`, () => {
+      tick(engine, 2000, { lapCompleted: 3, ...lean }, { ...away });
+      tick(engine, 9000, { lapCompleted: 3, ...lean }, { ...away, carIdxOnPitRoad: [false] });
+      expect(engine.heldRepair(9000)).to.equal(null);
+    });
+
+    it(`should drop it when a new session starts ${TestTypes.UNIT}`, () => {
+      tick(engine, 2000, { lapCompleted: 3, ...lean }, { ...away });
+      engine.startSession('123:1');
+      expect(engine.heldRepair(2500)).to.equal(null);
+    });
+
+    it(`should show the estimate when the client goes quiet altogether ${TestTypes.UNIT}`, () => {
+      // The last frame had the repair time and no frame has come since: its reading is not live any more.
+      expect(engine.reportingRepair(1000 + 5000)).to.equal(false);
+      expect(engine.heldRepair(1000 + 5000)).to.include({ leftS: 95, seenAt: 1000 });
+    });
+
+    it(`should clear it by hand, give back what it was, and bring it back on the next reading ${TestTypes.UNIT}`, () => {
+      tick(engine, 2000, { lapCompleted: 3, ...lean }, { ...away });
+      expect(engine.clearHeldRepair(21_000)).to.include({ leftS: 80, optLeftS: 20 });
+      expect(engine.heldRepair(21_000)).to.equal(null);
+      expect(engine.clearHeldRepair(21_500)).to.equal(null);
+      tick(engine, 30_000, { lapCompleted: 3, onPitRoad: true }, here);
+      tick(engine, 31_000, { lapCompleted: 3, ...lean }, { ...away });
+      expect(engine.heldRepair(31_000)).to.include({ seenAt: 30_000 });
+    });
+  });
+
   describe('pit stop records', () => {
     beforeEach(() => {
       engine = build({ liveGapMs: GAP_OFF, sessionGapMs: GAP_OFF });
