@@ -29,6 +29,7 @@ import {
   filterName,
   flagsApply,
   markersApply,
+  pointsAreLaps,
   referenceFits,
   type FlagsMode,
   GAPS_MODES,
@@ -455,12 +456,15 @@ export function AggregateEditor({ query, catalogue, onChange }: EditorProps) {
   const optionHints = options
     .map((o) => docOf(QUERY_OPTION_DOCS, o || undefined)?.description)
     .filter(Boolean);
+  // The top K still ranks lines by their aggregate over all their laps, so it keeps the choice live.
+  const idle = pointsAreLaps(query) && !query.topK;
   return (
     <div class="grid grid-cols-2 gap-3">
       <Field label="Aggregation">
         <select
           class={INPUT}
           value={query.aggregation}
+          disabled={idle}
           onChange={(e) =>
             onChange(
               prune(
@@ -477,10 +481,17 @@ export function AggregateEditor({ query, catalogue, onChange }: EditorProps) {
           ))}
         </select>
       </Field>
-      {docOf(AGGREGATION_DOCS, query.aggregation) && (
-        <Hint class="col-span-2">{docOf(AGGREGATION_DOCS, query.aggregation)!.description}</Hint>
+      {idle ? (
+        <Hint class="col-span-2">
+          Each point is a single lap, so there is nothing to aggregate. Change the axis or group, or
+          add a rolling window.
+        </Hint>
+      ) : (
+        docOf(AGGREGATION_DOCS, query.aggregation) && (
+          <Hint class="col-span-2">{docOf(AGGREGATION_DOCS, query.aggregation)!.description}</Hint>
+        )
       )}
-      {query.aggregation === 'percentile' && (
+      {query.aggregation === 'percentile' && !idle && (
         <Field label="Percentile (0 to 1)">
           <input
             class={INPUT}

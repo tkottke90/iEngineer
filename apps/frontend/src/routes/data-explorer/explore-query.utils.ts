@@ -217,6 +217,20 @@ export function flagsApply(query: ExploreQuery): boolean {
   );
 }
 
+/**
+ * Whether each point is one lap's own value, so there is nothing to aggregate: laps along the lap with a line per car
+ * or driver (or one picked car), or along the lap in the stint when the lines are also per stint. A rolling window or
+ * running total mixes laps, and a count or standard deviation is about the point rather than the lap.
+ */
+export function pointsAreLaps(query: ExploreQuery): boolean {
+  if (query.source !== 'laps' || query.rolling || query.cumulative) return false;
+  if (query.aggregation === 'count' || query.aggregation === 'stddev') return false;
+  const oneCar =
+    query.groupBy.some((d) => d === 'car' || d === 'driver') || query.filter.cars?.length === 1;
+  if (query.axis === 'lap') return oneCar;
+  return query.axis === 'lapInStint' && oneCar && query.groupBy.includes('stint');
+}
+
 /** How flagged laps are drawn: left out (a gap in the line), or as hollow points. */
 export type FlagsMode = 'hide' | 'hollow';
 
@@ -487,9 +501,9 @@ export function layersLabel(query: ExploreQuery): string {
 }
 
 export function aggregateLabel(query: ExploreQuery): string {
-  const parts = [
-    query.aggregation === 'percentile' ? `p${Math.round((query.p ?? 0) * 100)}` : query.aggregation,
-  ];
+  const aggregation =
+    query.aggregation === 'percentile' ? `p${Math.round((query.p ?? 0) * 100)}` : query.aggregation;
+  const parts = [pointsAreLaps(query) ? 'each lap' : aggregation];
   if (query.rolling) parts.push(`rolling ${query.rolling}`);
   if (query.cumulative) parts.push('running total');
   if (query.topK)
@@ -587,7 +601,9 @@ export function chartTitle(
   carNumber?: (carIdx: number) => string | null,
 ): { title: string; subtitle: string } {
   const field = humanize(query.field);
-  let title = `${aggregationWords(query)} ${field}`;
+  let title = pointsAreLaps(query)
+    ? field.charAt(0).toUpperCase() + field.slice(1)
+    : `${aggregationWords(query)} ${field}`;
   if (query.axis)
     title += ` ${query.axis === 'lapDistance' ? 'along' : 'per'} ${axisName(query.axis)}`;
   const groups: string[] = [...query.groupBy];

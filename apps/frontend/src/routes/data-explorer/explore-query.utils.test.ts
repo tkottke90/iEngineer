@@ -380,6 +380,15 @@ describe('chartTitle', () => {
     });
   });
 
+  it('names no aggregation when each point is one lap', () => {
+    expect(chartTitle({ ...query, axis: 'lap' }, ['1:0'], sessions).title).toBe(
+      'Lap time per lap, by driver',
+    );
+    expect(chartTitle({ ...query, axis: 'lap', rolling: 5 }, ['1:0'], sessions).title).toBe(
+      'Average lap time per lap, by driver',
+    );
+  });
+
   it('words a percentile and the pace filter the server adds by itself', () => {
     const { title, subtitle } = chartTitle(
       { ...query, aggregation: 'percentile', p: 0.9, filter: {}, groupBy: [], axis: undefined },
