@@ -5,7 +5,7 @@ import { LinesView, type PickLabels } from './lines-view';
 import { ResultFooter } from './result-footer';
 import { StatView } from './stat-view';
 import { TableView } from './table-view';
-import type { FlagsMode } from '../explore-query.utils';
+import type { FlagsMode, GapsMode } from '../explore-query.utils';
 
 const isEmpty = (result: ExploreResult) =>
   (result.shape === 'rows' && result.rows.length === 0) ||
@@ -15,10 +15,12 @@ const isEmpty = (result: ExploreResult) =>
 export function ResultView({
   model,
   flags = 'hide',
+  gaps,
   pickLabels,
 }: {
   model: ExploreModel;
   flags?: FlagsMode;
+  gaps?: GapsMode;
   pickLabels?: PickLabels;
 }) {
   const result = model.result.value;
@@ -45,6 +47,7 @@ export function ResultView({
         field={ran.field}
         axis={ran.axis ?? 'lap'}
         flags={flags}
+        gaps={gaps}
         pickLabels={pickLabels}
       />
     );

@@ -21,6 +21,7 @@ import {
   filterChips,
   layersLabel,
   type FlagsMode,
+  type GapsMode,
   groupsOf,
   humanize,
   sessionsLabel,
@@ -52,6 +53,8 @@ export interface PipelineBarProps {
   cars?: readonly SessionCar[] | null;
   flags?: FlagsMode;
   onFlags?: (flags: FlagsMode) => void;
+  gaps?: GapsMode;
+  onGaps?: (gaps: GapsMode) => void;
 }
 
 /**
@@ -68,6 +71,8 @@ export function PipelineBar({
   cars = null,
   flags = 'hide',
   onFlags,
+  gaps = 'break',
+  onGaps,
 }: PipelineBarProps) {
   const open = useSignal<Open | null>(null);
   const bar = useRef<HTMLDivElement>(null);
@@ -142,7 +147,15 @@ export function PipelineBar({
     axis: () => <AxisEditor {...props} />,
     layers: () => <LayersEditor {...props} />,
     show: () => (
-      <ViewEditor query={q} view={view} onView={onView} flags={flags} onFlags={onFlags} />
+      <ViewEditor
+        query={q}
+        view={view}
+        onView={onView}
+        flags={flags}
+        onFlags={onFlags}
+        gaps={gaps}
+        onGaps={onGaps}
+      />
     ),
   };
 

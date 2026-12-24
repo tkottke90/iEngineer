@@ -310,6 +310,17 @@ describe('LinesView layers', () => {
     ]);
   });
 
+  it.each([
+    ['break', 2],
+    ['connect', 1],
+    ['zero', 1],
+  ] as const)('draws a stretch with no rows as %s asks', (gaps, pieces) => {
+    const points = [1, 2, 6, 7].map((x) => ({ x, y: 90 }));
+    draw({ gaps, result: { ...RESULT, series: [{ ...RESULT.series[0], points }] } });
+    const d = host.querySelector('[data-testid="series"] path')!.getAttribute('d')!;
+    expect(d.match(/M/g)).toHaveLength(pieces);
+  });
+
   it('marks a pit stop and says what it was when tapped', () => {
     draw();
     const marker = host.querySelector('[data-testid="marker"]')!;

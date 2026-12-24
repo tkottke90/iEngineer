@@ -66,13 +66,42 @@ export function gapRuns(points: readonly ExplorePoint[]): [number, number][] {
   return runs;
 }
 
-/** Points with a null at each whole step missing between them: a stint with no laps breaks the line. */
-export function withMissingSteps(points: readonly ExplorePoint[]): ExplorePoint[] {
-  const out: ExplorePoint[] = [];
-  for (const p of points) {
-    for (let x = (out.at(-1)?.x ?? p.x) + 1; x < p.x; x++) out.push({ x, y: null });
-    out.push(p);
+/** The distance between neighbouring x values: whole laps and stints, or the lap distance's bucket. */
+export function stepOf(series: readonly ExploreSeries[], axis: ExploreAxis): number {
+  if (axis !== 'lapDistance') return 1;
+  let step = Infinity;
+  for (const s of series) {
+    for (let i = 1; i < s.points.length; i++) {
+      const d = s.points[i].x - s.points[i - 1].x;
+      if (d > 0 && d < step) step = d;
+    }
   }
+  return Number.isFinite(step) ? step : 1;
+}
+
+/**
+ * Points with a null at each step missing between them, and between `from` and `to` when given. A result is sparse: a
+ * stretch a line has no rows for has no points at all.
+ */
+export function withMissingSteps(
+  points: readonly ExplorePoint[],
+  step = 1,
+  from = points[0]?.x,
+  to = points.at(-1)?.x,
+): ExplorePoint[] {
+  if (points.length === 0) return [];
+  const out: ExplorePoint[] = [];
+  // Half a step of slack, for the lap distance's fractions.
+  const fill = (after: number, before: number) => {
+    for (let x = after + step; x < before - step / 2; x += step) out.push({ x, y: null });
+  };
+  let last = from! - step;
+  for (const p of points) {
+    fill(last, p.x);
+    out.push(p);
+    last = p.x;
+  }
+  fill(last, to! + step);
   return out;
 }
 

@@ -8,7 +8,7 @@ import { useSignal, type Signal } from '@preact/signals';
 import { useId } from 'preact/hooks';
 import { scaleLinear, type ScaleLinear } from 'd3-scale';
 import { line as d3line } from 'd3-shape';
-import { PICK_LABELS, humanize, type FlagsMode } from '../explore-query.utils';
+import { PICK_LABELS, humanize, type FlagsMode, type GapsMode } from '../explore-query.utils';
 import {
   axisLabel,
   domainOf,
@@ -18,6 +18,7 @@ import {
   groupLabel,
   nearestPoint,
   seriesColour,
+  stepOf,
   withMissingSteps,
 } from './chart.utils';
 
@@ -33,6 +34,7 @@ export interface LinesViewProps {
   axis: ExploreAxis;
   /** Flagged laps (in, out, invalid): left out as gaps, or drawn as hollow points. */
   flags?: FlagsMode;
+  gaps?: GapsMode;
   /** Names for relative picks other than the explorer's ("Followed car" for `player` in Race Control). */
   pickLabels?: PickLabels;
 }
@@ -51,11 +53,23 @@ export function lineLabel(s: ExploreSeries, field: string, pickLabels: PickLabel
  * breaks there and a hatched strip marks it, never a drop to 0. The hover lives in its own component, so moving the
  * pointer redraws only the crosshair and the tooltip.
  */
-export function LinesView({ result, field, axis, flags = 'hide', pickLabels }: LinesViewProps) {
+export function LinesView({
+  result,
+  field,
+  axis,
+  flags = 'hide',
+  gaps = 'break',
+  pickLabels,
+}: LinesViewProps) {
   const hover = useSignal<number | null>(null);
   const id = useId();
   const tapped = useSignal<string | null>(null);
-  const { x: xd, y: yd } = domainOf(result.series);
+  const domain = domainOf(result.series);
+  const xd = domain.x;
+  // Lines dropped to zero need zero on the chart.
+  const yd: [number, number] =
+    gaps === 'zero' ? [Math.min(0, domain.y[0]), Math.max(0, domain.y[1])] : domain.y;
+  const step = stepOf(result.series, axis);
   const x = scaleLinear()
     .domain(xd)
     .range([M.l, W - M.r]);
@@ -64,11 +78,16 @@ export function LinesView({ result, field, axis, flags = 'hide', pickLabels }: L
     .range([H - M.b, M.t]);
   // Laps and stints are whole numbers: a fractional tick would repeat a label. The lap distance is in tenths.
   const xTicks = axis === 'lapDistance' ? x.ticks(10) : x.ticks(10).filter(Number.isInteger);
-  // A hidden flagged lap is a break in its line, as any gap.
-  const stepped = (s: ExploreSeries) =>
-    axis === 'driverStint' ? withMissingSteps(s.points) : s.points;
-  const drawnPoints = (s: ExploreSeries) =>
-    flags === 'hide' ? stepped(s).map((p) => (p.flags ? { x: p.x, y: null } : p)) : stepped(s);
+  // A hidden flagged lap is missing data, as any other.
+  const drawnPoints = (s: ExploreSeries) => {
+    const shown =
+      flags === 'hide' ? s.points.map((p) => (p.flags ? { x: p.x, y: null } : p)) : s.points;
+    if (gaps === 'connect') return shown.filter((p) => p.y !== null);
+    if (gaps === 'break') return withMissingSteps(shown, step);
+    return withMissingSteps(shown, step, xd[0], xd[1]).map((p) =>
+      p.y === null ? { x: p.x, y: 0 } : p,
+    );
+  };
   const colourOfCar = (carIdx: number) => {
     const i = result.series.findIndex((s) => s.carIdx === carIdx);
     return seriesColour(Math.max(0, i));
@@ -160,7 +179,8 @@ export function LinesView({ result, field, axis, flags = 'hide', pickLabels }: L
             return (
               <g key={s.groups.map((g) => g.id).join('|')} data-testid="series">
                 {drawn &&
-                  gapRuns(stepped(s)).map(([a, b]) => (
+                  gaps === 'break' &&
+                  gapRuns(s.points).map(([a, b]) => (
                     <rect
                       key={`gap${a}`}
                       data-testid="gap"
@@ -266,6 +286,7 @@ export function LinesView({ result, field, axis, flags = 'hide', pickLabels }: L
         result={result}
         field={field}
         axis={axis}
+        step={step}
         pickLabels={pickLabels}
       />
       <ul class="flex flex-wrap gap-x-4 gap-y-1 text-xs" aria-label="Legend">
@@ -307,8 +328,10 @@ function Tooltip({
   result,
   field,
   axis,
+  step,
   pickLabels,
 }: {
+  step: number;
   hover: Signal<number | null>;
   x: Scale;
   result: ExploreSeriesResult;
@@ -332,7 +355,9 @@ function Tooltip({
         {axisLabel(axis)} {formatX(axis, at)}
       </strong>
       {result.series.map((s, i) => {
-        const p = nearestPoint(s.points, at);
+        // A line with nothing here says so, rather than quoting its nearest value from far off.
+        const near = nearestPoint(s.points, at);
+        const p = near && Math.abs(near.x - at) <= step / 2 ? near : null;
         return (
           <div key={s.groups.map((g) => g.id).join('|')} class="flex items-center gap-1.5">
             <span

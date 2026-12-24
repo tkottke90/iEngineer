@@ -220,6 +220,15 @@ export function flagsApply(query: ExploreQuery): boolean {
 /** How flagged laps are drawn: left out (a gap in the line), or as hollow points. */
 export type FlagsMode = 'hide' | 'hollow';
 
+/** What a line does where it has no data: stops, runs on to the next value, or drops to zero. */
+export type GapsMode = 'break' | 'connect' | 'zero';
+
+export const GAPS_MODES: readonly GapsMode[] = ['break', 'connect', 'zero'];
+
+/** `?gaps=` from the URL, else break. */
+export const parseGaps = (raw: string | undefined): GapsMode =>
+  GAPS_MODES.find((m) => m === raw) ?? 'break';
+
 /** `?flags=` from the URL: hollow, else hide. */
 export const parseFlags = (raw: string | undefined): FlagsMode =>
   raw === 'hollow' ? 'hollow' : 'hide';

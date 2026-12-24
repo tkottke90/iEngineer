@@ -31,6 +31,8 @@ import {
   markersApply,
   referenceFits,
   type FlagsMode,
+  GAPS_MODES,
+  type GapsMode,
   PICK_LABELS,
   groupsOf,
   humanize,
@@ -616,7 +618,11 @@ export function ViewEditor({
   onView,
   flags = 'hide',
   onFlags,
+  gaps = 'break',
+  onGaps,
 }: {
+  gaps?: GapsMode;
+  onGaps?: (gaps: GapsMode) => void;
   query: ExploreQuery;
   view: ExploreView;
   onView: (view: ExploreView) => void;
@@ -638,6 +644,22 @@ export function ViewEditor({
           </button>
         ))}
       </div>
+      {onGaps && view === 'lines' && (
+        <div role="group" aria-label="No data" class="flex items-center gap-2">
+          <span class="text-xs text-text-muted">No data</span>
+          {GAPS_MODES.map((mode) => (
+            <button
+              key={mode}
+              type="button"
+              class="ht-navkey cursor-pointer px-2.5 py-1 text-xs"
+              aria-pressed={gaps === mode}
+              onClick={() => onGaps(mode)}
+            >
+              {mode}
+            </button>
+          ))}
+        </div>
+      )}
       {onFlags && flagsApply(query) && (
         <div role="group" aria-label="Flagged laps" class="flex items-center gap-2">
           <span class="text-xs text-text-muted">Flagged laps</span>
