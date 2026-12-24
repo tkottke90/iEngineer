@@ -1,0 +1,51 @@
+{
+  "source": {
+    "recording": "run-7.jsonl",
+    "fromS": 410,
+    "toS": 480
+  },
+  "durationS": 69.353,
+  "anchors": [
+    {
+      "kind": "surface_change",
+      "time": 7.77,
+      "detail": "CarIdxTrackSurface[0] 3 → 2"
+    },
+    {
+      "kind": "pit_road_in",
+      "time": 12.99,
+      "detail": "CarIdxOnPitRoad[0] true"
+    },
+    {
+      "kind": "surface_change",
+      "time": 27.72,
+      "detail": "CarIdxTrackSurface[0] 2 → 1"
+    },
+    {
+      "kind": "stall_in",
+      "time": 28.41,
+      "detail": "PlayerCarInPitStall true"
+    },
+    {
+      "kind": "stall_out",
+      "time": 42.18,
+      "detail": "PlayerCarInPitStall false"
+    },
+    {
+      "kind": "surface_change",
+      "time": 42.85,
+      "detail": "CarIdxTrackSurface[0] 1 → 2"
+    },
+    {
+      "kind": "pit_road_out",
+      "time": 61.44,
+      "detail": "CarIdxOnPitRoad[0] false"
+    },
+    {
+      "kind": "surface_change",
+      "time": 61.82,
+      "detail": "CarIdxTrackSurface[0] 2 → 3"
+    }
+  ],
+  "gaps": []
+}

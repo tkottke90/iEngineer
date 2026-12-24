@@ -20,6 +20,8 @@ export type EventType =
   | 'hero:status_change'
   /** The game's tow time (`PlayerCarTowTime`) rose above 0 or returned: `{ carIdx, towS, phase: 'start' | 'end' }`. */
   | 'hero:tow'
+  /** A spotter cleared the repair time held for the car: `{ userId, name, clearedS, optClearedS, seenAt }` (the estimate when cleared, and when the game last reported it). */
+  | 'hero:repair_cleared'
   | 'competitor:pit_entry'
   | 'competitor:pit_exit'
   | 'competitor:position_change'

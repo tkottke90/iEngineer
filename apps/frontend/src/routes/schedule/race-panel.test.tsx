@@ -132,6 +132,8 @@ describe('RacePanel', () => {
         stop({ kind: 'repair', repair: { certainty: 'confirmed', leftS: 245, optLeftS: null } }),
       ),
     ).toBe('Repair · confirmed · 4:05 repair left');
+    expect(stopTag(stop({ kind: 'tow', repair: null }))).toBe('Tow');
+    expect(stopTag(stop({ kind: 'ordinary', repair: null }))).toBe('Stop');
   });
 
   describe('correcting a stop (Docs/Specs/schedule-corrections.md §3)', () => {

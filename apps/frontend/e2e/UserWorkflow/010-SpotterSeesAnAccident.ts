@@ -23,7 +23,7 @@ const race = SCHEDULES.liveOnPlan;
 const recording = process.env.E2E_RECORD === '1';
 const RECORDINGS = path.join(import.meta.dirname, '..', '..', 'e2e-recordings');
 const VIEWPORT = { width: 1440, height: 900 };
-/** The accident's phases (the simulator's defaults), and the slack for a push to reach the page. */
+/** The accident's phases (the simulator's defaults: stopped 5 s, tow 20 s), and the slack for a push to reach the page. */
 const PHASE_MS = 30_000;
 
 let drive: RunningDrive | undefined;
@@ -125,7 +125,8 @@ export const SpotterSeesAnAccidentSuite: TestSuite = {
         "The Spotter marks our car off track, and the Incident panel takes Now and Next's place, naming the driver",
       test: async ({ page }) => {
         const id = await scheduleIdOf(page.request, race.name);
-        // The 60 s repair stop counts as a repair over 50 s; Bathurst's routine stops (40 to 48 s) stay routine.
+        // The game's repair time (60 s) is over 50 s, so the stop counts as a repair; Bathurst's routine stops (40 to 48 s)
+        // stay routine. The stop itself is longer: the car is in its stall for the tow wait as well.
         await setRepairThreshold(page.request, id, 50);
         const lapsBefore = lapsCompletedOf(await actualsOf(page.request, id));
         const { raceEnd } = await forecastOf(page.request, id);
@@ -165,6 +166,9 @@ export const SpotterSeesAnAccidentSuite: TestSuite = {
       expectedOutcome:
         'The Tow tile is the phase under way, the forecast row is hatched red from the crash, and the Spotter marks our car TOW',
       test: async () => {
+        // iRacing puts the car straight into its stall (surface 1) with the tow time counting down there. The Spotter
+        // reads that from the field arrays, as it would for any car (Docs/Specs/inferred-tow-detection.md): TOW from the
+        // arrival until the car leaves the stall. The confirmed tow, from `PlayerCarTowTime`, is what the Tow tile shows.
         await Promise.all([
           expect(ourCar()).toContainText('TOW', { timeout: PHASE_MS }),
           expect(tile('Tow')).toHaveAttribute('aria-current', 'step', { timeout: PHASE_MS }),
@@ -185,12 +189,12 @@ export const SpotterSeesAnAccidentSuite: TestSuite = {
     {
       action: 'The car is repaired in its pit stall',
       expectedOutcome:
-        "The Repair tile is under way with the game's time left, Back on track gives an expected time, the race stays on plan, and the Spotter marks our car PIT",
+        "The Repair tile is under way with the game's time left, Back on track gives an expected time, the race stays on plan, and the Spotter still marks our car TOW",
       test: async () => {
-        await Promise.all([
-          expect(ourCar()).toContainText('PIT', { timeout: PHASE_MS }),
-          expect(tile('Repair')).toHaveAttribute('aria-current', 'step', { timeout: PHASE_MS }),
-        ]);
+        // The repair starts when the tow ends, with the car still in its stall: the Repair tile, not the Spotter's TOW,
+        // tells the phases apart. The Spotter reads PIT once the car leaves the stall.
+        await expect(tile('Repair')).toHaveAttribute('aria-current', 'step', { timeout: PHASE_MS });
+        await expect(ourCar()).toContainText('TOW');
         await expect(tile('Repair')).toContainText("left, from the game's repair time");
         await expect(tile('Back on track')).toContainText('~');
         // The stop holds Jordan's slot open: the next slot does not start at the pit entry.
@@ -202,7 +206,8 @@ export const SpotterSeesAnAccidentSuite: TestSuite = {
       expectedOutcome:
         'The incident has ended under the threshold, so the race stays on plan and Now and Next come back; the forecast row keeps the incident marked',
       test: async () => {
-        await expect(incident()).toHaveCount(0, { timeout: 90_000 });
+        // The car leaves its stall and drives down pit road (16 s) after the repair.
+        await expect(incident()).toHaveCount(0, { timeout: 120_000 });
         await expect(schedule.getByRole('region', { name: 'Now', exact: true })).toBeVisible();
         await expect(incidentMark()).toHaveCount(markedBefore + 1);
         // The incident is a block in the row's sequence, with the slot cut around it: nothing overlaps.

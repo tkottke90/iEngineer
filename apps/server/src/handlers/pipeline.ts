@@ -1,4 +1,8 @@
 import { Router, type Request, type RequestHandler, type Response } from 'express';
+import { z } from 'zod';
+import { BadRequestError } from '../errors/http.js';
+import { RepairClearError } from '../errors/repair-clear-error.js';
+import { requireSession, SessionNotFound } from '../entities/session-access.js';
 import { requireAnalysedView, viewOf } from '../live-viewers.js';
 import { contextOf } from '../sessions.js';
 import type { SessionContext } from '../entities/session-context.js';
@@ -22,6 +26,62 @@ export const getStrategy: RequestHandler = (req, res) => {
   const analysis = context.pipeline.analysisOf(viewOf(res).carIdx);
   if (!analysis) return void res.status(404).json({ message: 'No telemetry from this car' });
   res.json(analysis.strategy.snapshot());
+};
+
+const ClearTarget = z.object({
+  sessionKey: z.string().min(1).max(64),
+  carIdx: z.number().int().min(0).max(1023),
+});
+
+/**
+ * A spotter clears the repair time held for the car, because they know the repair was done (Docs/Specs/hold-repair-time.md
+ * §3). Only the caller's own car, as the laps route; the clear is a race event, so who did it and what it was last.
+ */
+export const clearHeldRepair: RequestHandler = async (req, res) => {
+  // The page names the car it shows: the caller's REST view cannot know which of their live schedules the socket picked.
+  const target = ClearTarget.safeParse(req.body);
+  if (!target.success) throw new BadRequestError('Name the session and the car to clear');
+  const { sessionKey, carIdx } = target.data;
+  const access = await requireSession(req, sessionKey);
+  // Another team's car answers as missing, like a session the caller cannot see.
+  if (access.cars !== 'all' && !access.cars.has(carIdx)) throw new SessionNotFound();
+  const context = contextOf(req.app, { sessionKey, carIdx });
+  const analysis = context?.pipeline.analysisOf(carIdx);
+  const sessionId = context?.race.getSnapshot().session?.sessionId;
+  if (!analysis || !sessionId) throw new SessionNotFound();
+
+  const now = Date.now();
+  // While the game reports it the next frame would put it back: there is nothing to clear by hand.
+  if (analysis.strategy.reportingRepair(now))
+    throw new RepairClearError('repair_reported', 'The game is reporting the repair time');
+  const cleared = analysis.strategy.clearHeldRepair(now);
+  if (!cleared) throw new RepairClearError('nothing_held', 'No repair time is held for this car');
+
+  const live = analysis.frames().live;
+  await req.app.raceEvents
+    .publish(
+      {
+        type: 'hero:repair_cleared',
+        sessionId,
+        carIdx,
+        sessionTime: live?.sessionTime ?? null,
+        lapNumber: live?.lapCompleted ?? null,
+        lapDistPct: live?.lapDistPct ?? null,
+        payload: {
+          userId: req.user?.id ?? null,
+          name: req.user?.displayName ?? null,
+          clearedS: cleared.leftS,
+          optClearedS: cleared.optLeftS,
+          seenAt: cleared.seenAt,
+        },
+      },
+      sessionId,
+      now,
+    )
+    .catch((error: unknown) =>
+      req.logger?.warn('Repair clear event not published', { error: String(error) }),
+    );
+  res.json({ cleared: { leftS: cleared.leftS, optLeftS: cleared.optLeftS } });
 };
 
 /** The caller's view of the race state, from memory (the Redis snapshot is written for outside readers). */
@@ -66,6 +126,7 @@ export interface PipelineRouterDeps {
 export function createPipelineRouter({ requireUser, requireLive }: PipelineRouterDeps): Router {
   const router = Router();
   router.get('/strategy', requireUser, requireLive, requireAnalysedView, getStrategy);
+  router.post('/strategy/repair/clear', requireUser, clearHeldRepair);
   router.get('/race-state', requireUser, requireLive, getRaceState);
   router.get('/fuel-model', requireUser, requireLive, requireAnalysedView, getFuelModel);
   router.get('/tire-model', requireUser, requireLive, requireAnalysedView, getTireModel);

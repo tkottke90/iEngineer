@@ -28,6 +28,7 @@ import {
   UNKNOWN,
   type Tone,
 } from './driver-view.utils';
+import { ClearRepair } from './clear-repair';
 import { LapHistory } from './lap-history';
 import {
   estimateLine,
@@ -60,11 +61,11 @@ const TONE_CLASS: Record<PlanTone, string> = {
 interface PlanBodyProps {
   race: ReadonlySignal<RaceState | null>;
   strategy: ReadonlySignal<StrategySnapshot | null>;
+  /** The followed session and car (`live:scope`): the Laps tab's, and what a clear of the held repair names. */
+  scope: ReadonlySignal<LiveScope | null>;
 }
 
 interface PitPlanProps extends PlanBodyProps {
-  /** The followed session and car (`live:scope`), for the Laps tab. */
-  scope: ReadonlySignal<LiveScope | null>;
   connection: ReadonlySignal<SocketStatus>;
   class?: string;
   /** Tests pass their own; otherwise one is made for the plate's lifetime. */
@@ -192,7 +193,7 @@ export function PitPlan({
         hidden={current !== 'plan'}
         class={PANEL}
       >
-        <PlanBody race={race} strategy={strategy} />
+        <PlanBody race={race} strategy={strategy} scope={scope} />
       </div>
       {current === 'laps' && (
         <div role="tabpanel" id="pit-panel-laps" aria-labelledby="pit-tab-laps" class={PANEL}>
@@ -207,7 +208,7 @@ export function PitPlan({
 const PANEL = 'lg:min-h-0 lg:flex-1 lg:overflow-y-auto';
 
 /** Our stop plan and what pitting now would cost (Docs/Specs/race-control-pit-plan.md): the Plan tab. */
-function PlanBody({ race, strategy }: PlanBodyProps) {
+function PlanBody({ race, strategy, scope }: PlanBodyProps) {
   const track = useComputed(() => race.value?.session?.trackName ?? 'unknown');
   // The plate renders rarely (only when a section appears or goes), so this read is not per push.
   const stored = useSignal<StoredLoss>(readStoredLoss(track.peek()));
@@ -274,7 +275,14 @@ function PlanBody({ race, strategy }: PlanBodyProps) {
   );
   const menu = useComputed(() => (strategy.value ? menuLine(strategy.value.pit.service) : ''));
   const check = useComputed(() => (strategy.value ? (menuCheck(strategy.value) ?? '') : ''));
-  const repairs = useComputed(() => (strategy.value ? repairLine(strategy.value.pit.service) : ''));
+  const held = useComputed(() => strategy.value?.pit.heldRepair ?? null);
+  // The repair time shows while it is held, though the menu around it, and the whole plan, is gone with the driver out of the car.
+  const repairsShown = useComputed(() => menuShown.value || held.value !== null);
+  const repairs = useComputed(() =>
+    strategy.value
+      ? repairLine(strategy.value.pit.service, held.value, strategy.value.computedAt)
+      : '',
+  );
   const last = useComputed(() =>
     strategy.value ? (lastStopLine(strategy.value.pit.lastStop) ?? '') : '',
   );
@@ -298,6 +306,12 @@ function PlanBody({ race, strategy }: PlanBodyProps) {
     return (
       <>
         <Muted>No pit plan: {NO_TELEMETRY.toLowerCase()}.</Muted>
+        {held.value && (
+          <p class="mt-1 mb-0 text-sm">
+            {repairs}
+            <ClearRepair held={held} scope={scope} />
+          </p>
+        )}
       </>
     );
   }
@@ -324,7 +338,12 @@ function PlanBody({ race, strategy }: PlanBodyProps) {
           {hasCheck.value && <span class="font-semibold text-warning-500"> · {check}</span>}
         </p>
       )}
-      {menuShown.value && <p class="mt-1 mb-0 text-sm">{repairs}</p>}
+      {repairsShown.value && (
+        <p class="mt-1 mb-0 text-sm">
+          {repairs}
+          <ClearRepair held={held} scope={scope} />
+        </p>
+      )}
       <Workings rec={rec} />
 
       <FuelSection strategy={strategy} prompt={needsSetting} />

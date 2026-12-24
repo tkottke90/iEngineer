@@ -236,6 +236,7 @@ describe('schedule routes', () => {
         { target: 'stint', key: '7', field: 'slot', value: 5 },
         { target: 'period', key: '7', field: 'spotter', value: 3 },
         { target: 'stop', key: STOP, field: 'kind', value: 'driver_change' },
+        { target: 'stop', key: STOP, field: 'kind', value: 'tow' },
         { target: 'stop', key: STOP, field: 'repair', value: false },
       ]) {
         expect((await put(body)).status, JSON.stringify(body)).to.equal(200);

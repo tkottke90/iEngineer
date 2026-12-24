@@ -36,6 +36,8 @@ The incident card in Race Control's Schedule view is a grey plate with a list of
 | Repair            | `inc.repair` | Its duration, `30:00`                           | "21:00 left, from the game's repair time" while time is left, else "From the game's repair time" |
 | Back on track     | Always       | `15:32` once ended, `~15:32` expected, else `—` | "32 min off track in total" when an end or an expected end is known, else "Not known yet"        |
 
+A tow where the game reported no repair time has a Tow tile and no Repair tile: its stay in the stall is a tow stop, not a repair (`Docs/Specs/tow-stop-kind.md`).
+
 "Off track in total" runs from the start to the end, else to the expected end, rounded to whole minutes.
 
 **The active tile:** while the incident runs, the last tile of Detected, Tow and Repair that shows is lit: red border, red stripes (`repeating-linear-gradient` at 135°, `danger-500` at 22% and 8%), label and caption in the light red. It carries `aria-current="step"`. Once the incident has ended, none is lit.
@@ -83,17 +85,21 @@ The threshold's ratio for colouring is the plan state's `running.ofThreshold` wh
 
 ### 3.1 The simulator
 
-`scripts/simulate-session.mjs` gains `--accident-lap N` and `--accident-pct P` [0.5]: `P` of the way through lap N driven, the player's car plays out an accident, at real time whatever `--speed` is, while the other cars race on.
+`scripts/simulate-session.mjs` gains `--accident-lap N` and `--accident-pct P` [0.5]: `P` of the way through lap N driven, the player's car plays out an accident, at real time whatever `--speed` is, while the other cars race on. The sequence is what iRacing sent in the staged runs (`Docs/Research/crash-telemetry.md`, checked against `fixtures/crash-telemetry/` by `scripts/accident-scenario.test.mjs`); it lives in `scripts/lib/accident-scenario.mjs`, which `Docs/Specs/crash-fixtures-and-simulator.md` describes. The default kind, `tow`:
 
-| Phase    | Lasts                 | Published                                                                                             |
-| -------- | --------------------- | ----------------------------------------------------------------------------------------------------- |
-| Accident | An instant            | `PlayerCarMyIncidentCount`, `PlayerCarTeamIncidentCount` and `PlayerCarDriverIncidentCount` rise by 4 |
-| Stopped  | `--stopped-s` [5]     | `Speed` 0, the car's `LapDistPct` held, its `TrackSurface` 0 (off track)                              |
-| Tow      | `--tow-s` [20]        | `PlayerCarTowTime` counting down from `--tow-s`; the car's `TrackSurface` -1 (not in the world)       |
-| Repair   | `--repair-s` [40]     | In its pit stall: on pit road, `TrackSurface` 1, `PitRepairLeft` counting down from `--repair-s` to 0 |
-| Rejoin   | The rest of the drive | Leaves pit road and drives on at its lap time                                                         |
+| Phase    | Lasts                 | Published                                                                                                                                           |
+| -------- | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Accident | An instant            | `PlayerCarMyIncidentCount`, `PlayerCarTeamIncidentCount` and `PlayerCarDriverIncidentCount` rise by 4                                               |
+| Stopped  | `--stopped-s` [5]     | `Speed` 0, the car's `LapDistPct` held, its `TrackSurface` 0 (off track)                                                                            |
+| Tow      | `--tow-s` [20]        | In its pit stall at once (`TrackSurface` -1 for 0.2 s, then 1; on pit road, `PlayerCarInPitStall`), `PlayerCarTowTime` counting down from `--tow-s` |
+| Repair   | `--repair-s` [40]     | `PitstopActive` on, `PitRepairLeft` counting down from `--repair-s` to 0, `PitOptRepairLeft` held at `--opt-repair-s`                               |
+| Optional | `--opt-repair-s` [0]  | `PitOptRepairLeft` counting down to 0                                                                                                               |
+| Leaving  | 0.8 s, then 15 s      | The stall flag goes off, then `TrackSurface` 2 on pit road                                                                                          |
+| Rejoin   | The rest of the drive | `TrackSurface` 3, driving on at its lap time                                                                                                        |
 
-The stop at the contact (stopped within 10 s of the rise) is what makes it a contact incident; the tow and the repair stop join it (`Docs/Specs/schedule-off-plan.md` §1). The header comment lists the new options. `e2e/Utilities/simulator.ts`'s `Drive` gains `accidentLap`, `accidentPct`, `stoppedS`, `towS` and `repairS`.
+`--accident-kind tow-no-repair` leaves out the repair; `drive-in` has the car drive to the pits (surface 2, then 1) with the repair starting in the stall. `--leave-car-at S --leave-car-s D` has the driver out of the car for `D` seconds: `IsOnTrack` goes false and a second later the Car-scope fields stop, the counters running on unseen.
+
+The stop at the contact (stopped within 10 s of the rise) is what makes it a contact incident; the tow and the repair stop join it (`Docs/Specs/schedule-off-plan.md` §1). Because the car is on pit road for the tow wait, the pit stop now begins at the tow. The Spotter marks the car TOW from its arrival in the stall until it leaves it, the repair included (`Docs/Specs/inferred-tow-detection.md`), then PIT down pit road. The header comment lists the options. `e2e/Utilities/simulator.ts`'s `Drive` has `accidentLap`, `accidentKind`, `accidentPct`, `stoppedS`, `towS`, `repairS`, `optRepairS`, `leaveCarAt` and `leaveCarS`.
 
 ### 3.2 The suite
 
@@ -107,7 +113,7 @@ Steps:
 
 1. **The car crashes.** The Incident panel takes Now and Next's place; its title names Jordan Hayes; the Detected tile shows, its caption saying the incident count rose. The Spotter's Around us shows our car as OFF or STP.
 2. **It is towed.** The Tow tile shows and is active (`aria-current="step"`). The Spotter shows car 7 as TOW.
-3. **It is repaired in the pits.** The Repair tile shows and is active, with time left; Back on track shows an expected time. The Spotter shows car 7 as PIT.
+3. **It is repaired in the pits.** The Repair tile shows and is active, with time left; Back on track shows an expected time. The Spotter still shows car 7 as TOW: it is in its stall until the repair is done.
 4. **It rejoins.** Once the car is back at race pace the incident has ended. Its cost (a little over a minute) is under the 10 min threshold and the schedule is on plan, so the card gives way to Now and Next (`shownIncident`).
 
 The ended card (no tile lit, "Cost" without "so far") is covered by the developer tests: on plan, an ended incident does not show.

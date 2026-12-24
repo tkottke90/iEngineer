@@ -67,6 +67,8 @@ export interface ActualsInput {
       enteredAt: string;
       /** The game's repair time left now: what the panel shows, and when the car is expected back. */
       repairLeftS: number | null;
+      /** `repairLeftS` is an estimate counted down from the last reading: the game is not reporting it (the driver left the car). */
+      repairEstimated?: boolean;
       /** The most repair time the game showed during this stop: what classes it as a repair (RT3). */
       repairPeakS?: number | null;
     } | null;
@@ -189,7 +191,7 @@ export interface ActualPeriod {
   }[];
 }
 
-export const ACTUAL_STOP_KINDS = ['ordinary', 'driver_change', 'repair'] as const;
+export const ACTUAL_STOP_KINDS = ['ordinary', 'driver_change', 'repair', 'tow'] as const;
 export type ActualStopKind = (typeof ACTUAL_STOP_KINDS)[number];
 
 export interface ActualStop {
@@ -204,6 +206,8 @@ export interface ActualStop {
     certainty: 'confirmed' | 'probable';
     leftS: number | null;
     optLeftS: number | null;
+    /** `leftS` is an estimate counted down from the game's last repair time, not a reading. Set only when true. */
+    estimated?: boolean;
   } | null;
   change: { from: ActualDriver | null; to: ActualDriver | null } | null;
   /** Its kind was set, or its repair cleared, by hand (RT8). */
@@ -224,7 +228,13 @@ export interface ActualIncident {
   /** The stint it came in, and how far into it. */
   stint: { no: number; minutesIn: number; lap: number | null } | null;
   tow: { durationS: number; confirmed: boolean } | null;
-  repair: { stopEnteredAt: string; durationS: number; leftS: number | null } | null;
+  repair: {
+    stopEnteredAt: string;
+    durationS: number;
+    leftS: number | null;
+    /** `leftS` is an estimate (see `ActualStop.repair`). Set only when true. */
+    estimated?: boolean;
+  } | null;
   /** While running: when the game's repair time left says the car is back. */
   expectedBackAt: string | null;
 }
@@ -270,6 +280,9 @@ const HOLD_ENTRY_S = 10;
 /** How long after a repair stop's exit its period is held running, waiting for the next stint's record. */
 const HOLD_EXIT_S = 60;
 
+/** A stop the same driver drives out of carries their period on (T13). */
+const carriesPeriodOn = (kind: ActualStopKind | undefined) => kind === 'repair' || kind === 'tow';
+
 const ms = (iso: string) => Date.parse(iso);
 const seconds = (from: string, to: string) => Math.max(0, (ms(to) - ms(from)) / 1000);
 
@@ -311,6 +324,13 @@ export function actualsOf(input: ActualsInput): ScheduleActuals {
     return found?.driverId ?? null;
   };
 
+  /** A towed car waits in its stall, which is a pit stop: one that meets a tow (RT11). */
+  const overlapsTow = (enteredAt: string, exitedAt: string | null) =>
+    input.tows.some(
+      (t) =>
+        ms(t.startedAt) <= ms(exitedAt ?? input.now) && ms(enteredAt) <= ms(t.endedAt ?? input.now),
+    );
+
   /** A stop's kind set, or its repair cleared, by hand (RT8): overrides detection. */
   const correctedStop = (stop: ActualStop): ActualStop => {
     const kind = correction('stop', stop.enteredAt, 'kind');
@@ -319,7 +339,8 @@ export function actualsOf(input: ActualsInput): ScheduleActuals {
     const out = { ...stop };
     if (cleared) {
       out.repair = null;
-      if (out.kind === 'repair') out.kind = 'ordinary';
+      if (out.kind === 'repair')
+        out.kind = overlapsTow(stop.enteredAt, stop.exitedAt) ? 'tow' : 'ordinary';
     }
     if (kind) {
       out.kind = kind.value as ActualStopKind;
@@ -327,6 +348,7 @@ export function actualsOf(input: ActualsInput): ScheduleActuals {
         out.repair = { certainty: 'confirmed', leftS: null, optLeftS: null };
       }
       if (out.kind !== 'driver_change') out.change = null;
+      if (out.kind === 'tow' || out.kind === 'ordinary') out.repair = null;
     }
     const latest = [kind, cleared]
       .filter((c): c is ActualsCorrectionInput => c !== undefined)
@@ -352,13 +374,17 @@ export function actualsOf(input: ActualsInput): ScheduleActuals {
       // The time left counts down during the repair; the most the game showed classes the stop (RT3).
       const repairPeakS = livePit ? (livePit.repairPeakS ?? livePit.repairLeftS) : s.repairLeftS;
       const durationS = open ? seconds(s.enteredAt, input.now) : (s.durationS ?? 0);
+      const towed = overlapsTow(s.enteredAt, s.exitedAt);
+      // The game reported no repair time all stay: a long stop in a tow is the tow wait, not a repair (RT11).
       const repaired =
-        durationS > input.repairThresholdS || (repairPeakS ?? 0) > input.repairThresholdS;
+        (durationS > input.repairThresholdS && !(towed && repairPeakS === 0)) ||
+        (repairPeakS ?? 0) > input.repairThresholdS;
       const repair = repaired
         ? {
             certainty: (repairPeakS ?? 0) > 0 ? ('confirmed' as const) : ('probable' as const),
             leftS: repairLeftS,
             optLeftS: s.optRepairLeftS,
+            ...(livePit?.repairEstimated ? { estimated: true } : {}),
           }
         : null;
       // The occupant changes at the exit (the session YAML lags a swap, so the tracker places it there).
@@ -370,7 +396,7 @@ export function actualsOf(input: ActualsInput): ScheduleActuals {
         enteredAt: s.enteredAt,
         exitedAt: s.exitedAt,
         durationS,
-        kind: changed ? 'driver_change' : repair ? 'repair' : 'ordinary',
+        kind: changed ? 'driver_change' : repair ? 'repair' : towed ? 'tow' : 'ordinary',
         repair,
         change: changed ? { from: driverOf(before), to: driverOf(after) } : null,
         manual: null,
@@ -382,19 +408,22 @@ export function actualsOf(input: ActualsInput): ScheduleActuals {
   if (inPit && !stops.some((s) => s.enteredAt === inPit.enteredAt)) {
     const durationS = seconds(inPit.enteredAt, input.now);
     const repairPeakS = inPit.repairPeakS ?? inPit.repairLeftS;
+    const towed = overlapsTow(inPit.enteredAt, null);
     const repaired =
-      durationS > input.repairThresholdS || (repairPeakS ?? 0) > input.repairThresholdS;
+      (durationS > input.repairThresholdS && !(towed && repairPeakS === 0)) ||
+      (repairPeakS ?? 0) > input.repairThresholdS;
     stops.push({
       lap: null,
       enteredAt: inPit.enteredAt,
       exitedAt: null,
       durationS,
-      kind: repaired ? 'repair' : 'ordinary',
+      kind: repaired ? 'repair' : towed ? 'tow' : 'ordinary',
       repair: repaired
         ? {
             certainty: (repairPeakS ?? 0) > 0 ? 'confirmed' : 'probable',
             leftS: inPit.repairLeftS,
             optLeftS: null,
+            ...(inPit.repairEstimated ? { estimated: true } : {}),
           }
         : null,
       change: null,
@@ -437,7 +466,7 @@ export function actualsOf(input: ActualsInput): ScheduleActuals {
     const stop = prev ? stopBetween(prev, stint) : undefined;
     const carriesOn =
       prev !== undefined &&
-      stop?.kind === 'repair' &&
+      carriesPeriodOn(stop?.kind) &&
       prev.driverId !== null &&
       prev.driverId === stint.driverId;
     if (carriesOn && !slotOf(stint)) last.push(stint);
@@ -511,7 +540,7 @@ export function actualsOf(input: ActualsInput): ScheduleActuals {
     lastPeriod.stintNos.at(-1) === stints.at(-1)?.no &&
     stops.some(
       (s) =>
-        s.kind === 'repair' &&
+        carriesPeriodOn(s.kind) &&
         Math.abs(ms(s.enteredAt) - ms(lastPeriod.endedAt!)) <= HOLD_ENTRY_S * 1000 &&
         (s.exitedAt === null || ms(input.now) - ms(s.exitedAt) < HOLD_EXIT_S * 1000),
     )
@@ -640,7 +669,12 @@ function incidentsOf(
         ? { durationS: (endOf(tow) - tow.start) / 1000, confirmed: tow.tow.confirmed }
         : null,
       repair: repair
-        ? { stopEnteredAt: repair.enteredAt, durationS: repair.durationS, leftS }
+        ? {
+            stopEnteredAt: repair.enteredAt,
+            durationS: repair.durationS,
+            leftS,
+            ...(repair.repair?.estimated ? { estimated: true } : {}),
+          }
         : null,
       expectedBackAt:
         open && repair && repair.exitedAt === null && leftS !== null

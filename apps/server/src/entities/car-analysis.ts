@@ -73,7 +73,7 @@ export class CarAnalysis {
   constructor(private readonly deps: CarAnalysisDeps) {
     this.carIdx = deps.carIdx;
     this.strategy = new StrategyEngine(
-      { fuelModel: this.fuelModel, safetyMarginLaps: deps.safetyMarginLaps },
+      { fuelModel: this.fuelModel, safetyMarginLaps: deps.safetyMarginLaps, carIdx: deps.carIdx },
       { onLap: (lap) => this.onLap(lap), onPitStop: (stop) => this.onPitStop(stop) },
     );
     this.liveProcessor = new LiveProcessor(deps.race, deps.events, deps.carIdx);

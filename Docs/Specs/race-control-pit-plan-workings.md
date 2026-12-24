@@ -56,10 +56,13 @@ Under the menu line, shown whenever the menu line is (`menuKnown`).
 
 | `repairLeft` | `optRepairLeft` | The line                         |
 | ------------ | --------------- | -------------------------------- |
-| 200          | 35              | `Repairs: 3:20 · +0:35 optional` |
+| 200          | 35              | `Repairs: 3:20 · +35 s optional` |
 | 45           | 0 or null       | `Repairs: 45 s`                  |
-| 0 or null    | 35              | `Repairs: none · +0:35 optional` |
-| 0 or null    | 0 or null       | `Repairs: none`                  |
+| 0 or null    | 35              | `Repairs: none · +35 s optional` |
+| 0            | 0               | `Repairs: none`                  |
+| null         | null            | `Repairs: not known`             |
+
+While the driver is out of the car the game reports neither, and the held repair time stands in (`Docs/Specs/hold-repair-time.md` §2), shown even though the rest of the menu is gone: `Repairs: ~8:10 · +18 s optional (estimated, last seen 2:10 ago)`, or `Repairs: required done · +13 s optional (estimated, …)`, or `Repairs: should be done (last seen 6:00 ago)` when the estimate has run out. A **Clear** button follows it for a signed-in user, with a question first; it records who cleared it in the Events feed (under Trouble & flags).
 
 A time is `m:ss` from a minute up, and `N s` below one, rounded to the second.
 

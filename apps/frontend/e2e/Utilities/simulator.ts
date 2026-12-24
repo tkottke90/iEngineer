@@ -58,14 +58,23 @@ export interface Drive {
   /** Seconds of required and of optional repairs in the pit menu, for the whole drive [0]. */
   repairLeftS?: number;
   optRepairLeftS?: number;
-  /** A crash on this lap driven: stopped off track, towed, repaired in the stall (real time). */
+  /**
+   * A crash on this lap driven (real time): stopped off track, towed to its stall (the tow time counts down there), then
+   * repaired in the stall, as iRacing sent it in the staged runs (fixtures/crash-telemetry/).
+   */
   accidentLap?: number;
+  /** `tow` [the default], `tow-no-repair`, or `drive-in` (the car drives to the pits and is repaired in the stall). */
+  accidentKind?: 'tow' | 'tow-no-repair' | 'drive-in';
   /** How far into the lap it comes, 0 to 1 [0.5]. */
   accidentPct?: number;
-  /** The accident's phases, in seconds [5, 20, 40]. */
+  /** The accident's phases, in seconds [5, 20, 40, 0]. The optional repair follows the repair. */
   stoppedS?: number;
   towS?: number;
   repairS?: number;
+  optRepairS?: number;
+  /** The driver leaves the car `leaveCarAt` seconds after the crash, for `leaveCarS`: the Car-scope fields stop. */
+  leaveCarAt?: number;
+  leaveCarS?: number;
   /**
    * Skip ahead in the repair, `skipAfterS` seconds into it: it jumps to `skipLeftS` left, and the server's clock moves
    * the same time. The suite moves the browser's clock when `skipped` resolves.
@@ -111,10 +120,14 @@ export function startDrive(drive: Drive): RunningDrive {
     ...optional('--repair-left', drive.repairLeftS),
     ...optional('--opt-repair-left', drive.optRepairLeftS),
     ...optional('--accident-lap', drive.accidentLap),
+    ...optional('--accident-kind', drive.accidentKind),
     ...optional('--accident-pct', drive.accidentPct),
     ...optional('--stopped-s', drive.stoppedS),
     ...optional('--tow-s', drive.towS),
     ...optional('--repair-s', drive.repairS),
+    ...optional('--opt-repair-s', drive.optRepairS),
+    ...optional('--leave-car-at', drive.leaveCarAt),
+    ...optional('--leave-car-s', drive.leaveCarS),
     ...optional('--skip-after-s', drive.skipAfterS),
     ...optional('--skip-left-s', drive.skipLeftS),
     ...(drive.skipAfterS ? [['--clock-url', CLOCK_URL]] : []),

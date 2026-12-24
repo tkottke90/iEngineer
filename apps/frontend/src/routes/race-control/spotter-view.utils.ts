@@ -1,5 +1,5 @@
 import type { CarState, CarStatus, HeroState, RaceEvent, RaceState } from '@iracing-engineer/types';
-import { formatElapsed, formatLapTime, UNKNOWN } from './driver-view.utils';
+import { formatElapsed, formatLapTime, formatRepair, UNKNOWN } from './driver-view.utils';
 
 const TROUBLE: ReadonlySet<CarStatus> = new Set(['off_track', 'stopped', 'slow', 'towing']);
 
@@ -328,7 +328,9 @@ const OUR_CAR_TYPES = new Set([
 
 /** The chip an event belongs to; null for internal events the feed never shows. */
 export function chipOf(type: string): EventChip | null {
+  // A spotter's clear is a team record, so it is on by default, with the trouble it answers.
   if (type.endsWith(':status_change') || type === 'hero:incident') return 'trouble';
+  if (type === 'hero:repair_cleared') return 'trouble';
   if (type.startsWith('session:')) return 'trouble';
   if (type.endsWith(':pit_entry') || type.endsWith(':pit_exit')) return 'pits';
   if (type.endsWith(':position_change')) return 'positions';
@@ -426,6 +428,15 @@ export function describeEvent(event: RaceEvent, race: RaceState | null): Describ
   const isUs = event.type.startsWith('hero:');
 
   if (SIMPLE[event.type]) return SIMPLE[event.type];
+
+  if (event.type === 'hero:repair_cleared') {
+    const left = (numberOr(p.clearedS) ?? 0) + (numberOr(p.optClearedS) ?? 0);
+    const who = typeof p.name === 'string' && p.name ? p.name : 'Someone';
+    return {
+      text: `${who} cleared the repair time (about ${formatRepair(left)} left)`,
+      tone: 'us',
+    };
+  }
 
   if (event.type.endsWith(':status_change')) {
     const to = p.to as CarStatus;

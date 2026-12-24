@@ -2,13 +2,16 @@ import type {
   CarState,
   FuelAnalysis,
   FuelSettings,
+  HeldRepairView,
   PitRecommendation,
   PitStopRecord,
   RaceState,
   ServiceState,
   StrategySnapshot,
 } from '@iracing-engineer/types';
-import { UNKNOWN } from './driver-view.utils';
+import { formatRepair, UNKNOWN } from './driver-view.utils';
+
+export { formatRepair };
 import { referenceLapTime, trackOffset } from './spotter-view.utils';
 
 // ---- Pit loss (Docs/Specs/race-control-pit-plan.md §2) ----
@@ -257,17 +260,31 @@ export function tyreCorners(tires: ServiceState['tiresRequested']): string | nul
   return asked.length === 0 ? 'no tyres' : asked.join(' ');
 }
 
-/** 200 → "3:20"; under a minute, 45 → "45 s". Rounded to the second. */
-export function formatRepair(seconds: number): string {
-  const whole = Math.round(seconds);
-  if (whole < 60) return `${whole} s`;
-  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
-}
-
-/** "Repairs: 3:20 · +0:35 optional", or "Repairs: none" with nothing required. */
-export function repairLine(service: ServiceState): string {
+/**
+ * "Repairs: 3:20 · +35 s optional", "Repairs: none" for a reported 0, "Repairs: not known" when the game is not reporting
+ * them. While the driver is out of the car the held repair time, counted down from the last reading, stands in:
+ * "Repairs: ~3:20 · +35 s optional (estimated, last seen 2:10 ago)" (Docs/Specs/hold-repair-time.md §2). `computedAt` is
+ * the snapshot's clock, so the age needs none of the browser's.
+ */
+export function repairLine(
+  service: ServiceState,
+  held: HeldRepairView | null = null,
+  computedAt: number | null = null,
+): string {
+  if (held) {
+    const seen =
+      computedAt === null ? null : formatRepair(Math.max(0, computedAt - held.seenAt) / 1000);
+    const required = Math.round(held.leftS) > 0;
+    const optional = Math.round(held.optLeftS) > 0;
+    if (!required && !optional)
+      return `Repairs: should be done${seen === null ? '' : ` (last seen ${seen} ago)`}`;
+    const head = required ? `~${formatRepair(held.leftS)}` : 'required done';
+    const tail = optional ? ` · +${formatRepair(held.optLeftS)} optional` : '';
+    return `Repairs: ${head}${tail} (estimated${seen === null ? '' : `, last seen ${seen} ago`})`;
+  }
   const required = service.repairLeft;
   const optional = service.optRepairLeft;
+  if (required === null && optional === null) return 'Repairs: not known';
   const line = `Repairs: ${required !== null && required > 0 ? formatRepair(required) : 'none'}`;
   return optional !== null && optional > 0 ? `${line} · +${formatRepair(optional)} optional` : line;
 }

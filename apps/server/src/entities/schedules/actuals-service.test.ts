@@ -229,7 +229,12 @@ describe('ScheduleActualsService', () => {
   /** The live session with the team's car on or off pit road, and its strategy engine's stops. */
   const liveContext = (
     onPitRoad: boolean,
-    strategy: { repairLeft?: number; openPit?: unknown; lastPitStop?: unknown },
+    strategy: {
+      repairLeft?: number;
+      heldRepair?: { leftS: number; optLeftS: number };
+      openPit?: unknown;
+      lastPitStop?: unknown;
+    },
   ) =>
     ({
       key: '9001:2',
@@ -237,7 +242,12 @@ describe('ScheduleActualsService', () => {
         cars: { occupantId: () => '1002' },
         analysisOf: () => ({
           strategy: {
-            snapshot: () => ({ pit: { service: { repairLeft: strategy.repairLeft ?? null } } }),
+            snapshot: () => ({
+              pit: {
+                service: { repairLeft: strategy.repairLeft ?? null },
+                heldRepair: strategy.heldRepair ?? null,
+              },
+            }),
             openPit: () => strategy.openPit ?? null,
             lastPitStop: () => strategy.lastPitStop ?? null,
           },
@@ -259,6 +269,29 @@ describe('ScheduleActualsService', () => {
     const actuals = await service.actualsFor(4, TOM);
     expect(actuals.stops.at(-1)).to.deep.include({ exitedAt: null, kind: 'repair' });
     expect(actuals.stops.at(-1)!.repair).to.deep.include({ certainty: 'confirmed', leftS: 30 });
+  });
+
+  it(`should count the held repair time as the time left while the driver is out of the car ${TestTypes.ORCHESTRATION}`, async () => {
+    answer({
+      'FROM sessions': [{ session_key: '9001:2' }],
+      "type LIKE '%:pit_entry'": [{ ts: at(199), type: 'hero:pit_entry' }],
+    });
+    // The game is not reporting (no repairLeft); the engine holds 95 s, counted down from its last reading.
+    context = liveContext(true, {
+      heldRepair: { leftS: 95, optLeftS: 18 },
+      openPit: { enteredAt: at(199).getTime(), repairLeft: 240 },
+    });
+    const actuals = await service.actualsFor(4, TOM);
+    expect(actuals.stops.at(-1)).to.deep.include({ exitedAt: null, kind: 'repair' });
+    // The peak that classes the stop is still the game's own: the estimate does not touch it.
+    expect(actuals.stops.at(-1)!.repair).to.deep.include({
+      certainty: 'confirmed',
+      leftS: 95,
+      estimated: true,
+    });
+    expect(actuals.incidents.at(-1)?.expectedBackAt).to.equal(
+      new Date(at(200).getTime() + 95_000).toISOString(),
+    );
   });
 
   it(`should keep the stop just recorded until the database has it ${TestTypes.ORCHESTRATION}`, async () => {

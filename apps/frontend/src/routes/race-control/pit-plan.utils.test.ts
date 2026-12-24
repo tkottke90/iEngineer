@@ -1,6 +1,7 @@
 import type {
   CarState,
   FuelAnalysis,
+  HeldRepairView,
   HeroState,
   LapRecord,
   PitRecommendation,
@@ -382,7 +383,54 @@ describe("the plan's workings", () => {
     expect(repairLine(service({ repairLeft: 0, optRepairLeft: 95 }))).toBe(
       'Repairs: none · +1:35 optional',
     );
-    expect(repairLine(service({ repairLeft: null, optRepairLeft: null }))).toBe('Repairs: none');
+    expect(repairLine(service({ repairLeft: 0, optRepairLeft: 0 }))).toBe('Repairs: none');
+  });
+
+  it('says the repairs are not known when the game is not reporting them, not that there are none', () => {
+    expect(repairLine(service({ repairLeft: null, optRepairLeft: null }))).toBe(
+      'Repairs: not known',
+    );
+  });
+
+  describe('with the repair time held while the driver is out of the car', () => {
+    const NOW = 1_000_000;
+    const held = (over: Partial<HeldRepairView> = {}): HeldRepairView => ({
+      leftS: 490,
+      optLeftS: 18,
+      seenLeftS: 600,
+      seenOptLeftS: 18,
+      seenAt: NOW - 130_000,
+      ...over,
+    });
+    const gone = service({ repairLeft: null, optRepairLeft: null });
+
+    it('gives the estimate, marked as one, with when the game last reported it', () => {
+      expect(repairLine(gone, held(), NOW)).toBe(
+        'Repairs: ~8:10 · +18 s optional (estimated, last seen 2:10 ago)',
+      );
+    });
+
+    it('leaves the optional repair out when none is left', () => {
+      expect(repairLine(gone, held({ optLeftS: 0 }), NOW)).toBe(
+        'Repairs: ~8:10 (estimated, last seen 2:10 ago)',
+      );
+    });
+
+    it('says the required repair is done while the optional one runs', () => {
+      expect(repairLine(gone, held({ leftS: 0, optLeftS: 13 }), NOW)).toBe(
+        'Repairs: required done · +13 s optional (estimated, last seen 2:10 ago)',
+      );
+    });
+
+    it('says it should be done when the estimate has run out, not that there are none', () => {
+      expect(repairLine(gone, held({ leftS: 0, optLeftS: 0, seenAt: NOW - 360_000 }), NOW)).toBe(
+        'Repairs: should be done (last seen 6:00 ago)',
+      );
+    });
+
+    it('leaves the age out without a snapshot time', () => {
+      expect(repairLine(gone, held())).toBe('Repairs: ~8:10 · +18 s optional (estimated)');
+    });
   });
 
   it('lists the assumptions as written, then the missing inputs', () => {

@@ -16,16 +16,26 @@
  *   heartbeat      once a second: entries seen on each telemetry stream in that
  *                  second and the last _ts, so a stopped or frozen stream shows
  *
- * It reads with plain XREAD from "$" and never joins a consumer group, so it
- * cannot take entries away from the hub.
+ * With --full it also records every telemetry entry, as published, for
+ * Docs/Specs/crash-telemetry-capture.md:
+ *   live_entry     one iracing:telemetry:live entry: its stream id and `fields`, every
+ *                  field with the SDK name and the wire encoding (arrays stay JSON strings)
+ *   session_entry  the same for iracing:telemetry:session
+ *   note           a line typed on stdin (only when stdin is a terminal)
+ * That is about 10 MB a minute. The *_entry lines make a recording the simulator can
+ * replay (`--fixture`), so they are written as read, with nothing decoded.
+ *
+ * It reads with plain XREAD from each stream's last entry at the start and never joins
+ * a consumer group, so it cannot take entries away from the hub.
  *
  * Usage:
- *   node scripts/record-session-events.mjs [--out FILE] [--redis-url URL]
+ *   node scripts/record-session-events.mjs [--out FILE] [--redis-url URL] [--full]
  *   (default FILE: session-record-<timestamp>.jsonl, default URL: $REDIS_URL or
  *   redis://localhost:6379). Stop with Ctrl+C.
  */
 import Redis from 'ioredis';
 import { createWriteStream } from 'node:fs';
+import { createInterface } from 'node:readline';
 
 const args = process.argv.slice(2);
 const opt = (name, def) => {
@@ -33,6 +43,7 @@ const opt = (name, def) => {
   return i === -1 ? def : args[i + 1];
 };
 const REDIS_URL = opt('redis-url', process.env.REDIS_URL ?? 'redis://localhost:6379');
+const full = args.includes('--full');
 const outFile = opt(
   'out',
   `session-record-${new Date().toISOString().replace(/[:.]/g, '-')}.jsonl`,
@@ -93,6 +104,7 @@ function onConnection(id, f) {
 function onSession(id, f) {
   seen.session++;
   lastTs.session = f._ts ?? null;
+  if (full) write({ kind: 'session_entry', id, fields: f });
   const pit = tryJson(f.CarIdxOnPitRoad);
   if (!Array.isArray(pit)) return;
   const laps = tryJson(f.CarIdxLapCompleted) ?? [];
@@ -114,6 +126,7 @@ function onSession(id, f) {
 function onLive(id, f) {
   seen.live++;
   lastTs.live = f._ts ?? null;
+  if (full) write({ kind: 'live_entry', id, fields: f });
   for (const name of LIVE_WATCH) {
     if (!(name in f)) continue;
     const v = f[name];
@@ -150,7 +163,13 @@ const heartbeat = setInterval(() => {
 
 async function main() {
   const names = Object.values(STREAMS);
-  const ids = names.map(() => '$');
+  // Each stream's last id now, not "$": a "$" that is passed again after a read that returned
+  // nothing for that stream means "from this call", and skips what arrived in between.
+  const ids = [];
+  for (const name of names) {
+    const [last] = await redis.xrevrange(name, '+', '-', 'COUNT', 1);
+    ids.push(last ? last[0] : '0-0');
+  }
   let host = REDIS_URL;
   try {
     const u = new URL(REDIS_URL);
@@ -158,8 +177,14 @@ async function main() {
   } catch {
     /* keep as given */
   }
-  write({ kind: 'start', redis: host, streams: names, watching: LIVE_WATCH });
-  console.log(`recording to ${outFile} (Ctrl+C to stop)`);
+  write({ kind: 'start', redis: host, streams: names, watching: LIVE_WATCH, full });
+  console.log(`recording${full ? ' every entry' : ''} to ${outFile} (Ctrl+C to stop)`);
+  if (full && process.stdin.isTTY) {
+    createInterface({ input: process.stdin }).on('line', (text) => {
+      if (text.trim()) write({ kind: 'note', text: text.trim() });
+    });
+    console.log('type a line and press Enter to add a note to the recording');
+  }
 
   // Started mid-session? Capture the session info already published, so the
   // first driver list is on record.

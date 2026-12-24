@@ -31,7 +31,7 @@ export function durationText(seconds: number): string {
 }
 
 /**
- * A stop's tag: `Stop`, `Driver change · Tom → Ben`, `Repair · confirmed`, with the repair time left when known, and
+ * A stop's tag: `Stop`, `Tow`, `Driver change · Tom → Ben`, `Repair · confirmed`, with the repair time left when known, and
  * `manual` when corrected by hand.
  */
 export function stopTag(stop: ActualStop): string {
@@ -47,6 +47,7 @@ export function stopTag(stop: ActualStop): string {
       parts.push(`${durationText(stop.repair.leftS)} repair left`);
     }
   }
+  if (stop.kind === 'tow' && parts.length === 0) parts.push('Tow');
   if (parts.length === 0) parts.push('Stop');
   if (stop.manual) parts.push('manual');
   return parts.join(' · ');
@@ -193,6 +194,7 @@ const KIND_LABELS: Record<ActualStopKind, string> = {
   ordinary: 'Ordinary',
   driver_change: 'Driver change',
   repair: 'Repair',
+  tow: 'Tow',
 };
 
 /** Corrects one stop by hand (RT8): its kind, or that it was not a repair. */

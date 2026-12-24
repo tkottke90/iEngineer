@@ -1,0 +1,61 @@
+{
+  "source": {
+    "recording": "run-5.jsonl",
+    "fromS": 150,
+    "toS": 380
+  },
+  "durationS": 229.11,
+  "anchors": [
+    {
+      "kind": "incident_rise",
+      "time": 8.45,
+      "detail": "0/0/0 → 2/2/2"
+    },
+    {
+      "kind": "tow_start",
+      "time": 22.41,
+      "detail": "PlayerCarTowTime 179.23853"
+    },
+    {
+      "kind": "stall_in",
+      "time": 22.41,
+      "detail": "PlayerCarInPitStall true"
+    },
+    {
+      "kind": "surface_change",
+      "time": 22.41,
+      "detail": "CarIdxTrackSurface[0] 3 → 1"
+    },
+    {
+      "kind": "pit_road_in",
+      "time": 22.79,
+      "detail": "CarIdxOnPitRoad[0] true"
+    },
+    {
+      "kind": "tow_end",
+      "time": 201.72,
+      "detail": "PlayerCarTowTime 0"
+    },
+    {
+      "kind": "stall_out",
+      "time": 201.85,
+      "detail": "PlayerCarInPitStall false"
+    },
+    {
+      "kind": "surface_change",
+      "time": 202.55,
+      "detail": "CarIdxTrackSurface[0] 1 → 2"
+    },
+    {
+      "kind": "pit_road_out",
+      "time": 216.72,
+      "detail": "CarIdxOnPitRoad[0] false"
+    },
+    {
+      "kind": "surface_change",
+      "time": 217.36,
+      "detail": "CarIdxTrackSurface[0] 2 → 3"
+    }
+  ],
+  "gaps": []
+}
