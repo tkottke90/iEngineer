@@ -33,11 +33,11 @@ A chart is added by inserting one line from the editor's Utility tab. The server
 
 ## Approaches
 
-| | How | Trade-off |
-| --- | --- | --- |
-| **A. Image URL (chosen)** | The function emits `<img src="_chart/…svg?…">`; a route draws the SVG. | Live updates leave it alone; simple to make live later. CSS cannot reach inside it; the route reads PostgreSQL on request. |
-| B. Inline SVG | The server writes the SVG into the page. | CSS can style it. The browser runtime needs special handling so updates do not wipe it, and the page waits on the database. |
-| C. Raster image | As A, but PNG. | A native dependency for no benefit. |
+|                           | How                                                                    | Trade-off                                                                                                                   |
+| ------------------------- | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| **A. Image URL (chosen)** | The function emits `<img src="_chart/…svg?…">`; a route draws the SVG. | Live updates leave it alone; simple to make live later. CSS cannot reach inside it; the route reads PostgreSQL on request.  |
+| B. Inline SVG             | The server writes the SVG into the page.                               | CSS can style it. The browser runtime needs special handling so updates do not wipe it, and the page waits on the database. |
+| C. Raster image           | As A, but PNG.                                                         | A native dependency for no benefit.                                                                                         |
 
 The user chose A.
 

@@ -14,11 +14,11 @@ A user builds a series metric and draws it on their overlay as a line graph.
 
 ## Approaches
 
-| | How | Trade-off |
-| --- | --- | --- |
-| **A. `line_chart` (chosen)** | A third template function on the same route. | Small; each function keeps arguments that fit it. |
-| B. One `chart(type=…)` | One function for all types. | Arguments differ by type, and two ways to draw the existing charts. |
-| C. A Nunjucks macro over `data.metrics` | The template writes the SVG. | Updates live, but OBS's browser draws it, which was ruled out. |
+|                                         | How                                          | Trade-off                                                           |
+| --------------------------------------- | -------------------------------------------- | ------------------------------------------------------------------- |
+| **A. `line_chart` (chosen)**            | A third template function on the same route. | Small; each function keeps arguments that fit it.                   |
+| B. One `chart(type=…)`                  | One function for all types.                  | Arguments differ by type, and two ways to draw the existing charts. |
+| C. A Nunjucks macro over `data.metrics` | The template writes the SVG.                 | Updates live, but OBS's browser draws it, which was ruled out.      |
 
 The user chose A.
 
