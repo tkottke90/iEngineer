@@ -78,6 +78,7 @@ const cm = vi.hoisted(() => ({
     insert: ReturnType<typeof vi.fn>;
     insertTemplate: ReturnType<typeof vi.fn>;
     forget: ReturnType<typeof vi.fn>;
+    format: ReturnType<typeof vi.fn>;
   },
 }));
 vi.mock('@/components/code-editor/code-editor', () => ({
@@ -160,7 +161,13 @@ describe('OverlayEditorPage', () => {
     document.body.append(host);
     vi.resetAllMocks();
     nav.params = { owner: '0000000000000001', slug: 'board' };
-    cm.handle = { jump: vi.fn(), insert: vi.fn(), insertTemplate: vi.fn(), forget: vi.fn() };
+    cm.handle = {
+      jump: vi.fn(),
+      insert: vi.fn(),
+      insertTemplate: vi.fn(),
+      forget: vi.fn(),
+      format: vi.fn(),
+    };
     api.getOverlay.mockResolvedValue(DATA);
     api.saveFile.mockImplementation(async (_slug, path, save) => ({
       ...file(path, save.content),
@@ -452,6 +459,12 @@ describe('OverlayEditorPage', () => {
       expect(dialog()?.querySelector('[role="alert"]')?.textContent).toMatch(
         /cannot start with "_"/,
       );
+    });
+
+    it('formats the open template from the Format button', async () => {
+      await mount();
+      await press(button(host, 'Format'));
+      expect(cm.handle.format).toHaveBeenCalledTimes(1);
     });
 
     it('renames a file and forgets its editor state', async () => {

@@ -16,6 +16,7 @@ COPY apps/frontend/package.json apps/frontend/
 COPY apps/tauri-client/package.json apps/tauri-client/
 COPY packages/types/package.json packages/types/
 COPY packages/ui/package.json packages/ui/
+COPY packages/template-format/package.json packages/template-format/
 
 # --- Everything, to build the web app and the server.
 FROM manifests AS build
@@ -30,6 +31,7 @@ RUN --mount=type=secret,id=npm_token,required=false \
 COPY tsconfig.base.json ./
 COPY packages/types packages/types
 COPY packages/ui packages/ui
+COPY packages/template-format packages/template-format
 COPY apps/frontend apps/frontend
 COPY apps/server apps/server
 RUN npm run build:packages && npm run build -w apps/frontend -w apps/server

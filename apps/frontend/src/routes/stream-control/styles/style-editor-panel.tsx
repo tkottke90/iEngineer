@@ -1,6 +1,7 @@
 import { useSignal, useSignalEffect } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
 import { CodeEditor, type EditorHandle } from '@/components/code-editor/code-editor';
+import { FormatButton } from '@/components/code-editor/format-button';
 import type { StyleEditor } from '@/models/style-editor.model';
 import { cn } from '@/utilities/cn';
 import { BinaryFile, CHECKER, ViewButtons, type PanelView } from '../bundle-editor/file-view';
@@ -36,6 +37,9 @@ export function StyleEditorPanel({ editor, handle, onSave, status }: StyleEditor
           previewTitle="Preview shows images and SVG files"
         />
         <span class="min-w-0 truncate text-sm text-text-muted">{path}</span>
+        {view.value === 'editor' && (
+          <FormatButton path={path} readOnly={editor.readOnly.value} handle={handle} />
+        )}
         {status}
       </div>
 

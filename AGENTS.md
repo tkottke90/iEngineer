@@ -19,6 +19,7 @@ apps/server/         Express on Node: pipeline, analysis, persistence, the API a
 apps/frontend/       Preact web app (Vite), built into the server's image and served by it
 packages/types/      Shared TS types; src/generated/ comes from Rust (ts-rs)
 packages/ui/         Shared Preact components (the Tauri client only)
+packages/template-format/ The web app editor's formatter: template re-indenting and CSS
 packages/shared-styles/ The theme mapping and `ht-*` styles (Tailwind 4), built to `dist/` before the apps
 infra/               Docker Compose: redis, postgres, server
 scripts/             Session simulator, fake camera client, .ibt extractor, session recorder, scenario report, Windows build helpers

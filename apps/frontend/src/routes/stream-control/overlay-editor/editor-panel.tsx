@@ -3,6 +3,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { KEY } from '@/components/camera/camera-controls';
 import { CodeEditor, type EditorHandle } from '@/components/code-editor/code-editor';
+import { FormatButton } from '@/components/code-editor/format-button';
 import type { OverlayEditor } from '@/models/overlay-editor.model';
 import type { DataSource } from '@/services/overlays.service';
 import { cn } from '@/utilities/cn';
@@ -109,7 +110,10 @@ export function EditorPanel({
       <div class="flex flex-wrap items-center gap-3">
         <ViewButtons view={view.value} onShow={show} previewLabel={`Preview${warn ? ' ⚠' : ''}`} />
         {view.value === 'editor' ? (
-          <span class="min-w-0 truncate text-sm text-text-muted">{path}</span>
+          <>
+            <span class="min-w-0 truncate text-sm text-text-muted">{path}</span>
+            <FormatButton path={path} readOnly={editor.readOnly.value} handle={handle} />
+          </>
         ) : (
           <div role="group" aria-label="Data" class="flex gap-1">
             {(['live', 'sample'] as const).map((s) => (
