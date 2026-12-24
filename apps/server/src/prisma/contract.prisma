@@ -442,6 +442,8 @@ model Clients {
   redisPasswordHash String?           @map("redis_password_hash")
   // The last time the client's camera presence was seen (Docs/Specs/preferences.md §1); null is never.
   lastSeenAt   DateTime(precision: 6)? @map("last_seen_at")
+  // The version the app sent when it last registered (Docs/Specs/client-version-display.md); null is unknown.
+  clientVersion String?               @map("client_version")
   user         Users                  @relation(fields: [userId], references: [id], onDelete: Cascade, map: "clients_user_id_fkey")
 
   @@index([userId], map: "clients_user_id_idx")

@@ -828,6 +828,13 @@
                   "kind": "scalar"
                 }
               },
+              "clientVersion": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "lastSeenAt": {
                 "nullable": true,
                 "type": {
@@ -885,6 +892,9 @@
               "fields": {
                 "clientId": {
                   "column": "client_id"
+                },
+                "clientVersion": {
+                  "column": "client_version"
                 },
                 "lastSeenAt": {
                   "column": "last_seen_at"
@@ -5674,6 +5684,11 @@
                   "dataType": "pg/text",
                   "nullable": false
                 },
+                "client_version": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
                 "last_seen_at": {
                   "codecId": "pg/timestamptz-date@1",
                   "dataType": "pg/timestamptz",
@@ -9137,7 +9152,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "a80e4e1eab4e4ca4c4553017a7a3cc34d7e2bf097de070668cc535d3c7970e3f"
+    "storageHash": "0742fea21342917ebf8ac67b92211980b6af47bc484ab03da4778793597869a2"
   },
   "execution": {
     "executionHash": "18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d",
