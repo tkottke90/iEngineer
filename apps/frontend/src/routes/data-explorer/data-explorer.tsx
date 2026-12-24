@@ -312,22 +312,32 @@ function Body({
   const error = model.error.value;
   return (
     <div class="flex flex-col gap-4">
-      <PipelineBar
-        query={model.query}
-        catalogue={catalogue}
-        sessions={sessions}
-        view={model.view.value}
-        onView={onView}
-        cars={cars}
-        flags={flags}
-        onFlags={onFlags}
-      />
+      {/* Above the data panel, so an open chip editor is not drawn under it: each plate stacks on its own. */}
+      <section aria-label="Filters" class="ht-plate z-10 p-4">
+        <PipelineBar
+          query={model.query}
+          catalogue={catalogue}
+          sessions={sessions}
+          view={model.view.value}
+          onView={onView}
+          cars={cars}
+          flags={flags}
+          onFlags={onFlags}
+        />
+      </section>
       {error && (
         <p role="alert" class="text-sm text-danger-500">
           {error}
         </p>
       )}
-      <ResultView model={model} flags={flags} />
+      {/* A single value is drawn as a plate of its own. */}
+      {model.result.value && model.result.value.shape !== 'value' ? (
+        <div class="ht-plate p-4">
+          <ResultView model={model} flags={flags} />
+        </div>
+      ) : (
+        <ResultView model={model} flags={flags} />
+      )}
     </div>
   );
 }
