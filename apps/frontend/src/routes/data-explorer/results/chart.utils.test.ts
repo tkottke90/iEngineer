@@ -6,6 +6,7 @@ import {
   groupLabel,
   nearestPoint,
   seriesColour,
+  withMissingSteps,
 } from './chart.utils';
 
 const line = (points: [number, number | null][]) => ({
@@ -128,5 +129,20 @@ describe('labels and values', () => {
   it('colours lines in order, then the neutral past the palette', () => {
     expect(seriesColour(0)).toBe('var(--series-1)');
     expect(seriesColour(8)).toBe('var(--series-other)');
+  });
+});
+describe('withMissingSteps', () => {
+  it('breaks a line at each step it has no point for', () => {
+    expect(
+      withMissingSteps([
+        { x: 1, y: 90 },
+        { x: 4, y: 91 },
+      ]).map((p) => [p.x, p.y]),
+    ).toEqual([
+      [1, 90],
+      [2, null],
+      [3, null],
+      [4, 91],
+    ]);
   });
 });

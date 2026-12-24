@@ -1,6 +1,7 @@
 import {
   queryToDefinition,
   type CarPick,
+  type ExploreAggregation,
   type ExploreAxis,
   type ExploreCatalogue,
   type ExploreCatalogueSource,
@@ -181,7 +182,12 @@ export function prune(query: ExploreQuery, catalogue: ExploreCatalogue): Explore
   ) {
     next.relativeTo = query.relativeTo;
   }
-  if (query.reference && axis && field.aggregations.includes(query.reference.aggregation)) {
+  if (
+    query.reference &&
+    axis &&
+    field.aggregations.includes(query.reference.aggregation) &&
+    referenceFits(query.reference.aggregation)
+  ) {
     next.reference =
       query.reference.aggregation === 'percentile'
         ? { aggregation: 'percentile', p: query.reference.p ?? 0.9 }
@@ -189,6 +195,10 @@ export function prune(query: ExploreQuery, catalogue: ExploreCatalogue): Explore
   }
   return next;
 }
+
+/** A count or a sum is not on the field's scale: as a line's level it would flatten the lines it sits by. */
+export const referenceFits = (aggregation: ExploreAggregation) =>
+  !['count', 'sum', 'first', 'last'].includes(aggregation);
 
 /** Markers go on a car's lines along the lap or the lap distance (Docs/Specs/live-session-charts.md §1). */
 export function markersApply(query: ExploreQuery): boolean {
@@ -364,6 +374,7 @@ const AXIS_NAMES: Record<ExploreAxis, string> = {
   stint: 'stint',
   lapInStint: 'lap in stint',
   lapDistance: 'lap distance',
+  driverStint: 'driver stint',
 };
 
 /** An axis as the page names it: `lapInStint` as "lap in stint". */

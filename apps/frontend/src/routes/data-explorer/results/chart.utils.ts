@@ -66,6 +66,16 @@ export function gapRuns(points: readonly ExplorePoint[]): [number, number][] {
   return runs;
 }
 
+/** Points with a null at each whole step missing between them: a stint with no laps breaks the line. */
+export function withMissingSteps(points: readonly ExplorePoint[]): ExplorePoint[] {
+  const out: ExplorePoint[] = [];
+  for (const p of points) {
+    for (let x = (out.at(-1)?.x ?? p.x) + 1; x < p.x; x++) out.push({ x, y: null });
+    out.push(p);
+  }
+  return out;
+}
+
 export function nearestPoint(points: readonly ExplorePoint[], x: number): ExplorePoint | null {
   let best: ExplorePoint | null = null;
   let d = Infinity;
@@ -99,6 +109,7 @@ const AXIS_LABELS: Record<ExploreAxis, string> = {
   lap: 'Lap',
   stint: 'Stint',
   lapInStint: 'Lap in stint',
+  driverStint: 'Driver stint',
   lapDistance: 'Lap (distance)',
 };
 

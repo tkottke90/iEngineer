@@ -25,7 +25,7 @@ function aliasFree(filter: MetricFilter | ExploreFilter): MetricFilter & Explore
 
 export function queryToDefinition(query: ExploreQuery): QueryToDefinition {
   if (query.groupBy.length > 0) return { ok: false, reason: 'grouped' };
-  if (query.axis === 'lapInStint' || query.axis === 'lapDistance')
+  if (query.axis && query.axis !== 'lap' && query.axis !== 'stint')
     return { ok: false, reason: 'axis' };
   const dropped: DroppedPart[] = [];
   if (query.sessions.length > 0) dropped.push('sessions');

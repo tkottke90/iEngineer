@@ -29,6 +29,7 @@ import {
   filterName,
   flagsApply,
   markersApply,
+  referenceFits,
   type FlagsMode,
   PICK_LABELS,
   groupsOf,
@@ -386,13 +387,11 @@ export function LayersEditor({ query, catalogue, onChange }: EditorProps) {
           onChange={(e) => setReference(e.currentTarget.value)}
         >
           <option value="">none</option>
-          {(field?.aggregations ?? [])
-            .filter((a) => a !== 'first' && a !== 'last')
-            .map((a) => (
-              <option key={a} value={a}>
-                {a}
-              </option>
-            ))}
+          {(field?.aggregations ?? []).filter(referenceFits).map((a) => (
+            <option key={a} value={a}>
+              {a}
+            </option>
+          ))}
         </select>
       </Field>
     </div>

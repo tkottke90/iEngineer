@@ -1,6 +1,6 @@
 # Design: Data Explorer driver stint axis
 
-**Status:** Proposed, awaiting approval.
+**Status:** Implemented 2026-12-24.
 
 ## Intent
 

@@ -14,7 +14,7 @@ import { MAX_ID_LENGTH, MAX_ROLLING, SOURCES, SOURCE_NAMES } from './metrics-whi
 import { isRecord, validateFilter, validateWindow } from './metrics-validate.utils.js';
 import { DIMENSIONS, EXPLORE_SOURCES, aggregationsFor } from './explore-whitelist.utils.js';
 
-const AXES: readonly ExploreAxis[] = ['lap', 'stint', 'lapInStint', 'lapDistance'];
+const AXES: readonly ExploreAxis[] = ['lap', 'stint', 'lapInStint', 'lapDistance', 'driverStint'];
 
 export type ExploreValidation =
   | { ok: true; query: ExploreQuery }

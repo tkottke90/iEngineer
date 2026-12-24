@@ -22,9 +22,12 @@ interface ExploreSourceSpec {
 export const EXPLORE_SOURCES: Record<ExploreSource, ExploreSourceSpec> = {
   laps: {
     dimensions: ['driver', 'car', 'class', 'stint', 'session'],
-    axes: ['lap', 'stint', 'lapInStint'],
+    axes: ['lap', 'stint', 'lapInStint', 'driverStint'],
   },
-  stints: { dimensions: ['driver', 'car', 'class', 'stint', 'session'], axes: ['stint'] },
+  stints: {
+    dimensions: ['driver', 'car', 'class', 'stint', 'session'],
+    axes: ['stint', 'driverStint'],
+  },
   pit_stops: { dimensions: ['driver', 'car', 'class', 'session'], axes: ['lap'] },
   car_samples: { dimensions: ['driver', 'car', 'class', 'session'], axes: ['lap', 'lapDistance'] },
   telemetry_samples: { dimensions: ['driver', 'session'], axes: ['lap', 'lapDistance'] },

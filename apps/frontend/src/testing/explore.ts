@@ -16,7 +16,7 @@ export const CATALOGUE: ExploreCatalogue = {
       ],
       filters: ['carClass', 'cars', 'driverId', 'stint', 'validForPace', 'validForFuel'],
       dimensions: ['driver', 'car', 'class', 'stint', 'session'],
-      axes: ['lap', 'stint', 'lapInStint'],
+      axes: ['lap', 'stint', 'lapInStint', 'driverStint'],
       stintWindow: true,
     },
     {

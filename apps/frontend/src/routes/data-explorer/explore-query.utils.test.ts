@@ -264,6 +264,7 @@ describe('saveRefusal', () => {
 describe('axisName', () => {
   it('names the new axes in words', () => {
     expect(axisName('lapInStint')).toBe('lap in stint');
+    expect(axisName('driverStint')).toBe('driver stint');
     expect(axisName('lapDistance')).toBe('lap distance');
   });
 });

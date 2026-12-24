@@ -222,6 +222,20 @@ describe('buildExploreQuery', () => {
         'SELECT t.stint_no AS x',
       );
     });
+    it(`should draw laps along their driver's stint number, grouped by the stint's driver ${TestTypes.UNIT}`, () => {
+      const { text, values } = build({ axis: 'driverStint', groupBy: ['driver'] });
+      expect(text).to.include('SELECT gs.driver_id AS g0, dn.n AS x');
+      expect(text).to.include('PARTITION BY session_key, driver_id ORDER BY started_at');
+      expect(text).to.include('dn.stint_no = gs.stint_no');
+      expect(values).to.deep.include(['k1']);
+    });
+
+    it(`should number stints for the stints source without the lap join ${TestTypes.UNIT}`, () => {
+      const { text } = build({ source: 'stints', field: 'laps', axis: 'driverStint' });
+      expect(text).to.include('dn.stint_no = t.stint_no');
+      expect(text).to.not.include('JOIN stints gs');
+    });
+
     it(`should draw laps along their lap in the stint through the stint join ${TestTypes.UNIT}`, () => {
       const { text } = build({ axis: 'lapInStint', groupBy: ['stint'] });
       expect(text).to.include(

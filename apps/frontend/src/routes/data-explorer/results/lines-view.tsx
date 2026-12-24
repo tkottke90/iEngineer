@@ -17,6 +17,7 @@ import {
   groupLabel,
   nearestPoint,
   seriesColour,
+  withMissingSteps,
 } from './chart.utils';
 
 const W = 960;
@@ -60,8 +61,10 @@ export function LinesView({ result, field, axis, flags = 'hide', pickLabels }: L
   // Laps and stints are whole numbers: a fractional tick would repeat a label. The lap distance is in tenths.
   const xTicks = axis === 'lapDistance' ? x.ticks(10) : x.ticks(10).filter(Number.isInteger);
   // A hidden flagged lap is a break in its line, as any gap.
+  const stepped = (s: ExploreSeries) =>
+    axis === 'driverStint' ? withMissingSteps(s.points) : s.points;
   const drawnPoints = (s: ExploreSeries) =>
-    flags === 'hide' ? s.points.map((p) => (p.flags ? { x: p.x, y: null } : p)) : s.points;
+    flags === 'hide' ? stepped(s).map((p) => (p.flags ? { x: p.x, y: null } : p)) : stepped(s);
   const colourOfCar = (carIdx: number) => {
     const i = result.series.findIndex((s) => s.carIdx === carIdx);
     return seriesColour(Math.max(0, i));
@@ -148,7 +151,7 @@ export function LinesView({ result, field, axis, flags = 'hide', pickLabels }: L
             return (
               <g key={s.groups.map((g) => g.id).join('|')} data-testid="series">
                 {drawn &&
-                  gapRuns(s.points).map(([a, b]) => (
+                  gapRuns(stepped(s)).map(([a, b]) => (
                     <rect
                       key={`gap${a}`}
                       data-testid="gap"

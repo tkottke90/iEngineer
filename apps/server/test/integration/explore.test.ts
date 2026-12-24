@@ -437,6 +437,23 @@ describe('explore (PostgreSQL)', function () {
       expect(line.points[1].y).to.be.closeTo(94.6667, 1e-3);
     });
 
+    it(`starts each driver at their own first stint ${TestTypes.EXTERNAL}`, async () => {
+      const result = await run(
+        q({
+          source: 'laps',
+          field: 'lap_time',
+          aggregation: 'avg',
+          groupBy: ['driver'],
+          axis: 'driverStint',
+        }),
+      );
+
+      // B drives the car's second stint, which is B's first.
+      expect(
+        Object.fromEntries(seriesOf(result).map((l) => [l.groups[0].id, l.points.map((p) => p.x)])),
+      ).to.deep.equal({ A: [1], B: [1] });
+    });
+
     it(`draws each stint from lap 1, the in lap at the end of the stint it closes ${TestTypes.EXTERNAL}`, async () => {
       const result = await run(
         q({
