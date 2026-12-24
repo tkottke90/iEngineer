@@ -131,6 +131,41 @@ describe('actualsOf', () => {
       expect(stops[0].repair).to.deep.equal({ certainty: 'confirmed', leftS: 120, optLeftS: null });
     });
 
+    it('marks the time left an estimate when the game is not reporting it, and keeps the stop confirmed by the peak', () => {
+      const { stops, incidents } = actualsOf(
+        input({
+          now: at(61),
+          stops: [stop(60, null, { repairLeftS: 240 })],
+          live: {
+            driverId: TOM,
+            inPit: { enteredAt: at(60), repairLeftS: 95, repairPeakS: 240, repairEstimated: true },
+          },
+        }),
+      );
+      expect(stops[0].repair).to.deep.equal({
+        certainty: 'confirmed',
+        leftS: 95,
+        optLeftS: null,
+        estimated: true,
+      });
+      // "Back on track" is now plus the estimate, a fixed time while the estimate counts down.
+      expect(incidents[0]).to.deep.include({
+        expectedBackAt: new Date(Date.parse(at(61)) + 95_000).toISOString(),
+      });
+      expect(incidents[0].repair?.estimated).to.equal(true);
+    });
+
+    it('does not mark an estimate when the game is reporting the time', () => {
+      const { stops, incidents } = actualsOf(
+        input({
+          now: at(61),
+          live: { driverId: TOM, inPit: { enteredAt: at(60), repairLeftS: 300 } },
+        }),
+      );
+      expect(stops[0].repair).to.not.have.property('estimated');
+      expect(incidents[0]?.repair ?? {}).to.not.have.property('estimated');
+    });
+
     it('fills the gap at the exit with the stop just recorded, and counts it once when written', () => {
       const just = stop(60, 61, { repairLeftS: 240 });
       const gap = actualsOf(

@@ -234,13 +234,17 @@ export class ScheduleActualsService {
     const enteredAt =
       (await openPitEntryOf(this.pool, key, carIdx)) ?? new Date(this.#now()).toISOString();
     // The strategy snapshot is not cheap: read only while the car is on pit road.
-    const service = strategy?.snapshot().pit.service;
+    const pit = strategy?.snapshot(this.#now()).pit;
+    // While the game is not reporting the repair time (the driver is out of the car), the held time counted down from the
+    // last reading stands in for it (Docs/Specs/hold-repair-time.md). It never raises the peak that classes the stop.
+    const held = pit?.heldRepair ?? null;
     return {
       driverId,
       inPit: {
         enteredAt,
-        repairLeftS: service?.repairLeft ?? null,
+        repairLeftS: held?.leftS ?? pit?.service.repairLeft ?? null,
         repairPeakS: strategy?.openPit()?.repairLeft ?? null,
+        ...(held ? { repairEstimated: true } : {}),
       },
       lastStop,
     };

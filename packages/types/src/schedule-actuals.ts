@@ -67,6 +67,8 @@ export interface ActualsInput {
       enteredAt: string;
       /** The game's repair time left now: what the panel shows, and when the car is expected back. */
       repairLeftS: number | null;
+      /** `repairLeftS` is an estimate counted down from the last reading: the game is not reporting it (the driver left the car). */
+      repairEstimated?: boolean;
       /** The most repair time the game showed during this stop: what classes it as a repair (RT3). */
       repairPeakS?: number | null;
     } | null;
@@ -204,6 +206,8 @@ export interface ActualStop {
     certainty: 'confirmed' | 'probable';
     leftS: number | null;
     optLeftS: number | null;
+    /** `leftS` is an estimate counted down from the game's last repair time, not a reading. Set only when true. */
+    estimated?: boolean;
   } | null;
   change: { from: ActualDriver | null; to: ActualDriver | null } | null;
   /** Its kind was set, or its repair cleared, by hand (RT8). */
@@ -224,7 +228,13 @@ export interface ActualIncident {
   /** The stint it came in, and how far into it. */
   stint: { no: number; minutesIn: number; lap: number | null } | null;
   tow: { durationS: number; confirmed: boolean } | null;
-  repair: { stopEnteredAt: string; durationS: number; leftS: number | null } | null;
+  repair: {
+    stopEnteredAt: string;
+    durationS: number;
+    leftS: number | null;
+    /** `leftS` is an estimate (see `ActualStop.repair`). Set only when true. */
+    estimated?: boolean;
+  } | null;
   /** While running: when the game's repair time left says the car is back. */
   expectedBackAt: string | null;
 }
@@ -359,6 +369,7 @@ export function actualsOf(input: ActualsInput): ScheduleActuals {
             certainty: (repairPeakS ?? 0) > 0 ? ('confirmed' as const) : ('probable' as const),
             leftS: repairLeftS,
             optLeftS: s.optRepairLeftS,
+            ...(livePit?.repairEstimated ? { estimated: true } : {}),
           }
         : null;
       // The occupant changes at the exit (the session YAML lags a swap, so the tracker places it there).
@@ -395,6 +406,7 @@ export function actualsOf(input: ActualsInput): ScheduleActuals {
             certainty: (repairPeakS ?? 0) > 0 ? 'confirmed' : 'probable',
             leftS: inPit.repairLeftS,
             optLeftS: null,
+            ...(inPit.repairEstimated ? { estimated: true } : {}),
           }
         : null,
       change: null,
@@ -640,7 +652,12 @@ function incidentsOf(
         ? { durationS: (endOf(tow) - tow.start) / 1000, confirmed: tow.tow.confirmed }
         : null,
       repair: repair
-        ? { stopEnteredAt: repair.enteredAt, durationS: repair.durationS, leftS }
+        ? {
+            stopEnteredAt: repair.enteredAt,
+            durationS: repair.durationS,
+            leftS,
+            ...(repair.repair?.estimated ? { estimated: true } : {}),
+          }
         : null,
       expectedBackAt:
         open && repair && repair.exitedAt === null && leftS !== null
