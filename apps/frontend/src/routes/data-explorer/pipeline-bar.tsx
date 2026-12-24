@@ -22,6 +22,7 @@ import {
   layersLabel,
   type FlagsMode,
   type GapsMode,
+  type LineWidth,
   groupsOf,
   humanize,
   sessionsLabel,
@@ -55,6 +56,8 @@ export interface PipelineBarProps {
   onFlags?: (flags: FlagsMode) => void;
   gaps?: GapsMode;
   onGaps?: (gaps: GapsMode) => void;
+  lineWidth?: LineWidth;
+  onLineWidth?: (width: LineWidth) => void;
 }
 
 /**
@@ -73,6 +76,8 @@ export function PipelineBar({
   onFlags,
   gaps = 'break',
   onGaps,
+  lineWidth = 2,
+  onLineWidth,
 }: PipelineBarProps) {
   const open = useSignal<Open | null>(null);
   const bar = useRef<HTMLDivElement>(null);
@@ -155,6 +160,8 @@ export function PipelineBar({
         onFlags={onFlags}
         gaps={gaps}
         onGaps={onGaps}
+        lineWidth={lineWidth}
+        onLineWidth={onLineWidth}
       />
     ),
   };

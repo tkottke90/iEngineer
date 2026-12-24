@@ -229,6 +229,14 @@ export const GAPS_MODES: readonly GapsMode[] = ['break', 'connect', 'zero'];
 export const parseGaps = (raw: string | undefined): GapsMode =>
   GAPS_MODES.find((m) => m === raw) ?? 'break';
 
+/** Line thicknesses in the chart's own units, which scale with its width. */
+export const LINE_WIDTHS = [1, 2, 3, 4] as const;
+export type LineWidth = (typeof LINE_WIDTHS)[number];
+
+/** `?width=` from the URL, else 2. */
+export const parseLineWidth = (raw: string | undefined): LineWidth =>
+  LINE_WIDTHS.find((w) => String(w) === raw) ?? 2;
+
 /** `?flags=` from the URL: hollow, else hide. */
 export const parseFlags = (raw: string | undefined): FlagsMode =>
   raw === 'hollow' ? 'hollow' : 'hide';

@@ -33,6 +33,8 @@ import {
   type FlagsMode,
   GAPS_MODES,
   type GapsMode,
+  LINE_WIDTHS,
+  type LineWidth,
   PICK_LABELS,
   groupsOf,
   humanize,
@@ -620,9 +622,13 @@ export function ViewEditor({
   onFlags,
   gaps = 'break',
   onGaps,
+  lineWidth = 2,
+  onLineWidth,
 }: {
   gaps?: GapsMode;
   onGaps?: (gaps: GapsMode) => void;
+  lineWidth?: LineWidth;
+  onLineWidth?: (width: LineWidth) => void;
   query: ExploreQuery;
   view: ExploreView;
   onView: (view: ExploreView) => void;
@@ -656,6 +662,22 @@ export function ViewEditor({
               onClick={() => onGaps(mode)}
             >
               {mode}
+            </button>
+          ))}
+        </div>
+      )}
+      {onLineWidth && view === 'lines' && (
+        <div role="group" aria-label="Line width" class="flex items-center gap-2">
+          <span class="text-xs text-text-muted">Line width</span>
+          {LINE_WIDTHS.map((w) => (
+            <button
+              key={w}
+              type="button"
+              class="ht-navkey cursor-pointer px-2.5 py-1 text-xs"
+              aria-pressed={lineWidth === w}
+              onClick={() => onLineWidth(w)}
+            >
+              {w}
             </button>
           ))}
         </div>

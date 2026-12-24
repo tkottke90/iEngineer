@@ -8,7 +8,13 @@ import { useSignal, type Signal } from '@preact/signals';
 import { useId } from 'preact/hooks';
 import { scaleLinear, type ScaleLinear } from 'd3-scale';
 import { line as d3line } from 'd3-shape';
-import { PICK_LABELS, humanize, type FlagsMode, type GapsMode } from '../explore-query.utils';
+import {
+  PICK_LABELS,
+  humanize,
+  type FlagsMode,
+  type GapsMode,
+  type LineWidth,
+} from '../explore-query.utils';
 import {
   axisLabel,
   domainOf,
@@ -35,6 +41,7 @@ export interface LinesViewProps {
   /** Flagged laps (in, out, invalid): left out as gaps, or drawn as hollow points. */
   flags?: FlagsMode;
   gaps?: GapsMode;
+  lineWidth?: LineWidth;
   /** Names for relative picks other than the explorer's ("Followed car" for `player` in Race Control). */
   pickLabels?: PickLabels;
 }
@@ -59,6 +66,7 @@ export function LinesView({
   axis,
   flags = 'hide',
   gaps = 'break',
+  lineWidth = 2,
   pickLabels,
 }: LinesViewProps) {
   const hover = useSignal<number | null>(null);
@@ -217,7 +225,7 @@ export function LinesView({
                   d={path(drawnPoints(s)) ?? ''}
                   fill="none"
                   stroke={colour}
-                  stroke-width="2"
+                  stroke-width={lineWidth}
                   stroke-linejoin="round"
                   stroke-linecap="round"
                 />

@@ -321,6 +321,13 @@ describe('LinesView layers', () => {
     expect(d.match(/M/g)).toHaveLength(pieces);
   });
 
+  it('draws the line as thick as asked', () => {
+    draw({ lineWidth: 4 });
+    expect(host.querySelector('[data-testid="series"] > path')!.getAttribute('stroke-width')).toBe(
+      '4',
+    );
+  });
+
   it('marks a pit stop and says what it was when tapped', () => {
     draw();
     const marker = host.querySelector('[data-testid="marker"]')!;

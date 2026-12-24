@@ -18,10 +18,12 @@ import {
   exampleQuery,
   parseFlags,
   parseGaps,
+  parseLineWidth,
   parseView,
   type ExploreView,
   type FlagsMode,
   type GapsMode,
+  type LineWidth,
   saveRefusal,
 } from './explore-query.utils';
 import { PipelineBar } from './pipeline-bar';
@@ -54,6 +56,7 @@ export function DataExplorer() {
   const metricId = parseMetricId(url.metric);
   const flags = parseFlags(url.flags);
   const gaps = parseGaps(url.gaps);
+  const lineWidth = parseLineWidth(url.width);
 
   const sessions = model.sessions.value;
   const catalogue = model.catalogue.value;
@@ -117,12 +120,14 @@ export function DataExplorer() {
     metric: number | null = metricId,
     flagsMode: FlagsMode = flags,
     gapsMode: GapsMode = gaps,
+    width: LineWidth = lineWidth,
   ) => {
     const params = [`q=${encodeURIComponent(q)}`];
     if (view) params.push(`view=${view}`);
     if (metric !== null) params.push(`metric=${metric}`);
     if (flagsMode === 'hollow') params.push('flags=hollow');
     if (gapsMode !== 'break') params.push(`gaps=${gapsMode}`);
+    if (width !== 2) params.push(`width=${width}`);
     return `${path}?${params.join('&')}`;
   };
 
@@ -144,6 +149,12 @@ export function DataExplorer() {
 
   const chooseGaps = (mode: GapsMode) =>
     route(href(urlQuery ?? encodeQuery(model.query.value), urlView, metricId, flags, mode), true);
+
+  const chooseLineWidth = (width: LineWidth) =>
+    route(
+      href(urlQuery ?? encodeQuery(model.query.value), urlView, metricId, flags, gaps, width),
+      true,
+    );
 
   const update = async () => {
     saving.value = true;
@@ -265,6 +276,8 @@ export function DataExplorer() {
         onFlags={chooseFlags}
         gaps={gaps}
         onGaps={chooseGaps}
+        lineWidth={lineWidth}
+        onLineWidth={chooseLineWidth}
         cars={carsSession ? (model.cars.value.get(carsSession) ?? null) : null}
       />
       {dialog.value && (
@@ -295,10 +308,14 @@ function Body({
   onFlags,
   gaps,
   onGaps,
+  lineWidth,
+  onLineWidth,
   cars,
 }: {
   gaps: GapsMode;
   onGaps: (gaps: GapsMode) => void;
+  lineWidth: LineWidth;
+  onLineWidth: (width: LineWidth) => void;
   model: ExploreModel;
   onView: (view: ExploreView) => void;
   flags: FlagsMode;
@@ -340,6 +357,8 @@ function Body({
           onFlags={onFlags}
           gaps={gaps}
           onGaps={onGaps}
+          lineWidth={lineWidth}
+          onLineWidth={onLineWidth}
         />
       </section>
       {error && (
@@ -351,7 +370,7 @@ function Body({
       {model.result.value && model.result.value.shape !== 'value' ? (
         <div class="ht-plate flex flex-col gap-3 p-4">
           <ResultTitle model={model} />
-          <ResultView model={model} flags={flags} gaps={gaps} />
+          <ResultView model={model} flags={flags} gaps={gaps} lineWidth={lineWidth} />
         </div>
       ) : (
         <ResultView model={model} flags={flags} gaps={gaps} />
