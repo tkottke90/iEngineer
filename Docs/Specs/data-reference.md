@@ -90,7 +90,7 @@ Each entry is `{ name, label, description }`.
 
 **Layout**
 
-- **From `md` up:** a side index on the left (Sources, Building a query, Concepts, Overlay fields), the content on the right.
+- **From `md` up:** a side index on the left (Sources, Building a query, Concepts, Overlay charts, Overlay fields), the content on the right.
 - **Below `md`:** the index sits as a compact list at the top.
 - **A search box** filters every entry by name, label and description, case-insensitive. With no match it says "Nothing matches '<query>'".
 
@@ -102,6 +102,7 @@ Each entry is `{ name, label, description }`.
   - **"Try it ↗"** links to `/data-explorer?q=` with that source and field, and its first aggregation.
 - **Building a query:** groups, axes, aggregations and layers, one line each.
 - **Concepts:** each a short section.
+- **Overlay charts** (`overlay-charts.md`): `compare_chart` and `stint_chart`, their arguments and how a chart behaves.
 - **Overlay fields:** the groups, each a table of path, type, nullable, description and example. Then the `metrics.<slug>.<alias>` shape and the aliases (`ALL_ALIASES`, `teammates`).
 
 **Anchors:**

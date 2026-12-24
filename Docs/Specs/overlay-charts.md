@@ -16,6 +16,7 @@ A chart is added by inserting one line from the editor's Utility tab. The server
 
 - Two template functions, `compare_chart` and `stint_chart`, drawn server-side as SVG.
 - A **Charts** group in the Utility tab, and autocomplete, from the shared catalogue.
+- An **Overlay charts** section on the Data Explorer's References page.
 - Both charts work from the inserted line with no metric to build first.
 
 ## Non-goals

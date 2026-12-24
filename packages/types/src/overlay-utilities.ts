@@ -699,6 +699,29 @@ const CHARTS: OverlayUtility[] = [
   ),
 ];
 
+/** The chart functions' arguments, for the References page. */
+export const CHART_ARGUMENTS: readonly { name: string; description: string }[] = [
+  {
+    name: 'metric',
+    description:
+      "Required. The slug of a lap time metric, built-in or your overlay's own. compare_chart takes a single value (stint_avg, avg_lap, best_lap); stint_chart takes a series by stint (avg_by_stint).",
+  },
+  {
+    name: 'who',
+    description:
+      'Required, compare_chart only. A list of two to four of: player, classAhead, classBehind, ahead, behind, leader, classLeader, camera, current, cameraDriver. The gap is to the first. ahead and behind are overall positions; classAhead and classBehind are in your class.',
+  },
+  { name: 'width, height', description: 'Optional. Size in pixels, 100 to 1920.' },
+  { name: 'title', description: 'Optional. The heading, up to 60 characters.' },
+];
+
+/** How every chart behaves, for the References page. */
+export const CHART_NOTES: readonly string[] = [
+  'The server draws a chart as an image when the overlay loads, and it stays that way until the overlay is loaded again. In OBS, turn on "Refresh browser when scene becomes active" to redraw it each time it appears.',
+  "Laps are chosen the same way for every car: no in, out or partial laps, and none over 1.07 times that car's median. A chart can differ slightly from the same metric shown as text.",
+  'When there is nothing to draw, the chart says why. It shows sample data only when the overlay is loaded with ?source=sample.',
+];
+
 export const OVERLAY_UTILITIES: readonly OverlayUtility[] = [
   ...CHARTS,
   ...APP_FILTERS,
