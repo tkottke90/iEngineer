@@ -43,7 +43,7 @@ The user chose A.
 ## Template functions
 
 ```njk
-{{ compare_chart(metric='recent_avg', who=['player', 'ahead']) }}
+{{ compare_chart(metric='stint_avg', who=['player', 'classAhead']) }}
 {{ stint_chart(metric='stint_pace') }}
 ```
 
@@ -59,7 +59,7 @@ Optional on both: `width`, `height` (pixels), `title`.
 **`compare_chart`:** one row per entry: name, average as a lap time, and the gap to the first entry. Positions are shown as markers on a scale that does not start at zero; bars from zero would look identical for two lap times.
 
 ```
-RECENT PACE
+STINT AVERAGE
 You     J. Driver    1:32.41              ●
 Ahead   M. Rossi     1:32.18  -0.23   ●
 ```
@@ -74,17 +74,23 @@ A chart counts the same laps for every car. Today `validForPace` does not: a car
 
 So charts apply one read-time rule in place of the metric's `validForPace` filter: no in or out laps, and no lap over 1.07 times that car's median (which catches most caution laps and spins). The builder confirms which stored columns support it. A chart's number can therefore differ slightly from the same metric printed as text.
 
-## New built-in metrics
+## Metrics
 
-- `recent_avg`, "Recent pace": average of valid-for-pace laps over the last 5 laps.
-- `stint_pace`, "Stint pace": average valid-for-pace lap per stint, as a series.
+- "Recent pace" is the current stint: the existing built-in `stint_avg`. It never mixes in the previous driver's laps. It shows "—" right after a stop, and late in a long stint it reacts slowly.
+- One new built-in, `stint_pace`, "Stint pace": average lap per stint, as a series.
 
-The user can use their own metrics instead (a different window, say).
+The user can use their own metrics instead.
+
+## Class aliases
+
+Two new car aliases, `classAhead` and `classBehind`: the car one **class** position ahead of or behind the player's, in the player's class. With no such car, or no known class, they are nobody. `ahead` and `behind` keep meaning overall position.
+
+They are ordinary aliases, not chart-only ones: they also appear in `data.metrics`, in the editor's Metrics tab and in the contract. The background evaluator keeps those cars warm, so an overtake does not show `pending` on air.
 
 ## When the data is read
 
 - When the image is requested, directly from the database, for the key holder's live session and car. The background metrics snapshot is not used: on a first load it is still empty.
-- Aliases ("ahead") are resolved at that moment. If the car ahead changes afterwards, the chart still shows the old one.
+- Aliases ("classAhead") are resolved at that moment. If the car ahead changes afterwards, the chart still shows the old one.
 - The chart must not change until the page is reloaded, **even if a live update rebuilds the `<img>` element**. The mechanism is the builder's.
 - A chart first shown later (inside an `{% if %}`) reads its data then.
 - Saving the overlay reloads the page, and so redraws.
@@ -92,7 +98,7 @@ The user can use their own metrics instead (a different window, say).
 
 ## No data
 
-The route answers `200` with an SVG placeholder, never a broken image, for: no live session, no such car (leading the race, so nobody ahead), no laps yet, a metric over car data the holder may not see, an unknown or wrong-shaped metric, and a database outage. One entry without data shows "—" in its row. A configuration mistake (metric, alias) names itself in the placeholder.
+The route answers `200` with an SVG placeholder, never a broken image, for: no live session, no such car (leading the class, so nobody ahead), no laps yet, a metric over car data the holder may not see, an unknown or wrong-shaped metric, and a database outage. One entry without data shows "—" in its row. A configuration mistake (metric, alias) names itself in the placeholder.
 
 On a page or preview loaded with `?source=sample`, charts show sample data, so they can be designed without a session. Otherwise they never do, even though the page's text fields fall back to sample data.
 
