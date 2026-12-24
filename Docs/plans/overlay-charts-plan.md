@@ -1,7 +1,7 @@
 # Plan: Charts in overlays
 
 **Spec:** `Docs/Specs/overlay-charts.md`
-**Status:** Ready.
+**Status:** Built (2026-12-24).
 **Branch:** `claude/admiring-archimedes-u9uuzf`
 
 Five slices, one commit each, each ending green on `npm run build && npm run typecheck && npm run lint && npm test`. Tests first. Server integration tests need `DATABASE_TEST_URL`; without it they skip, so a slice that touches SQL is not done until they have run against a real PostgreSQL.

@@ -1,6 +1,6 @@
 # Design: Charts in overlays
 
-**Status:** Approved (2026-12-24). Plan: `Docs/plans/overlay-charts-plan.md`.
+**Status:** Implemented (2026-12-24). Plan: `Docs/plans/overlay-charts-plan.md`.
 **Builds on:** `overlays.md`, `contracts/overlays.md`, `stream-control-overlay-utilities.md`, `configurable-metrics.md`, `metric-builder.md`.
 
 ## Intent
