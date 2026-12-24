@@ -44,7 +44,7 @@ The user chose A.
 
 ```njk
 {{ compare_chart(metric='stint_avg', who=['player', 'classAhead']) }}
-{{ stint_chart(metric='stint_pace') }}
+{{ stint_chart(metric='avg_by_stint') }}
 ```
 
 Optional on both: `width`, `height` (pixels), `title`.
@@ -77,7 +77,7 @@ So charts apply one read-time rule in place of the metric's `validForPace` filte
 ## Metrics
 
 - "Recent pace" is the current stint: the existing built-in `stint_avg`. It never mixes in the previous driver's laps. It shows "—" right after a stop, and late in a long stint it reacts slowly.
-- One new built-in, `stint_pace`, "Stint pace": average lap per stint, as a series.
+- One new built-in, `avg_by_stint`, "Average by stint": average lap per stint, as a series.
 
 The user can use their own metrics instead.
 

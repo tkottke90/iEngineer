@@ -202,4 +202,16 @@ describe('metrics evaluation', () => {
       });
     });
   });
+
+  describe('the common lap rule', () => {
+    it(`should replace the valid-for-pace filter only when asked ${TestTypes.EXTERNAL}`, async () => {
+      query.resolves({ rows: [{ value: '90', samples: '3', partial: false }] });
+
+      await evaluate(pool, '77:0', VALUE);
+      await evaluate(pool, '77:0', VALUE, {}, 'all', { commonPace: true });
+
+      expect(query.firstCall.args[0]).to.include('t.valid_for_pace =').and.not.include('1.07');
+      expect(query.secondCall.args[0]).to.include('1.07').and.not.include('t.valid_for_pace =');
+    });
+  });
 });

@@ -518,6 +518,7 @@ describe('metrics (PostgreSQL)', function () {
         ['Average lap time', 'avg_lap'],
         ['Best lap', 'best_lap'],
         ['Stint average', 'stint_avg'],
+        ['Average by stint', 'avg_by_stint'],
         ['Pit time', 'pit_time'],
       ]);
     });
@@ -1177,5 +1178,35 @@ describe('metrics (PostgreSQL)', function () {
         ['B', 'Bob'],
       ]);
     });
+  });
+
+  it('should read an analysed car and a field-only car by the same lap rule for a chart', async () => {
+    const key = 'common-pace:0';
+    // Each car: three 90 s laps, one slow caution lap. Only the analysed car (0) marked its own as not for pace.
+    for (const [carIdx, slowIsPace] of [
+      [0, false],
+      [1, true],
+    ] as const) {
+      for (const [lap, time, valid] of [
+        [1, 90, true],
+        [2, 90, true],
+        [3, 90, true],
+        [4, 130, slowIsPace],
+      ] as const) {
+        await pool.query(
+          `INSERT INTO laps (session_key, car_idx, lap, lap_time, valid_for_fuel, valid_for_pace, exclusions, completed_at)
+           VALUES ($1, $2, $3, $4, false, $5, '{}', now())`,
+          [key, carIdx, lap, time, valid],
+        );
+      }
+    }
+    const avg = builtin('Average lap time');
+
+    const plain = await evaluate(pool, key, avg, { carIdx: 1 });
+    const mine = await evaluate(pool, key, avg, { carIdx: 0 }, 'all', { commonPace: true });
+    const rival = await evaluate(pool, key, avg, { carIdx: 1 }, 'all', { commonPace: true });
+
+    expect(plain.value).to.equal(100);
+    expect([mine.value, rival.value]).to.deep.equal([90, 90]);
   });
 });

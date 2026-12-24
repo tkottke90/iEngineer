@@ -3,8 +3,7 @@ import type { Pool } from 'pg';
 import {
   buildQuery,
   buildSeriesQuery,
-  type CarRestriction,
-} from '../../utils/metrics-query.utils.js';
+  type CarRestriction, type QueryOptions } from '../../utils/metrics-query.utils.js';
 import { MetricError } from '../../types/metrics.js';
 import type {
   MetricDefinition,
@@ -26,11 +25,12 @@ export async function evaluate(
   def: MetricDefinition,
   target: MetricTarget = {},
   cars: CarRestriction = 'all',
+  options: QueryOptions = {},
 ): Promise<MetricResult> {
   checkTarget(target);
   const rolledUp =
     'rollup' in SOURCES[def.source] ? await samplesRolledUp(pool, sessionKey) : false;
-  const { text, values } = buildQuery(def, target, sessionKey, cars, rolledUp);
+  const { text, values } = buildQuery(def, target, sessionKey, cars, rolledUp, options);
   const rows = await run(pool, text, values);
   const row = rows[0];
   const samples = Number(row.samples);
@@ -50,11 +50,12 @@ export async function evaluateSeries(
   def: MetricDefinition,
   target: MetricTarget = {},
   cars: CarRestriction = 'all',
+  options: QueryOptions = {},
 ): Promise<MetricSeriesResult> {
   checkTarget(target);
   const rolledUp =
     'rollup' in SOURCES[def.source] ? await samplesRolledUp(pool, sessionKey) : false;
-  const { text, values } = buildSeriesQuery(def, target, sessionKey, cars, rolledUp);
+  const { text, values } = buildSeriesQuery(def, target, sessionKey, cars, rolledUp, options);
   const rows = (await run(pool, text, values)).filter((r) => r.y !== null);
   if (rows.length === 0) return { points: [], partial: false, status: 'no_data' };
   // The query returns the newest `limit` points, newest first.

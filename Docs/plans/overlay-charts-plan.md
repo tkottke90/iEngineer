@@ -20,7 +20,7 @@ No migration and no Rust change.
 
 ## 2. Metric and lap rule
 
-- `entities/metrics/builtins.ts`: add `stint_pace` (laps, `lap_time`, `avg`, `validForPace`, `shape: 'series'`, `groupBy: 'stint'`, window all).
+- `entities/metrics/builtins.ts`: add `avg_by_stint` (laps, `lap_time`, `avg`, `validForPace`, `shape: 'series'`, `groupBy: 'stint'`, window all).
 - `utils/metrics-query.utils.ts`: `buildQuery` and `buildSeriesQuery` take an option `commonPace`, off by default. When it is on and the definition has `validForPace: true`, replace that filter with:
   - `exclusions` has none of `in_lap`, `out_lap`, `partial`;
   - `lap_time <= 1.07 ×` the median lap of the same session and car, over the laps that pass the line above.

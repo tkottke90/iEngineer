@@ -51,6 +51,20 @@ export const BUILTINS: BuiltinMetric[] = [
     },
   },
   {
+    name: 'Average by stint',
+    slug: 'avg_by_stint',
+    description: 'Mean lap time of each stint, over valid-for-pace laps.',
+    definition: {
+      source: 'laps',
+      field: 'lap_time',
+      aggregation: 'avg',
+      filter: pace,
+      window: { kind: 'all' },
+      shape: 'series',
+      groupBy: 'stint',
+    },
+  },
+  {
     name: 'Pit time',
     slug: 'pit_time',
     description: 'Mean pit stop duration (pit entry to exit), all stops.',
