@@ -1,4 +1,12 @@
+import { rememberPath } from './return-path';
+
 export const LOGIN_URL = '/api/v1/auth/login';
+
+/** Sends the browser to sign in, remembering this page to come back to. Every automatic redirect goes through here. */
+export function toLogin(): void {
+  rememberPath(window.location.pathname + window.location.search);
+  window.location.assign(LOGIN_URL);
+}
 
 export class ApiError extends Error {
   constructor(
@@ -40,7 +48,7 @@ export interface ApiDeps {
 const browser: ApiDeps = {
   fetch: (...args) => globalThis.fetch(...args),
   search: () => window.location.search,
-  toLogin: () => window.location.assign(LOGIN_URL),
+  toLogin,
 };
 
 /** The server's login callback sends a failed sign-in back with `?login=failed`; redirecting again would loop. */
