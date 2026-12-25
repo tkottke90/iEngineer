@@ -33,10 +33,10 @@ A **shot** is that pairing. The user takes a saved shot, adjusts one for this on
 
 ## Approaches
 
-| Approach | Trade-off |
-| --- | --- |
+| Approach                                              | Trade-off                                                                                                                                        |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **A. The server takes the shot (chosen by the user)** | Saved shots belong to the account. Spec 3's triggers can take a shot with no browser open, and every device shows the same state. More to build. |
-| B. The browser sends both commands | Quicker. Automation would be rebuilt on the server, and history would cover only one tab. |
+| B. The browser sends both commands                    | Quicker. Automation would be rebuilt on the server, and history would cover only one tab.                                                        |
 
 Having the desktop client take it was ruled out: the PC with the camera and the PC with OBS may differ.
 
@@ -45,22 +45,28 @@ Having the desktop client take it was ruled out: the PC with the camera and the 
 - Scene and camera change together.
 - Saved shots, changing them on the spot, and building shots live are all needed, with saving.
 - The server takes the shot.
+- One OBS computer and one camera computer, saved to the account.
+- History holds what the user chose in iEngineer, plus scene changes made in OBS. Camera changes iRacing makes are not recorded.
 
 ## Proposed behaviour (my calls, check these)
 
 ### What a shot holds
 
-| Part | Value |
-| --- | --- |
-| OBS | A scene, with an optional transition and duration; or "don't change" |
-| Camera | A camera group, stored **by name**, and a car; or "don't change" |
-| Car | A role (**us**, **ahead**, **behind**, **leader**) or a car number |
-| Name | Only when saved; unique for the user |
+| Part   | Value                                                                |
+| ------ | -------------------------------------------------------------------- |
+| OBS    | A scene, with an optional transition and duration; or "don't change" |
+| Camera | A camera group, stored **by name**, and a car; or "don't change"     |
+| Car    | A role (**us**, **ahead**, **behind**, **leader**) or a car number   |
+| Name   | Only when saved; unique for the user                                 |
 
-- **us** is the car the page is viewing. **ahead** and **behind** are its neighbours in class, and **leader** is the class leader, as the camera quick targets mean them today. Roles are resolved when the shot is taken.
+- **us** is the camera computer's car. **ahead** and **behind** are its neighbours in class, and **leader** is the class leader, as the camera quick targets mean them today. Roles are resolved when the shot is taken.
 - A saved car number works while that number is in the session.
 - At least one side must be set.
-- Which computer gets each command is not part of the shot. It is whichever the page's camera and OBS pickers show.
+- Which computer gets each command is not part of the shot (see below).
+
+### Which computers
+
+The shots panel uses one OBS computer and one camera computer, saved to the account, so every device and spec 3 agree. With only one of each there is nothing to pick. With more, the panel shows a picker for each, and a change applies on all devices and clears the history. The direct OBS and camera controls keep their own per-device pickers.
 
 ### The page
 
@@ -84,14 +90,16 @@ On air: Racing Cam · #7 Us · TV1 · 4:12                    [ ↩ Back ]
 
 - The server sends the camera command and the OBS switch at the same moment.
 - Each side succeeds or fails alone. The page names the side that failed and why. A side that worked is not undone.
-- Permissions are unchanged: OBS is the user's own client; the camera is a client in the car the user views, and that client's own opt-in still applies.
+- Permissions are unchanged: OBS is the user's own client; the camera computer can be commanded only while it is in the car the pressing page views, and its own opt-in still applies.
 - With no live session or no camera client, the camera side is unavailable and the scene side still works.
 
 ### On air and Back
 
-- **On air** is what is reported, not what was asked for: the scene from OBS, the car and camera group from the camera client's live values.
-- A change made any way (a shot, the direct controls, OBS or iRacing itself) starts a new history entry once it has held for 2 seconds, so a passing cut is not recorded.
-- **Back** takes the previous entry: its scene and, if known, its exact car number and camera group. Pressing it again returns.
+- **On air** is what is reported, not what was asked for: the scene from the OBS computer, and the car and camera group from the camera computer's live values, whoever changed them.
+- A history entry is a scene plus the last camera (car number and group) chosen in iEngineer. One is added by a shot, by a direct control acting on the saved computers, and by a scene change made in OBS that holds for 2 seconds.
+- Camera changes made inside iRacing, by the user or its auto cameras, add nothing and cannot be returned to.
+- A shot with one side failed records only what did happen.
+- **Back** takes the previous entry. If no camera had been chosen by then, it leaves the camera alone. Pressing it again returns.
 - The server keeps the last 20 entries per user in memory. A restart clears them.
 
 ### When things are down
@@ -104,7 +112,7 @@ On air: Racing Cam · #7 Us · TV1 · 4:12                    [ ↩ Back ]
 
 ## Testing
 
-- Server: role resolution, each side failing alone, ownership of saved shots and history, the 2 second rule, Back twice.
+- Server: role resolution, each side failing alone, ownership of saved shots and history, what does and does not add to history, the 2 second rule, Back twice.
 - Web: lining up changes nothing; marked shots; each failure message.
 - By hand: a real broadcast with pit entry, weather and back.
 
