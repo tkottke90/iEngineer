@@ -272,6 +272,9 @@ describe('telemetry decode', () => {
         CarIdxOnPitRoad: '[false,true]',
         CarIdxTireCompound: '[0,1]',
         CarIdxFastRepairsUsed: '[0,2]',
+        Precipitation: '0.25',
+        TrackWetness: '3',
+        WeatherDeclaredWet: 'true',
       });
 
       expect(toSessionFrame(raw)).to.deep.equal({
@@ -304,6 +307,9 @@ describe('telemetry decode', () => {
         carIdxOnPitRoad: [false, true],
         carIdxTireCompound: [0, 1],
         carIdxFastRepairsUsed: [0, 2],
+        precipitation: 0.25,
+        trackWetness: 3,
+        declaredWet: true,
       });
     });
 
@@ -338,6 +344,9 @@ describe('telemetry decode', () => {
         carIdxOnPitRoad: [],
         carIdxTireCompound: [],
         carIdxFastRepairsUsed: [],
+        precipitation: null,
+        trackWetness: null,
+        declaredWet: null,
       });
     });
 

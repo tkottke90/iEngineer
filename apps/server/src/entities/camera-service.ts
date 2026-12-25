@@ -6,12 +6,14 @@ import {
   CAMERA_COMMAND_CHANNEL,
   CAMERA_PROTOCOL_VERSION,
   CLIENT_PRESENCE_PREFIX,
+  FOLLOW_TARGETS,
   REASON_DISABLED,
   REASON_DRIVING,
   type CameraAck,
   type CameraActionResult,
   type CameraCommand,
   type CameraOutcome,
+  type FollowTarget,
   type ClientPresence,
   type SessionEvent,
   type UiSetResult,
@@ -38,7 +40,12 @@ interface Pending {
   timer: ReturnType<typeof setTimeout>;
 }
 
-export type ValidatedRequest = { carNumber: string; group: number; camera: number };
+export type ValidatedRequest = {
+  carNumber: string;
+  follow?: FollowTarget;
+  group: number;
+  camera: number;
+};
 
 /** Shape/range validation, plus session checks when session info is known. */
 export function validateRequest(
@@ -49,13 +56,17 @@ export function validateRequest(
   const carNumber = typeof r.carNumber === 'string' ? r.carNumber : String(r.carNumber ?? '');
   const group = Number(r.group);
   const camera = r.camera === undefined ? 0 : Number(r.camera);
-  if (!/^\d{1,3}$/.test(carNumber)) return { ok: false, reason: 'carNumber must be 1–3 digits' };
+  const follow = FOLLOW_TARGETS.find((t) => t === r.follow);
+  if (r.follow !== undefined && !follow) return { ok: false, reason: 'unknown follow target' };
+  if (!follow && !/^\d{1,3}$/.test(carNumber))
+    return { ok: false, reason: 'carNumber must be 1–3 digits' };
   if (!Number.isInteger(group) || group < 1 || group > 65535)
     return { ok: false, reason: 'group out of range' };
   if (!Number.isInteger(camera) || camera < 0 || camera > 65535)
     return { ok: false, reason: 'camera out of range' };
   // The session event's guard checks only its v0 fields, so these lists are not known to be arrays.
   if (
+    !follow &&
     Array.isArray(session?.drivers) &&
     !session.drivers.some((d) => d?.car_number === carNumber)
   ) {
@@ -67,7 +78,10 @@ export function validateRequest(
   ) {
     return { ok: false, reason: `camera group ${group} is not in this session` };
   }
-  return { ok: true, value: { carNumber, group, camera } };
+  return {
+    ok: true,
+    value: follow ? { carNumber: '', follow, group, camera } : { carNumber, group, camera },
+  };
 }
 
 export function parsePresence(raw: string | null): ClientPresence | null {
@@ -290,13 +304,18 @@ export class CameraService {
       return finish(null, 'disabled', 'Camera control is turned off on this client', v);
     }
 
+    if (v.follow && !presence.followSupported) {
+      return finish(null, 'unsupported', 'Update the desktop client to follow that target', v);
+    }
+
     const command: CameraCommand = {
       v: CAMERA_PROTOCOL_VERSION,
       id: randomUUID(),
       targetClientId: presence.clientId,
       issuedAt: Date.now(),
-      action: 'switch_num',
-      carNumber: v.carNumber,
+      ...(v.follow
+        ? { action: 'follow' as const, follow: v.follow }
+        : { action: 'switch_num' as const, carNumber: v.carNumber }),
       group: v.group,
       camera: v.camera,
     };

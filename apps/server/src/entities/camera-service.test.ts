@@ -783,6 +783,28 @@ describe('CameraService', () => {
     });
 
     describe('outcomes', () => {
+      it(`should not send a follow target to a client that cannot take it ${TestTypes.EXTERNAL}`, async () => {
+        const redis = createRedis({ [C1_KEY]: presence() });
+        const service = await startService(redis);
+
+        const result = await service.switchCamera({ follow: 'incident', group: 9 }, ALL, SESSION);
+
+        expect(result).to.include({ outcome: 'unsupported', follow: 'incident' });
+        assert.notCalled(redis.cmd.publish);
+      });
+
+      it(`should publish a follow command with no car ${TestTypes.EXTERNAL}`, async () => {
+        const redis = createRedis({ [C1_KEY]: presence({ followSupported: true }) });
+        const service = await startService(redis);
+
+        void service.switchCamera({ follow: 'exciting', group: 9 }, ALL, SESSION);
+        await clock.tickAsync(0);
+
+        const sent = JSON.parse(redis.cmd.publish.firstCall.args[1] as string);
+        expect(sent).to.include({ action: 'follow', follow: 'exciting', group: 9 });
+        expect(sent).to.not.have.property('carNumber');
+      });
+
       it(`should resolve invalid with the reason and publish nothing when validation fails ${TestTypes.EXTERNAL}`, async () => {
         const redis = createRedis({ [C1_KEY]: presence() });
         const service = await startService(redis);

@@ -31,7 +31,16 @@ describe('ShotService', () => {
   let clock: SinonFakeTimers;
   let onAir: string;
   let obsClients: { clientId: string; setup: object | null }[];
-  let dao: Record<'listByUser' | 'save' | 'delete' | 'computers' | 'setComputers', SinonStub>;
+  let dao: Record<
+    | 'listByUser'
+    | 'save'
+    | 'delete'
+    | 'computers'
+    | 'setComputers'
+    | 'sceneDelay'
+    | 'setSceneDelay',
+    SinonStub
+  >;
   let switchScene: SinonStub;
   let switchCamera: SinonStub;
   let service: ShotService;
@@ -46,6 +55,8 @@ describe('ShotService', () => {
       delete: stub().resolves(true),
       computers: stub().resolves({ obs: null, camera: null }),
       setComputers: stub().resolves(),
+      sceneDelay: stub().resolves(0),
+      setSceneDelay: stub().resolves(),
     };
     switchScene = stub().callsFake(async (_user: number, req: { scene: string }) => {
       onAir = req.scene;
@@ -77,6 +88,57 @@ describe('ShotService', () => {
 
   const lastScene = () => switchScene.lastCall.args[1].scene;
   const lastGroup = () => switchCamera.lastCall.args[0].group;
+
+  describe('scene delay and line-up', () => {
+    it(`switches the camera first and the scene after the delay ${TestTypes.UNIT}`, async () => {
+      expect(await service.setSceneDelay(JANE, 500)).to.have.property('ok', true);
+      const taken = service.take(JANE, shot('Pit', 'Pit Lane'), CONTEXT);
+      await clock.tickAsync(499);
+      assert.calledOnce(switchCamera);
+      assert.notCalled(switchScene);
+      await clock.tickAsync(1);
+      expect(await taken).to.have.nested.property('obs.ok', true);
+    });
+
+    it(`does not wait when only the scene changes ${TestTypes.UNIT}`, async () => {
+      await service.setSceneDelay(JANE, 500);
+      await service.take(JANE, shot('Pit'), CONTEXT);
+      assert.calledOnce(switchScene);
+    });
+
+    it(`refuses a delay out of range ${TestTypes.UNIT}`, async () => {
+      expect(await service.setSceneDelay(JANE, 2001)).to.have.property('ok', false);
+      expect(await service.setSceneDelay(JANE, 1.5)).to.have.property('ok', false);
+    });
+
+    it(`sends a followed target without a car, and keeps it for Back ${TestTypes.UNIT}`, async () => {
+      const follow: ShotContent = {
+        obs: null,
+        camera: { groupName: 'TV1', car: { role: 'incident' } },
+      };
+      await service.take(JANE, shot(null, 'Pit Lane'), CONTEXT);
+      await service.take(JANE, follow, CONTEXT);
+      expect(switchCamera.lastCall.args[0]).to.deep.equal({
+        targetClientId: 'cam',
+        follow: 'incident',
+        group: 3,
+      });
+      await service.back(JANE, CONTEXT);
+      expect(switchCamera.lastCall.args[0]).to.have.property('carNumber', '7');
+    });
+
+    it(`clears a lined-up shot when the user takes one, not when a rule does ${TestTypes.UNIT}`, async () => {
+      const linedUp = { ruleName: 'Pit', content: shot('Pit'), at: 1 };
+      service.lineUp(JANE, linedUp);
+      await service.take(JANE, shot('Pit'), CONTEXT, { auto: true });
+      expect(await service.view(JANE)).to.have.property('linedUp', linedUp);
+      expect(service.manualAt(JANE)).to.equal(null);
+
+      await service.take(JANE, shot('Racing'), CONTEXT);
+      expect(await service.view(JANE)).to.have.property('linedUp', null);
+      expect(service.manualAt(JANE)).to.equal(Date.now());
+    });
+  });
 
   describe('take', () => {
     it(`sends both sides to the computers, by group name and role ${TestTypes.UNIT}`, async () => {
@@ -174,10 +236,13 @@ describe('ShotService', () => {
 
     it(`counts camera switches on the chosen computer only ${TestTypes.UNIT}`, async () => {
       await view();
-      await service.noteCamera(JANE, 'team-mate', { carNumber: '7', groupName: 'TV1' }, ['a', 'b']);
+      await service.noteCamera(JANE, 'team-mate', { car: { number: '7' }, groupName: 'TV1' }, [
+        'a',
+        'b',
+      ]);
       expect((await view()).canGoBack).to.equal(false);
 
-      await service.noteCamera(JANE, 'cam', { carNumber: '7', groupName: 'TV1' }, ['cam']);
+      await service.noteCamera(JANE, 'cam', { car: { number: '7' }, groupName: 'TV1' }, ['cam']);
       expect((await view()).canGoBack).to.equal(true);
     });
 

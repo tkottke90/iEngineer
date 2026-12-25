@@ -2,13 +2,16 @@ import type { NamespacedLogger } from '@tkottke90/logger';
 import {
   parseShotContent,
   resolveShotCar,
+  SCENE_DELAY_MAX_MS,
   SHOT_NAME_MAX,
   SHOTS_MAX,
   type CameraActionResult,
+  type LinedUp,
   type RaceState,
   type SavedShot,
   type SessionEvent,
   type ShotComputers,
+  type ShotCar,
   type ShotContent,
   type ShotReply,
   type ShotSide,
@@ -28,20 +31,31 @@ export interface TakeContext {
 }
 
 export interface ShotServiceOptions {
-  dao: Pick<ShotsDao, 'listByUser' | 'save' | 'delete' | 'computers' | 'setComputers'>;
+  dao: Pick<
+    ShotsDao,
+    'listByUser' | 'save' | 'delete' | 'computers' | 'setComputers' | 'sceneDelay' | 'setSceneDelay'
+  >;
   obs: Pick<ObsService, 'viewFor' | 'switchScene'>;
   camera: Pick<CameraService, 'switchCamera'>;
   logger: NamespacedLogger;
   onChange?: (userId: number) => void;
+  /** The user chose something on air by hand. */
+  onManual?: (userId: number) => void;
   /** How long a scene changed in OBS must hold to count. */
   holdMs?: number;
   tickMs?: number;
   dbTimeoutMs?: number;
 }
 
-interface Camera {
-  carNumber: string;
+/** A camera as history keeps it: a car number, or the target iRacing follows. */
+export interface Camera {
+  car: ShotCar;
   groupName: string;
+}
+
+/** `auto`: a rule took it, so it is not the user acting by hand. */
+export interface TakeOptions {
+  auto?: boolean;
 }
 
 interface Entry {
@@ -57,6 +71,10 @@ interface User {
   seen: { scene: string; at: number } | null;
   computers: ShotComputers | null;
   saved: SavedShot[] | null;
+  sceneDelayMs: number | null;
+  linedUp: LinedUp | null;
+  /** When the user last chose something on air by hand (ms). */
+  manualAt: number | null;
 }
 
 const HISTORY_MAX = 20;
@@ -70,10 +88,10 @@ const CAMERA_OUTCOMES: Partial<Record<CameraActionResult['outcome'], string>> = 
 };
 
 const failed = (reason: string): ShotSide => ({ ok: false, reason });
-const sameEntry = (a: Entry, b: Entry) =>
-  a.scene === b.scene &&
-  a.camera?.carNumber === b.camera?.carNumber &&
-  a.camera?.groupName === b.camera?.groupName;
+const sameCamera = (a: Camera | null, b: Camera | null) =>
+  a?.groupName === b?.groupName &&
+  JSON.stringify(a?.car ?? null) === JSON.stringify(b?.car ?? null);
+const sameEntry = (a: Entry, b: Entry) => a.scene === b.scene && sameCamera(a.camera, b.camera);
 
 /**
  * Shots (Docs/Specs/contracts/shots.md): saved per user, taken as a camera command and an OBS switch at once, with the
@@ -97,19 +115,7 @@ export class ShotService {
   async view(userId: number): Promise<ShotsView> {
     const user = this.user(userId);
     const computers = await this.computers(userId);
-    let savedError: string | null = null;
-    if (!user.saved) {
-      try {
-        const rows = await this.timed(this.opts.dao.listByUser(userId));
-        user.saved = rows.flatMap(({ id, name, content }) => {
-          const parsed = parseShotContent(content);
-          return parsed ? [{ id, name, content: parsed }] : [];
-        });
-      } catch (err) {
-        this.warn('Could not read saved shots', err);
-        savedError = UNAVAILABLE;
-      }
-    }
+    const savedError = (await this.saved(userId)) ? null : UNAVAILABLE;
     this.observe(userId);
     return {
       saved: user.saved ?? [],
@@ -117,7 +123,66 @@ export class ShotService {
       computers,
       since: user.history.at(-1)?.at ?? null,
       canGoBack: user.history.length > 1,
+      linedUp: user.linedUp,
     };
+  }
+
+  /** The user's saved shots, kept in memory once read; null while the database cannot be read. */
+  async saved(userId: number): Promise<SavedShot[] | null> {
+    const user = this.user(userId);
+    if (user.saved) return user.saved;
+    try {
+      const rows = await this.timed(this.opts.dao.listByUser(userId));
+      user.saved = rows.flatMap(({ id, name, content }) => {
+        const parsed = parseShotContent(content);
+        return parsed ? [{ id, name, content: parsed }] : [];
+      });
+    } catch (err) {
+      this.warn('Could not read saved shots', err);
+    }
+    return user.saved;
+  }
+
+  async sceneDelay(userId: number): Promise<number> {
+    const user = this.user(userId);
+    if (user.sceneDelayMs !== null) return user.sceneDelayMs;
+    try {
+      user.sceneDelayMs = await this.timed(this.opts.dao.sceneDelay(userId));
+    } catch (err) {
+      this.warn('Could not read the scene delay', err);
+    }
+    return user.sceneDelayMs ?? 0;
+  }
+
+  async setSceneDelay(userId: number, ms: unknown): Promise<ShotReply> {
+    if (!Number.isInteger(ms) || (ms as number) < 0 || (ms as number) > SCENE_DELAY_MAX_MS) {
+      return no(`The delay is 0 to ${SCENE_DELAY_MAX_MS} ms`);
+    }
+    try {
+      await this.timed(this.opts.dao.setSceneDelay(userId, ms as number));
+    } catch (err) {
+      this.warn('Could not save the scene delay', err);
+      return no(UNAVAILABLE);
+    }
+    this.user(userId).sceneDelayMs = ms as number;
+    return { ok: true, reason: null };
+  }
+
+  /** The chosen computers, as saved. */
+  computersOf(userId: number): Promise<ShotComputers> {
+    return this.computers(userId);
+  }
+
+  manualAt(userId: number): number | null {
+    return this.user(userId).manualAt;
+  }
+
+  /** Puts a shot in Next on the user's devices, or takes it away. */
+  lineUp(userId: number, linedUp: LinedUp | null): void {
+    const user = this.user(userId);
+    if (user.linedUp === linedUp) return;
+    user.linedUp = linedUp;
+    this.opts.onChange?.(userId);
   }
 
   async save(userId: number, request: unknown): Promise<ShotReply> {
@@ -191,16 +256,28 @@ export class ShotService {
   }
 
   /** Takes a shot: both sides at once, each succeeding or failing alone, and only what happened is recorded. */
-  async take(userId: number, content: ShotContent, context: TakeContext): Promise<TakeResult> {
+  async take(
+    userId: number,
+    content: ShotContent,
+    context: TakeContext,
+    { auto = false }: TakeOptions = {},
+  ): Promise<TakeResult> {
     const user = this.user(userId);
+    if (!auto) this.manual(userId);
     const computers = await this.computers(userId);
+    // The camera goes first, so the new scene does not show the old picture.
+    const delay = content.obs && content.camera ? await this.sceneDelay(userId) : 0;
     // What was on air before the first shot, so Back can return to it.
     this.observe(userId);
     user.busy++;
     try {
       let camera: Camera | null = null;
       const [obsSide, cameraSide] = await Promise.all([
-        content.obs ? this.takeScene(userId, content.obs) : null,
+        content.obs
+          ? delay
+            ? sleep(delay).then(() => this.takeScene(userId, content.obs!))
+            : this.takeScene(userId, content.obs)
+          : null,
         content.camera
           ? this.takeCamera(computers, content.camera, context).then(({ side, taken }) => {
               camera = taken;
@@ -229,21 +306,13 @@ export class ShotService {
     const history = this.user(userId).history;
     const [previous, head] = [history.at(-2), history.at(-1)];
     if (!previous || !head) return { obs: null, camera: null };
-    const moved =
-      previous.camera &&
-      (previous.camera.carNumber !== head.camera?.carNumber ||
-        previous.camera.groupName !== head.camera?.groupName);
+    const moved = previous.camera && !sameCamera(previous.camera, head.camera);
     const content: ShotContent = {
       obs:
         previous.scene && previous.scene !== this.sceneOnAir(userId)
           ? { scene: previous.scene }
           : null,
-      camera: moved
-        ? {
-            groupName: previous.camera!.groupName,
-            car: { number: previous.camera!.carNumber },
-          }
-        : null,
+      camera: moved ? { groupName: previous.camera!.groupName, car: previous.camera!.car } : null,
     };
     return this.take(userId, content, context);
   }
@@ -257,6 +326,7 @@ export class ShotService {
   ): Promise<void> {
     const computers = await this.computers(userId);
     if (clientId !== cameraClient(computers, allowed)) return;
+    this.manual(userId);
     const head = this.user(userId).history.at(-1);
     this.push(userId, {
       scene: head?.scene ?? this.sceneOnAir(userId),
@@ -282,6 +352,7 @@ export class ShotService {
     } else if (user.seen?.scene !== scene) {
       user.seen = { scene, at: Date.now() };
     } else if (Date.now() - user.seen.at >= (this.opts.holdMs ?? 2000)) {
+      this.manual(userId);
       this.push(userId, { scene, camera: head.camera, at: user.seen.at });
     }
   }
@@ -322,7 +393,7 @@ export class ShotService {
     if ('reason' in car) return no(car.reason);
 
     const result = await this.opts.camera.switchCamera(
-      { targetClientId: clientId, carNumber: car.carNumber, group: group.group_num },
+      { targetClientId: clientId, ...car, group: group.group_num },
       allowed,
       session,
     );
@@ -331,7 +402,10 @@ export class ShotService {
     }
     return {
       side: { ok: true, reason: null },
-      taken: { carNumber: car.carNumber, groupName: shot.groupName },
+      taken: {
+        car: 'follow' in car ? { role: car.follow } : { number: car.carNumber },
+        groupName: shot.groupName,
+      },
     };
   }
 
@@ -375,6 +449,13 @@ export class ShotService {
     this.opts.onChange?.(userId);
   }
 
+  /** A choice by hand: a waiting trigger shot is no longer wanted, and rules hold back for a while. */
+  private manual(userId: number): void {
+    this.user(userId).manualAt = Date.now();
+    this.lineUp(userId, null);
+    this.opts.onManual?.(userId);
+  }
+
   private changedShots(userId: number): void {
     this.user(userId).saved = null;
     this.opts.onChange?.(userId);
@@ -383,7 +464,16 @@ export class ShotService {
   private user(userId: number): User {
     let user = this.users.get(userId);
     if (!user) {
-      user = { history: [], busy: 0, seen: null, computers: null, saved: null };
+      user = {
+        history: [],
+        busy: 0,
+        seen: null,
+        computers: null,
+        saved: null,
+        sceneDelayMs: null,
+        linedUp: null,
+        manualAt: null,
+      };
       this.users.set(userId, user);
     }
     return user;
@@ -406,6 +496,7 @@ export class ShotService {
 }
 
 const no = (reason: string): ShotReply => ({ ok: false, reason });
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** The chosen camera computer, else the only one in the viewed car. */
 function cameraClient(computers: ShotComputers, allowed: readonly string[]): string | null {

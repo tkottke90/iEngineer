@@ -136,6 +136,7 @@ function cameraPanel(
       ...clientAvailability(p),
       inCar: p.inCar,
       uiVisible: p.uiVisible,
+      followSupported: p.followSupported,
       current:
         camCarIdx !== null && camGroup !== null
           ? {

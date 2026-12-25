@@ -76,7 +76,10 @@ export function createCameraEvents(app: Application): WebSocketRouter {
       await app.shots?.noteCamera(
         user.id,
         result.targetClientId,
-        { carNumber: result.carNumber, groupName: group.group_name },
+        {
+          car: result.follow ? { role: result.follow } : { number: result.carNumber },
+          groupName: group.group_name,
+        },
         allowed,
       );
     }
