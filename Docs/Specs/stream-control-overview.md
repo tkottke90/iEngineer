@@ -51,7 +51,7 @@ Their tests move with them. `camera-drawer.tsx` keeps the drawer only: the `<dia
 
 ## 3. Stream Overview (layout B)
 
-**Since changed (2026-12):** from `lg` the page is two columns, `2fr | 1fr`. Left: the stream, then the shots (`obs-shots.md`) directly under it. Right: the camera controls, then the car list filling the rest. The stream panel holds only the player and is as tall as the video. Below `lg` they stack: shots, stream, camera, cars.
+**Since changed (2026-12):** from `lg` the page is two columns, `2fr | 1fr`. Left: the stream, the shots (`obs-shots.md`) directly under it, then the camera group buttons. Right: the rest of the camera controls, then the car list filling the rest. The stream panel holds only the player and is as tall as the video. Below `lg` they stack: shots, stream, camera, camera groups, cars.
 
 `src/routes/stream-control/overview.tsx`: data from `useRaceState` and `useDashboard` (`camera`), as Race Control; `useCameraControl({ …, active: true })`.
 
