@@ -41,6 +41,7 @@ Cross-boundary behaviour is specified in `Docs/Specs/contracts/`. Read the relev
 - `discord.md`: users' Discord bots: the signed interactions endpoint (raw body, Ed25519, `custom_id` routing, the 3 s deferral) and the bot API. Design: `Docs/Specs/discord-core.md`.
 - `obs.md`: `obs:command` / `obs:ack` / `obs:state`, one channel each per client, and the `obs:*` socket events. Only the client's own user sees or commands it. Design: `Docs/Specs/obs-connection.md`.
 - `shots.md`: a scene and a camera taken together (`shots:*` socket events), saved shots, history and Back. No Redis channel of its own. Design: `Docs/Specs/obs-shots.md`.
+- `triggers.md`: broadcast triggers (`triggers:*` socket events): rules that take a saved shot on a game event, the master switch and the scene delay. Design: `Docs/Specs/broadcast-triggers.md`.
 - `desktop-identity.md`: desktop sign-in, `GET /api/v1/auth/desktop`, registering a client to its user (`/api/v1/clients/:clientId`) and the Redis credentials that registration issues. Design: `Docs/Specs/iracing-account-link.md`.
 
 Invariants:

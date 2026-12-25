@@ -4,6 +4,7 @@ import { KEY } from '@/components/camera/camera-controls';
 import { Drawer } from '@/components/drawer';
 import { elapsed } from '@/components/shots/shots-panel';
 import { createTriggersModel } from '@/models/triggers.model';
+import { cn } from '@/utilities/cn';
 import { ArmedSwitch, RuleSwitch } from './armed-switch';
 import { firingText, MODE_LABELS, PROBLEM_LABELS } from './triggers.utils';
 
@@ -27,14 +28,14 @@ export function TriggersStrip() {
     <section aria-label="Triggers" class="ht-plate flex flex-wrap items-center gap-x-3 gap-y-2">
       <span class="text-sm">Triggers</span>
       <ArmedSwitch model={model} />
-      <p class="m-0 min-w-0 flex-1 text-sm text-text-muted">
+      <p class="order-last m-0 w-full text-sm text-text-muted sm:order-none sm:w-auto sm:min-w-0 sm:flex-1">
         {last
           ? `Last: ${firingText(last)}, ${elapsed(now.value - last.at)} ago`
           : rules.length
             ? 'Nothing has fired yet'
             : 'No rules yet'}
       </p>
-      <button type="button" class={KEY} onClick={() => (open.value = true)}>
+      <button type="button" class={cn(KEY, 'ml-auto')} onClick={() => (open.value = true)}>
         Rules ▸{problems && <span class="text-danger-500"> ⚠</span>}
       </button>
       {(model.failure.value ?? view.error) && (

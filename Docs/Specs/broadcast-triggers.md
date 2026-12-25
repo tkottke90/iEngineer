@@ -1,6 +1,6 @@
 # Design: Broadcast triggers and scene delay
 
-**Status:** Approved, not built.
+**Status:** Built (2026-12). Camera targets, weather values and the in-car paths are not yet tried on real iRacing.
 **Builds on:** [obs-shots.md](./obs-shots.md), [contracts/shots.md](./contracts/shots.md), [contracts/camera.md](./contracts/camera.md).
 **Series:** 3 of 3.
 
@@ -152,3 +152,10 @@ Table, event and command shapes; how the server follows the camera computer's ca
 - **Pit edges.** "Enters" needs the car to have driven on from the track. "Leaves" needs it to be on track and off pit road afterwards. Appearing in or leaving the world (garage, reset, driver out, session start) fires neither.
 - **Lined-up shots.** The server holds one, also shown to devices that connect later. It replaces **Next**, hand edits included, since nothing on air changes. Any take, a newer one or the master switch going off clears it.
 - **Most exciting and Crashes in history** are stored as the target, so **Back** selects the target again. **On air** shows the car iRacing reports.
+
+## As built
+
+- The Overview strip shows with the shots panel, once OBS control is set up. The Broadcast tab always shows.
+- Rules are edited in a dialog and reordered with ↑ and ↓.
+- A change must hold in both directions before it counts, so a flicker at the pit line fires neither pit rule.
+- "No data" is judged from the car being followed now, so it also shows when no camera computer is in a session.
