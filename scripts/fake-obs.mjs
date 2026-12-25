@@ -54,7 +54,8 @@ export function startFakeObs({ port = 4455, password = '' } = {}) {
       transitionDuration: fixed() ? null : obs.duration,
     }),
     SetCurrentSceneTransition: ({ transitionName }) => {
-      if (!transitions.some((t) => t.transitionName === transitionName)) return 'No such transition';
+      if (!transitions.some((t) => t.transitionName === transitionName))
+        return 'No such transition';
       obs.transition = transitionName;
       emit('CurrentSceneTransitionChanged', { transitionName });
     },
