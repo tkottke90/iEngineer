@@ -12,6 +12,7 @@ import {
 } from '@/components/camera/camera-controls';
 import { useCameraControl } from '@/components/camera/use-camera-control';
 import { ShotsPanel } from '@/components/shots/shots-panel';
+import { TriggersStrip } from '@/components/triggers/triggers-strip';
 import { createObsModel } from '@/models/obs.model';
 import { LiveTag } from '@/components/layout/status-tags';
 import { useDashboard, useRaceState } from '@/services/race-control.service';
@@ -27,13 +28,15 @@ export function StreamOverview() {
   const cam = useCameraControl({ camera, active: true });
   const obs = useMemo(() => createObsModel(), []);
   useEffect(() => obs.subscribe(), [obs]);
+  const hasObs = useComputed(() => obs.configured.value.length > 0);
 
   return (
     <StreamControlLayout page="overview" fill actions={<LiveTag dashboard={dashboard} />}>
       {/* Phones dissolve the columns and order the panels themselves, shots first. Wide screens are two columns: stream, shots and camera groups on the left. */}
       <div class="flex flex-col gap-4 lg:grid lg:h-full lg:min-h-0 lg:grid-cols-3 lg:grid-rows-[minmax(0,1fr)] lg:gap-6">
         <div class="contents lg:col-span-2 lg:flex lg:min-h-0 lg:flex-col lg:gap-6 lg:overflow-y-auto">
-          <div class="order-1 shrink-0 empty:hidden lg:order-2">
+          <div class="order-1 flex shrink-0 flex-col gap-4 empty:hidden lg:order-2 lg:gap-6">
+            {hasObs.value && <TriggersStrip />}
             <ShotsPanel obs={obs} camera={camera} />
           </div>
           {/* As tall as the video. Its width is capped by the window's height, so the shots stay in view. */}
@@ -89,6 +92,7 @@ export function StreamOverview() {
               canSwitch={cam.canSwitch}
               pressed={cam.pressed}
               onSwitch={cam.switchCar}
+              followSupported={cam.followSupported}
             />
           </section>
           <section

@@ -77,13 +77,23 @@ interface SwitchProps {
   onSwitch: SwitchCar;
 }
 
+export const FOLLOW_BUTTONS = [
+  ['exciting', 'Most exciting'],
+  ['incident', 'Crashes'],
+] as const;
+
 export function QuickTargets({
   race,
   cars,
   canSwitch,
   pressed,
   onSwitch,
-}: SwitchProps & { race: ReadonlySignal<RaceState | null>; cars: ReadonlySignal<CameraCar[]> }) {
+  followSupported,
+}: SwitchProps & {
+  race: ReadonlySignal<RaceState | null>;
+  cars: ReadonlySignal<CameraCar[]>;
+  followSupported: ReadonlySignal<boolean>;
+}) {
   return (
     <div role="group" aria-label="Quick targets" class="flex flex-wrap gap-2">
       {quickTargets(race.value, cars.value).map((t) => (
@@ -96,6 +106,22 @@ export function QuickTargets({
           onClick={() => t.carNumber && onSwitch(t.id, t.carNumber)}
         >
           {label(pressed, t.id, t.label)}
+        </button>
+      ))}
+      {FOLLOW_BUTTONS.map(([target, text]) => (
+        <button
+          key={target}
+          type="button"
+          title={
+            followSupported.value
+              ? 'iRacing picks the car'
+              : 'Update the desktop client to use this'
+          }
+          class={KEY}
+          disabled={!canSwitch.value || !followSupported.value}
+          onClick={() => onSwitch(target, { follow: target })}
+        >
+          {label(pressed, target, text)}
         </button>
       ))}
     </div>

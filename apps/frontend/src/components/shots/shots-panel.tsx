@@ -1,7 +1,7 @@
 import type { CameraPanelState, ObsClientView } from '@iracing-engineer/types';
 import { useComputed, useSignal, type ReadonlySignal } from '@preact/signals';
 import { useEffect, useMemo } from 'preact/hooks';
-import { INPUT, KEY } from '@/components/camera/camera-controls';
+import { FOLLOW_BUTTONS, INPUT, KEY } from '@/components/camera/camera-controls';
 import { clientName as cameraName, nowShowing } from '@/components/camera/camera.utils';
 import { clientName as obsName, obsProblem, type ObsModel } from '@/models/obs.model';
 import { contentOf, createShotsModel, missingFrom, type Draft } from '@/models/shots.model';
@@ -12,6 +12,7 @@ const ROLES = [
   ['ahead', 'Ahead'],
   ['behind', 'Behind'],
   ['leader', 'Leader'],
+  ...FOLLOW_BUTTONS,
 ] as const;
 
 /** "4:12", for how long what is on air has been there. */
@@ -164,6 +165,11 @@ export function ShotsPanel({
 
       {problem && <p class="m-0 text-sm text-text-muted">○ {problem}</p>}
 
+      {view.linedUp && (
+        <p class="m-0 text-sm text-brand-500" data-testid="lined-up">
+          Lined up by {view.linedUp.ruleName}
+        </p>
+      )}
       <div aria-label="Next" role="group" class="flex flex-wrap items-center gap-x-4 gap-y-2">
         <Choice
           label="Scene"

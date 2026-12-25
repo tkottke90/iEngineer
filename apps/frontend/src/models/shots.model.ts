@@ -11,6 +11,8 @@ import { batch, signal } from '@preact/signals';
 import { socket as defaultSocket, type SocketClient } from '@/services/socket';
 
 const NEXT_KEY = 'iengineer.shots.next';
+/** When the last lined-up shot that filled the box was lined up, so reopening does not overwrite later edits. */
+const LINED_KEY = 'iengineer.shots.lined-up-at';
 /** The server waits 5 s for OBS's ack. */
 const REPLY_TIMEOUT_MS = 8_000;
 
@@ -56,7 +58,11 @@ export function contentOf(draft: Draft): ShotContent | null {
   return obs || camera ? { obs, camera } : null;
 }
 
-export function draftOf({ id, name, content }: SavedShot): Draft {
+export function draftOf({
+  id,
+  name,
+  content,
+}: Omit<SavedShot, 'id'> & { id: number | null }): Draft {
   const car = content.camera?.car;
   return {
     id,
@@ -145,6 +151,12 @@ export function createShotsModel(socket: Socket = defaultSocket, storage: Storag
         const pushed = details as ShotsView;
         if (!Array.isArray(pushed?.saved)) return;
         view.value = pushed;
+        const lined = pushed.linedUp;
+        if (lined && storage.getItem(LINED_KEY) !== String(lined.at)) {
+          storage.setItem(LINED_KEY, String(lined.at));
+          failures.value = [];
+          setNext(draftOf({ id: null, name: '', content: lined.content }));
+        }
         const draft = next.peek();
         const match = pushed.saved.find((shot) => shot.name === draft.name);
         if (draft.id === null && draft.name && match) setNext({ ...draft, id: match.id });
