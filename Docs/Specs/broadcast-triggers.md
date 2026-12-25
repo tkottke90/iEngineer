@@ -56,7 +56,7 @@ A rule has a name, one condition, one saved shot, a mode (**Switch** or **Line u
 | Rain: starts, stops        | Precipitation goes above zero, or back to zero.                                                                                               | 30 s     |
 | Track: declared wet, dry   | The declaration changes.                                                                                                                      | 30 s     |
 
-"The car" is the car the account's camera computer is in (the computers chosen for shots).
+"The car" is the car the account's camera computer is in (the computers chosen for shots). See "Calls made after review".
 
 ### Firing
 
@@ -138,3 +138,15 @@ Both pages work on a phone.
 ## Left to the builder
 
 Table, event and command shapes; how the server follows the camera computer's car without a browser; styling within the theme.
+
+## Calls made after review
+
+- **Which car.** The chosen camera computer's player car. The choice is required when more than one client could be meant. At fire time the server applies the access check a page would (the user's own or a team-mate's car; an admin, any).
+- **A different session** means a different subsession. The master switch stays on from practice to qualifying to race, and through short disconnects.
+- **Pit edges.** "Enters" needs the car to have driven on from the track. "Leaves" needs it to be on track and off pit road afterwards. Appearing in or leaving the world (garage, reset, driver out, session start) fires neither.
+- **Lined-up shots.** The server holds one, also shown to devices that connect later. It replaces **Next**, hand edits included, since nothing on air changes. Any take, a newer one or the master switch going off clears it.
+- **Most exciting and Crashes in history** are stored as the target, so **Back** selects the target again. **On air** shows the car iRacing reports.
+
+## Open
+
+- Whether rules must move the camera while the user is driving that PC. The client refuses camera commands then, unless "refuse while driving" is off.
