@@ -55,6 +55,10 @@ Redis Pub/Sub does not queue messages. A command published while no client is su
 
 These show or hide iRacing's on-screen interface. They carry no `carNumber`, `group` or `camera`. The client sends `CamSetState` with its current `CamCameraState`, changing only the `UIHidden` bit. The opt-in and refuse-while-driving rules apply; an active session is not needed, only iRacing running.
 
+### `follow`
+
+`{ action: "follow", follow: "exciting" | "incident", group, camera? }`, with no `carNumber`. iRacing picks the car: the client sends `CamSwitchPos` with `irsdk_csFocusAtExiting` (-1) or `irsdk_csFocusAtIncident` (-3) as the position. Presence reports `followSupported`; the server sends `follow` to no client without it.
+
 ## `camera:ack` → `CameraAck`
 
 ```json
@@ -82,6 +86,7 @@ For a command too malformed to read, the ack has `id: ""` and the server ignores
   "inCar": false,
   "iracingConnected": true,
   "uiVisible": true,
+  "followSupported": true,
   "ts": 1733400000000
 }
 ```

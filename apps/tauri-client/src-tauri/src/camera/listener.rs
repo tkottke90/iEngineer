@@ -10,7 +10,7 @@ use tokio::task::JoinHandle;
 
 use crate::camera::commands::{CameraController, CameraError, CAMERA_SUPPORTED};
 use crate::contracts::camera::{
-    parse_command, CameraAck, CameraAckStatus, CameraAction, CameraCommand, CAMERA_ACK_CHANNEL,
+    parse_command, CameraAck, CameraAckStatus, CameraAction, CameraCommand, CameraTarget, CAMERA_ACK_CHANNEL,
     CAMERA_COMMAND_CHANNEL, CAMERA_PROTOCOL_VERSION, REASON_DISABLED, REASON_DRIVING,
 };
 use crate::iracing::types::{ConnectionStatus, SessionInfo};
@@ -47,6 +47,8 @@ pub enum Decision {
     Switch(CameraCommand),
     /// Show or hide iRacing's interface, from the camera state it reports now.
     SetUi { id: String, state: u32, visible: bool },
+    /// Follow the car iRacing picks.
+    Follow { id: String, target: CameraTarget, group: u32, camera: u32 },
 }
 
 fn ack(id: impl Into<String>, status: CameraAckStatus, reason: impl Into<String>) -> Decision {
@@ -89,7 +91,7 @@ pub fn decide(raw: &str, ctx: &CameraContext) -> Decision {
             "camera control is only supported on Windows",
         );
     }
-    if cmd.action != CameraAction::SwitchNum {
+    if matches!(cmd.action, CameraAction::ShowUi | CameraAction::HideUi) {
         return match ctx.camera_state.filter(|_| ctx.iracing_connected) {
             Some(state) => Decision::SetUi {
                 visible: cmd.action == CameraAction::ShowUi,
@@ -105,7 +107,8 @@ pub fn decide(raw: &str, ctx: &CameraContext) -> Decision {
     };
     let car = cmd.car_number.as_deref().unwrap_or_default();
     let group = cmd.group.unwrap_or_default();
-    if !session.drivers.iter().any(|d| d.car_number == car) {
+    let target = cmd.follow.filter(|_| cmd.action == CameraAction::Follow);
+    if target.is_none() && !session.drivers.iter().any(|d| d.car_number == car) {
         return ack(
             cmd.id.clone(),
             CameraAckStatus::Rejected,
@@ -119,7 +122,15 @@ pub fn decide(raw: &str, ctx: &CameraContext) -> Decision {
             format!("camera group {group} is not in this session"),
         );
     }
-    Decision::Switch(cmd)
+    match target {
+        Some(target) => Decision::Follow {
+            id: cmd.id,
+            target,
+            group,
+            camera: cmd.camera.unwrap_or_default(),
+        },
+        None => Decision::Switch(cmd),
+    }
 }
 
 /// Map the controller result to an ack status.
@@ -172,6 +183,12 @@ fn handle_message(app: &AppHandle, raw: &str) -> Option<CameraAck> {
         Decision::SetUi { id, state, visible } => {
             let (status, reason) = switch_outcome(CameraController.set_ui_visible(state, visible));
             tracing::info!(%id, visible, ?status, "iRacing interface command handled");
+            (id, status, reason)
+        }
+        Decision::Follow { id, target, group, camera } => {
+            let result = CameraController.follow(target, group as u16, camera as u16);
+            let (status, reason) = switch_outcome(result);
+            tracing::info!(%id, ?target, group, camera, ?status, "camera follow handled");
             (id, status, reason)
         }
         Decision::Switch(cmd) => {
@@ -319,7 +336,10 @@ mod tests {
     fn status_of(d: &Decision) -> (Option<CameraAckStatus>, Option<&str>) {
         match d {
             Decision::Ack { status, reason, .. } => (Some(*status), reason.as_deref()),
-            Decision::Switch(_) | Decision::SetUi { .. } | Decision::Ignore => (None, None),
+            Decision::Switch(_)
+            | Decision::SetUi { .. }
+            | Decision::Follow { .. }
+            | Decision::Ignore => (None, None),
         }
     }
 
@@ -425,7 +445,9 @@ mod tests {
                 Decision::Ignore => return None,
                 Decision::Ack { id, status, reason } => (id, status, reason),
                 Decision::Switch(c) => (c.id, CameraAckStatus::Applied, None),
-                Decision::SetUi { id, .. } => (id, CameraAckStatus::Applied, None),
+                Decision::SetUi { id, .. } | Decision::Follow { id, .. } => {
+                    (id, CameraAckStatus::Applied, None)
+                }
             };
             Some(CameraAck { v: 1, id, status, reason, client_id: ME.into(), ts: 0 })
         })
@@ -473,6 +495,17 @@ mod tests {
         assert!(matches!(decide(&raw, &ctx), Decision::Ack { status: CameraAckStatus::Rejected, .. }));
         let ctx = CameraContext { in_car: true, ..ok_ctx(&s) };
         assert!(matches!(decide(&raw, &ctx), Decision::Ack { status: CameraAckStatus::Rejected, .. }));
+    }
+
+    #[test]
+    fn follow_checks_the_group_but_no_car() {
+        let s = session();
+        let raw = r#"{"v":1,"id":"f","targetClientId":"ME","issuedAt":1,"action":"follow","follow":"exciting","group":9}"#
+            .replace("ME", ME);
+        assert_eq!(
+            decide(&raw, &ok_ctx(&s)),
+            Decision::Follow { id: "f".into(), target: CameraTarget::Exciting, group: 9, camera: 0 }
+        );
     }
 
     #[test]

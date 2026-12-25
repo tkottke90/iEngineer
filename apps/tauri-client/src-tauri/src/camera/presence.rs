@@ -39,6 +39,7 @@ pub fn presence_payload(
         ui_visible: camera_state
             .filter(|_| iracing_connected)
             .map(|s| s & IRSDK_CAMERA_UI_HIDDEN == 0),
+        follow_supported: Some(true),
         ts,
     }
 }

@@ -54,6 +54,7 @@ async function heartbeat() {
     inCar,
     iracingConnected: true,
     uiVisible,
+    followSupported: true,
     ts: Date.now(),
   };
   await cmd.set(`iracing:client:presence:${clientId}`, JSON.stringify(presence), 'EX', 6);

@@ -33,6 +33,18 @@ pub enum CameraAction {
     /// iRacing `CamSetState`: hide its on-screen interface.
     #[serde(rename = "hide_ui")]
     HideUi,
+    /// Follow whatever car iRacing picks for `follow`.
+    #[serde(rename = "follow")]
+    Follow,
+}
+
+/// What iRacing picks the followed car by (`irsdk_csMode`).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "packages/types/src/generated/")]
+#[serde(rename_all = "snake_case")]
+pub enum CameraTarget {
+    Exciting,
+    Incident,
 }
 
 /// `camera:command` payload, published by the hub.
@@ -53,7 +65,11 @@ pub struct CameraCommand {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub car_number: Option<String>,
-    /// CameraInfo group number from the current session.
+    /// `follow` only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub follow: Option<CameraTarget>,
+    /// CameraInfo group number from the current session (`switch_num` and `follow`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub group: Option<u32>,
@@ -114,6 +130,10 @@ pub struct ClientPresence {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub ui_visible: Option<bool>,
+    /// This client takes `follow`; absent from one that does not.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub follow_supported: Option<bool>,
     #[ts(type = "number")]
     pub ts: u64,
 }
@@ -163,8 +183,21 @@ pub fn parse_command(raw: &str) -> Result<CameraCommand, Rejection> {
     if cmd.target_client_id.is_empty() || cmd.target_client_id.len() > 64 {
         return Err(reject(id_ref, "targetClientId must be 1–64 characters"));
     }
-    if cmd.action != CameraAction::SwitchNum {
-        return Ok(cmd);
+    match cmd.action {
+        CameraAction::ShowUi | CameraAction::HideUi => return Ok(cmd),
+        CameraAction::Follow if cmd.follow.is_none() => {
+            return Err(reject(id_ref, "follow is required"))
+        }
+        CameraAction::Follow => {
+            if !cmd.group.is_some_and(|g| g > 0 && g <= u16::MAX as u32) {
+                return Err(reject(id_ref, "group out of range"));
+            }
+            if cmd.camera.is_some_and(|c| c > u16::MAX as u32) {
+                return Err(reject(id_ref, "camera out of range"));
+            }
+            return Ok(cmd);
+        }
+        CameraAction::SwitchNum => {}
     }
     let n = cmd.car_number.as_deref().unwrap_or("");
     if n.is_empty() || n.len() > 3 || !n.chars().all(|c| c.is_ascii_digit()) {
@@ -235,6 +268,14 @@ mod tests {
             }));
             assert_eq!(parse_command(&raw).unwrap().action, expected);
         }
+    }
+
+    #[test]
+    fn follow_needs_a_target_and_a_group_but_no_car() {
+        let raw = cmd(serde_json::json!({"action": "follow", "follow": "incident", "carNumber": null}));
+        assert_eq!(parse_command(&raw).unwrap().follow, Some(CameraTarget::Incident));
+        let raw = cmd(serde_json::json!({"action": "follow", "carNumber": null}));
+        assert_eq!(parse_command(&raw).unwrap_err().reason, "follow is required");
     }
 
     #[test]

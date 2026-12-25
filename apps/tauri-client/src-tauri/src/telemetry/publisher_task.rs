@@ -25,6 +25,9 @@ use crate::telemetry::publisher::{LIVE_STREAM, SESSION_STREAM};
 
 pub static SESSION_RATE_FIELDS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
     [
+        "Precipitation",
+        "TrackWetness",
+        "WeatherDeclaredWet",
         // Fuel
         "FuelLevel",
         "FuelLevelPct",
@@ -207,6 +210,9 @@ static FIELD_SCOPE: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
         "AirDensity",
         "AirPressure",
         "FogLevel",
+        "Precipitation",
+        "TrackWetness",
+        "WeatherDeclaredWet",
     ]
     .into_iter()
     .collect()
@@ -881,7 +887,7 @@ mod tests {
         for n in ["IsOnTrack", "PlayerCarIdx", "SessionTime", "SessionNum", "PlayerCarTowTime", "CamCarIdx", "CamGroupNumber"] {
             assert_eq!(scope_of(n), Scope::Client, "{n}");
         }
-        for n in ["CarIdxLapCompleted", "CarIdxPosition", "SessionFlags", "TrackTemp"] {
+        for n in ["CarIdxLapCompleted", "CarIdxPosition", "SessionFlags", "TrackTemp", "Precipitation", "TrackWetness", "WeatherDeclaredWet"] {
             assert_eq!(scope_of(n), Scope::Field, "{n}");
         }
         for n in ["FuelLevel", "LapCompleted", "OnPitRoad", "Speed", "SomeNewSdkVar"] {

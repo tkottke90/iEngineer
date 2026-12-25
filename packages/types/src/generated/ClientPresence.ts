@@ -19,4 +19,8 @@ inCar: boolean, iracingConnected: boolean,
 /**
  * iRacing's on-screen interface is showing; absent while it has not said.
  */
-uiVisible?: boolean, ts: number, };
+uiVisible?: boolean, 
+/**
+ * This client takes `follow`; absent from one that does not.
+ */
+followSupported?: boolean, ts: number, };
