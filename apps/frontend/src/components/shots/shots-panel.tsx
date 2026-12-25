@@ -264,22 +264,25 @@ export function ShotsPanel({
             </button>
           </form>
         )}
-        <p class="m-0 ml-auto text-sm" data-testid="on-air">
-          On air: <strong class="text-brand-500">{(connected && state.currentScene) || '—'}</strong>
-          {' · '}
-          {nowShowing(current, cars)}
-          {view.since !== null && (
-            <span class="text-text-muted"> · {elapsed(now.value - view.since)}</span>
-          )}
-        </p>
-        <button
-          type="button"
-          class={KEY}
-          disabled={!view.canGoBack || busy}
-          onClick={() => void model.back()}
-        >
-          ↩ Back
-        </button>
+        <div class="flex w-full items-center justify-between gap-2 sm:ml-auto sm:w-auto">
+          <p class="m-0 text-sm" data-testid="on-air">
+            On air:{' '}
+            <strong class="text-brand-500">{(connected && state.currentScene) || '—'}</strong>
+            {' · '}
+            {nowShowing(current, cars)}
+            {view.since !== null && (
+              <span class="text-text-muted"> · {elapsed(now.value - view.since)}</span>
+            )}
+          </p>
+          <button
+            type="button"
+            class={KEY}
+            disabled={!view.canGoBack || busy}
+            onClick={() => void model.back()}
+          >
+            ↩ Back
+          </button>
+        </div>
       </div>
       {model.failures.value.length > 0 && (
         <ul role="alert" class="m-0 list-none p-0 text-sm text-danger-500">

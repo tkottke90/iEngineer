@@ -1,6 +1,6 @@
 # Design: Shots (OBS scene and iRacing camera together)
 
-**Status:** Approved, not built.
+**Status:** Implemented; not yet tried in a real broadcast. Results and deviations are at the end.
 **Issue:** #21 (OBS control).
 **Builds on:** [obs-connection.md](./obs-connection.md), [contracts/camera.md](./contracts/camera.md), [contracts/obs.md](./contracts/obs.md).
 **Series:** 2 of 3. Spec 1 is connection and manual switching; spec 3 is delay calibration and game-data triggers.
@@ -119,3 +119,11 @@ On air: Racing Cam · #7 Us · TV1 · 4:12                    [ ↩ Back ]
 ## Left to the builder
 
 The table and event shapes, how the server learns the viewed car's neighbours, debounce details, and styling within the theme.
+
+## Results and deviations
+
+Run on Linux with the session simulator and the fake camera and OBS client: a browser saved two shots, took them and went back. The simulator does not follow camera commands, so the live camera did not change there; the commands sent were checked instead.
+
+- "Since when" counts from the last change that entered the history. A camera change made in iRacing does not reset it.
+- The shared car logic covers us, ahead, behind and leader. The "trouble" quick target is not a shot role.
+- The camera computer is chosen from the clients in the viewed car, so a saved choice outside that car shows the picker's "Choose…" and the camera side fails with the reason.
