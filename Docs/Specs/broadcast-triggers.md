@@ -91,23 +91,18 @@ A **Tow** or **Repairs** rule keeps its camera move waiting: if the driver leave
 
 ### Overview
 
-A strip above the shots panel:
+A **Triggers · On/Off** button in the sub-header, with ⚠ when a rule that is on has a problem. It opens a drawer like Race Control's Camera drawer (non-modal, down the right side):
 
 ```
-Triggers [ ON ]   Last: Pit entry → Pit stop, 0:42 ago   [ Rules ▸ ]
-```
-
-The last line also says when a rule only lined up, or a side failed. **Rules** opens a drawer:
-
-```
-Triggers                        [ ON ]   ✕
+Triggers                                  ✕
+All rules [ ON ]
+Last: Pit entry → Pit stop, 0:42 ago
 [on]  Pit entry     Switch
-[on]  Tow           Switch
 [off] Rain          Line up
 Edit rules in Broadcast →
 ```
 
-The drawer turns rules on and off; it does not edit them.
+The last line also says when a rule only lined up, or a side failed. The drawer turns rules on and off; it does not edit them.
 
 A lined-up shot fills **Next** on every open device, labelled with the rule's name. **Take** works as usual. A newer one replaces it.
 
@@ -137,7 +132,7 @@ Both pages work on a phone.
 ## Testing
 
 - Server: the waiting camera move; each condition's edge and hold, nothing on enable, tow against pit entry, the 10 s rule, priority, the master switch, delay order.
-- Web: the strip, drawer, Broadcast tab, lined-up shots.
+- Web: the button, drawer, Broadcast tab, lined-up shots.
 - With the simulator (it can pit, crash, tow and throw a caution) and the fake clients.
 - By hand on Windows: the camera targets, weather values, a real race.
 
@@ -155,7 +150,7 @@ Table, event and command shapes; how the server follows the camera computer's ca
 
 ## As built
 
-- The Overview strip shows with the shots panel, once OBS control is set up. The Broadcast tab always shows.
+- The Overview button shows once OBS control is set up, like the shots panel. The Broadcast tab always shows.
 - Rules are edited in a dialog and reordered with ↑ and ↓.
 - A change must hold in both directions before it counts, so a flicker at the pit line fires neither pit rule.
 - "No data" is judged from the car being followed now, so it also shows when no camera computer is in a session.

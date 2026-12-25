@@ -1,10 +1,12 @@
 import type { TriggersView } from '@iracing-engineer/types';
+import { signal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TriggersStrip } from '@/components/triggers/triggers-strip';
+import { TriggersButton, TriggersDrawer } from '@/components/triggers/triggers-drawer';
 import { createShotsModel } from '@/models/shots.model';
+import { createTriggersModel } from '@/models/triggers.model';
 import { StreamBroadcast } from './broadcast';
 
 const server = vi.hoisted(() => ({
@@ -124,12 +126,26 @@ describe('broadcast triggers', () => {
     });
   });
 
-  it('shows the last firing on the strip and opens the rules in a drawer', async () => {
-    show(<TriggersStrip />);
+  it('says on its button whether triggers are on, and shows the rules in the drawer', async () => {
+    const model = createTriggersModel();
+    model.subscribe();
+    const open = signal(false);
+    const onClose = vi.fn();
+    show(
+      <>
+        <TriggersButton model={model} open={open} />
+        <TriggersDrawer model={model} onClose={onClose} />
+      </>,
+    );
 
-    expect(root.textContent).toContain('Last: Pit entry → Pit stop (lined up), 0:42 ago');
-    await press('Rules ▸');
-    expect(root.querySelector('dialog')!.textContent).toContain('Edit rules in Broadcast');
+    expect(root.textContent).toContain('Triggers · Off');
+    const drawer = root.querySelector('dialog')!.textContent;
+    expect(drawer).toContain('Last: Pit entry → Pit stop (lined up), 0:42 ago');
+    expect(drawer).toContain('Edit rules in Broadcast');
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    });
+    expect(onClose).toHaveBeenCalled();
   });
 
   it('fills Next with a lined-up shot once, keeping later edits', () => {

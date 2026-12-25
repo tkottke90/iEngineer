@@ -1,5 +1,5 @@
-import { useComputed } from '@preact/signals';
-import { useEffect, useMemo } from 'preact/hooks';
+import { useComputed, useSignal } from '@preact/signals';
+import { useCallback, useEffect, useMemo, useRef } from 'preact/hooks';
 import {
   AllGroups,
   Cars,
@@ -12,7 +12,8 @@ import {
 } from '@/components/camera/camera-controls';
 import { useCameraControl } from '@/components/camera/use-camera-control';
 import { ShotsPanel } from '@/components/shots/shots-panel';
-import { TriggersStrip } from '@/components/triggers/triggers-strip';
+import { TriggersButton, TriggersDrawer } from '@/components/triggers/triggers-drawer';
+import { createTriggersModel } from '@/models/triggers.model';
 import { createObsModel } from '@/models/obs.model';
 import { LiveTag } from '@/components/layout/status-tags';
 import { useDashboard, useRaceState } from '@/services/race-control.service';
@@ -30,13 +31,33 @@ export function StreamOverview() {
   useEffect(() => obs.subscribe(), [obs]);
   const hasObs = useComputed(() => obs.configured.value.length > 0);
 
+  const triggers = useMemo(() => createTriggersModel(), []);
+  useEffect(() => triggers.subscribe(), [triggers]);
+  const triggersOpen = useSignal(false);
+  const triggersButton = useRef<HTMLButtonElement>(null);
+  const closeTriggers = useCallback(() => {
+    triggersOpen.value = false;
+    triggersButton.current?.focus();
+  }, [triggersOpen]);
+
   return (
-    <StreamControlLayout page="overview" fill actions={<LiveTag dashboard={dashboard} />}>
+    <StreamControlLayout
+      page="overview"
+      fill
+      actions={
+        <>
+          {hasObs.value && (
+            <TriggersButton model={triggers} open={triggersOpen} buttonRef={triggersButton} />
+          )}
+          <LiveTag dashboard={dashboard} />
+        </>
+      }
+    >
+      {triggersOpen.value && <TriggersDrawer model={triggers} onClose={closeTriggers} />}
       {/* Phones dissolve the columns and order the panels themselves, shots first. Wide screens are two columns: stream, shots and camera groups on the left. */}
       <div class="flex flex-col gap-4 lg:grid lg:h-full lg:min-h-0 lg:grid-cols-3 lg:grid-rows-[minmax(0,1fr)] lg:gap-6">
         <div class="contents lg:col-span-2 lg:flex lg:min-h-0 lg:flex-col lg:gap-6 lg:overflow-y-auto">
-          <div class="order-1 flex shrink-0 flex-col gap-4 empty:hidden lg:order-2 lg:gap-6">
-            {hasObs.value && <TriggersStrip />}
+          <div class="order-1 shrink-0 empty:hidden lg:order-2">
             <ShotsPanel obs={obs} camera={camera} />
           </div>
           {/* As tall as the video. Its width is capped by the window's height, so the shots stay in view. */}
