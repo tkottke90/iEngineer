@@ -1,0 +1,113 @@
+# Design: Shots (OBS scene and iRacing camera together)
+
+**Status:** Draft, awaiting approval.
+**Issue:** #21 (OBS control).
+**Builds on:** [obs-connection.md](./obs-connection.md), [contracts/camera.md](./contracts/camera.md), [contracts/obs.md](./contracts/obs.md).
+**Series:** 2 of 3. Spec 1 is connection and manual switching; spec 3 is delay calibration and game-data triggers.
+
+## Intent
+
+A broadcaster often needs the OBS scene and the iRacing camera to change together: pit lane cameras with a stint graphic when the car pits, a blimp view with a weather graphic, and back to racing afterwards. Today that is two controls and several presses, at a busy moment.
+
+A **shot** is that pairing. The user takes a saved shot, adjusts one for this once, or builds one live, and can save what they built.
+
+## Goals
+
+- Line up a shot without changing anything on air, then take it with one press.
+- Save, load, change, rename and delete shots.
+- Show what is on air (scene, car, camera group) and since when.
+- Go back to what was on air before, and back again.
+
+## Non-goals
+
+- Automatic switching on game events, and any delay between camera and scene (spec 3). Spec 3 must be able to take a shot with no browser open.
+- Replays and replay timing.
+- Sharing shots between users. History beyond the current broadcast.
+- Replacing the direct camera and OBS controls. They stay.
+
+## Anti-goals
+
+- A press that reports success when half of the shot did not happen.
+- Lining up a shot that changes anything on air.
+- Saved shots that stop working in the next race because a car number or camera group number changed.
+
+## Approaches
+
+| Approach | Trade-off |
+| --- | --- |
+| **A. The server takes the shot (chosen by the user)** | Saved shots belong to the account. Spec 3's triggers can take a shot with no browser open, and every device shows the same state. More to build. |
+| B. The browser sends both commands | Quicker. Automation would be rebuilt on the server, and history would cover only one tab. |
+
+Having the desktop client take it was ruled out: the PC with the camera and the PC with OBS may differ.
+
+## Decided with the user
+
+- Scene and camera change together.
+- Saved shots, changing them on the spot, and building shots live are all needed, with saving.
+- The server takes the shot.
+
+## Proposed behaviour (my calls, check these)
+
+### What a shot holds
+
+| Part | Value |
+| --- | --- |
+| OBS | A scene, with an optional transition and duration; or "don't change" |
+| Camera | A camera group, stored **by name**, and a car; or "don't change" |
+| Car | A role (**us**, **ahead**, **behind**, **leader**) or a car number |
+| Name | Only when saved; unique for the user |
+
+- **us** is the car the page is viewing. **ahead** and **behind** are its neighbours in class, and **leader** is the class leader, as the camera quick targets mean them today. Roles are resolved when the shot is taken.
+- A saved car number works while that number is in the session.
+- At least one side must be set.
+- Which computer gets each command is not part of the shot. It is whichever the page's camera and OBS pickers show.
+
+### The page
+
+On Stream Control's Overview, one panel across the top, above the two columns. It appears when OBS control is set up, like the OBS panel. It is usable on a phone.
+
+```
+Shots:  [Pit stop] [Racing] [Weather] [+]
+
+Next:   scene [Weather ▾]  transition [Fade ▾]  camera [Blimp ▾]  car [us ▾]
+        [ TAKE ]   [ Save ]   [ Save as… ]
+
+On air: Racing Cam · #7 Us · TV1 · 4:12                    [ ↩ Back ]
+```
+
+- Pressing a saved shot fills **Next**. It does not take it.
+- Changes in **Next** affect only this take until **Save** is pressed.
+- **Next** belongs to the device. Saved shots, **On air** and **Back** are the same on all of the user's devices.
+- A shot that names a scene or camera group that does not exist now is marked. Taking it reports that side as failed.
+
+### Taking
+
+- The server sends the camera command and the OBS switch at the same moment.
+- Each side succeeds or fails alone. The page names the side that failed and why. A side that worked is not undone.
+- Permissions are unchanged: OBS is the user's own client; the camera is a client in the car the user views, and that client's own opt-in still applies.
+- With no live session or no camera client, the camera side is unavailable and the scene side still works.
+
+### On air and Back
+
+- **On air** is what is reported, not what was asked for: the scene from OBS, the car and camera group from the camera client's live values.
+- A change made any way (a shot, the direct controls, OBS or iRacing itself) starts a new history entry once it has held for 2 seconds, so a passing cut is not recorded.
+- **Back** takes the previous entry: its scene and, if known, its exact car number and camera group. Pressing it again returns.
+- The server keeps the last 20 entries per user in memory. A restart clears them.
+
+### When things are down
+
+- The database is never needed to take a shot: the page sends the shot's contents, not a reference to it. With the database down, saving fails with a message.
+
+## Release
+
+**Minor.** Additive: a new table, new events. No change to the desktop client is expected.
+
+## Testing
+
+- Server: role resolution, each side failing alone, ownership of saved shots and history, the 2 second rule, Back twice.
+- Web: lining up changes nothing; marked shots; each failure message.
+- By hand: a real broadcast with pit entry, weather and back.
+
+## Left to the builder
+
+The table and event shapes, how the server learns the viewed car's neighbours, debounce details, and styling within the theme.
