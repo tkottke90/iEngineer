@@ -10,6 +10,8 @@ pub const OBS_ACK_PREFIX: &str = "obs:ack";
 pub const OBS_STATE_PREFIX: &str = "obs:state";
 /// State is republished this often; the server drops it after `OBS_STATE_TTL_SECS` of silence.
 pub const OBS_STATE_REFRESH_SECS: u64 = 2;
+// The server applies it; declared here so obs.ts is checked against it.
+#[allow(dead_code)]
 pub const OBS_STATE_TTL_SECS: u64 = 6;
 pub const OBS_PROTOCOL_VERSION: u32 = 1;
 /// The range OBS accepts for a transition's duration.

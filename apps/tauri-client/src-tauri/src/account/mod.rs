@@ -33,6 +33,8 @@ pub struct AccountRuntime {
     cancel: Mutex<Option<watch::Sender<bool>>>,
     /// When refused Redis credentials last started a registration.
     last_reregister: Mutex<Option<Instant>>,
+    /// The signed-in account's `sub`; OBS control is tied to it.
+    subject: Mutex<Option<String>>,
 }
 
 impl Default for AccountRuntime {
@@ -41,11 +43,16 @@ impl Default for AccountRuntime {
             status: Mutex::new(AccountStatus::SignedOut { message: None }),
             cancel: Mutex::new(None),
             last_reregister: Mutex::new(None),
+            subject: Mutex::new(None),
         }
     }
 }
 
 impl AccountRuntime {
+    pub fn subject(&self) -> Option<String> {
+        self.subject.lock().ok().and_then(|s| s.clone())
+    }
+
     pub fn status(&self) -> AccountStatus {
         self.status
             .lock()
@@ -90,6 +97,21 @@ fn set(app: &AppHandle, status: AccountStatus) {
     let _ = app.emit("account://changed", status);
 }
 
+/// Records who is signed in, before the Redis tasks connect. Unreachable or waiting keeps what is known.
+fn remember_subject(app: &AppHandle, status: &AccountStatus, subject: Option<String>) {
+    if matches!(status, AccountStatus::SigningIn | AccountStatus::Unreachable { .. }) {
+        return;
+    }
+    if let Some(subject) = &subject {
+        crate::obs::account_signed_in(app, subject);
+    }
+    let state = app.state::<AppState>();
+    if let Ok(mut current) = state.account.subject.lock() {
+        *current = subject;
+    }
+    state.obs.settings_changed();
+}
+
 /// The saved server address and this client's id.
 fn server_and_client(app: &AppHandle) -> (String, String) {
     let state = app.state::<AppState>();
@@ -103,6 +125,7 @@ pub async fn restore(app: AppHandle) {
     let accounts = service();
     let status = accounts.restore(&server, &client_id).await;
     tracing::info!(?status, "account restored");
+    remember_subject(&app, &status, accounts.subject());
     connect(&app, &status, accounts.take_issued());
     set(&app, status);
 }
@@ -189,6 +212,7 @@ pub async fn sign_in(app: AppHandle) {
         },
     };
     tracing::info!(?status, "sign-in finished");
+    remember_subject(&app, &status, accounts.subject());
     connect(&app, &status, accounts.take_issued());
     set(&app, status);
 }
@@ -205,6 +229,7 @@ pub fn cancel_sign_in(app: &AppHandle) {
 pub async fn sign_out(app: AppHandle) {
     let (server, client_id) = server_and_client(&app);
     let status = service().sign_out(&server, &client_id).await;
+    remember_subject(&app, &status, None);
     connect(&app, &status, None);
     set(&app, status);
 }
