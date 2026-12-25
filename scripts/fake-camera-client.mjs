@@ -18,6 +18,8 @@
  *   --in-car                    the driver is in the car (presence.inCar)
  *   --no-refuse-while-driving   move the view even while in the car
  *   --silent                    subscribe but never ack (exercises the hub's timeout)
+ *   --obs                       also report a made-up OBS and answer its switch requests (contracts/obs.md). The
+ *                               web app shows it only if --client-id is registered to you.
  */
 import Redis from 'ioredis';
 import { randomUUID } from 'node:crypto';
@@ -87,3 +89,32 @@ sub.on('message', async (_channel, raw) => {
 console.log(
   `[fake] client ${clientId} listening on camera:command (status=${status}, camera ${cameraEnabled ? 'enabled' : 'disabled'}${inCar ? ', in car' : ''}${silent ? ', silent' : ''})`,
 );
+
+if (args.includes('--obs')) {
+  const obs = {
+    v: 1,
+    status: 'connected',
+    computerName: 'FAKE-PC',
+    currentScene: 'Race Cam',
+    scenes: ['Race Cam', 'Pit Lane', 'Interview', 'Break'],
+    transitions: ['Cut', 'Fade'],
+    currentTransition: 'Fade',
+    transitionDurationMs: 300,
+  };
+  const report = () => cmd.publish(`obs:state:${clientId}`, JSON.stringify(obs));
+  const obsSub = new Redis(REDIS_URL);
+  await obsSub.subscribe(`obs:command:${clientId}`);
+  obsSub.on('message', async (_channel, raw) => {
+    const command = JSON.parse(raw);
+    console.log('[fake] obs:command', command);
+    if (silent) return;
+    obs.currentScene = command.scene;
+    obs.currentTransition = command.transition ?? obs.currentTransition;
+    obs.transitionDurationMs = command.durationMs ?? obs.transitionDurationMs;
+    await report();
+    const ack = { v: 1, id: command.id, status: 'applied' };
+    await cmd.publish(`obs:ack:${clientId}`, JSON.stringify(ack));
+  });
+  await report();
+  setInterval(() => report().catch((e) => console.error('[fake] obs state failed', e)), 2000);
+}
