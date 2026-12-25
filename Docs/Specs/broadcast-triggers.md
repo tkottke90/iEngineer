@@ -1,6 +1,6 @@
 # Design: Broadcast triggers and scene delay
 
-**Status:** Draft, for review.
+**Status:** Approved, not built.
 **Builds on:** [obs-shots.md](./obs-shots.md), [contracts/shots.md](./contracts/shots.md), [contracts/camera.md](./contracts/camera.md).
 **Series:** 3 of 3.
 
