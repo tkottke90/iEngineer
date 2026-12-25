@@ -32,3 +32,7 @@ All need a signed-in user, and act on that user's own shots, computers and histo
 - **History:** 20 entries per user, in memory. An entry is a scene and the last camera chosen in iEngineer. Takes, `camera:set` on the chosen camera computer, and a scene changed in OBS that holds for 2 s add one. Camera changes made in iRacing add nothing. Changing a computer clears it.
 - **Back:** takes the previous entry, leaving the camera alone if it has none.
 - `since` is when the newest entry was added.
+
+## Triggers
+
+`ShotsView.linedUp` is `{ ruleName, content, at }` while a trigger (`triggers.md`) has a shot waiting for the user. A take by the user, a newer one or the master switch going off clears it. The server sends the camera before the scene when a scene delay is set.

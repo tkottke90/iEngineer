@@ -1,11 +1,15 @@
 // Shots: an OBS scene and an iRacing camera taken together (Docs/Specs/contracts/shots.md).
 import type { CarState, RaceState } from './race-state.js';
+import type { LinedUp } from './triggers.js';
 
 export const SHOT_NAME_MAX = 40;
 export const SHOTS_MAX = 50;
-export const SHOT_ROLES = ['us', 'ahead', 'behind', 'leader'] as const;
+/** Targets iRacing picks the car for itself; the camera follows whatever it chooses. */
+export const FOLLOW_TARGETS = ['exciting', 'incident'] as const;
+export const SHOT_ROLES = ['us', 'ahead', 'behind', 'leader', ...FOLLOW_TARGETS] as const;
 
 export type ShotRole = (typeof SHOT_ROLES)[number];
+export type FollowTarget = (typeof FOLLOW_TARGETS)[number];
 /** A role is resolved when the shot is taken; a number holds while it is in the session. */
 export type ShotCar = { role: ShotRole } | { number: string };
 
@@ -46,6 +50,8 @@ export interface ShotsView {
   /** When what was chosen last changed (ms); null before anything is known. */
   since: number | null;
   canGoBack: boolean;
+  /** A shot a trigger put in Next; absent or null when there is none. */
+  linedUp?: LinedUp | null;
 }
 
 export interface ShotSide {
@@ -132,7 +138,7 @@ export function classLeader(race: Field): CarState | null {
   return leader ?? null;
 }
 
-const MISSING: Record<ShotRole, string> = {
+const MISSING: Record<Exclude<ShotRole, FollowTarget>, string> = {
   us: 'The car you are viewing is not known',
   ahead: 'No car ahead in class',
   behind: 'No car behind in class',
@@ -144,12 +150,13 @@ export function resolveShotCar(
   car: ShotCar,
   race: Field,
   numbers: ReadonlySet<string>,
-): { carNumber: string } | { reason: string } {
+): { carNumber: string } | { follow: FollowTarget } | { reason: string } {
   if ('number' in car) {
     return numbers.has(car.number)
       ? { carNumber: car.number }
       : { reason: `Car #${car.number} is not in this session` };
   }
+  if (car.role === 'exciting' || car.role === 'incident') return { follow: car.role };
   const hero = race.hero;
   const found: CarState | null =
     car.role === 'us'
