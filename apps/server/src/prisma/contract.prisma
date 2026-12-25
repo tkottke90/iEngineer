@@ -475,6 +475,8 @@ model Users {
   overlayViewers      OverlayViewers[]
   overlayStyleViewers OverlayStyleViewers[]
   overlayKeys         OverlayKeys[]
+  shots               Shots[]
+  shotComputers       ShotComputers[]
   clients             Clients[]
   userSessions        UserSessions[]
   metrics             Metrics[]
@@ -720,4 +722,27 @@ model DiscordSessionNotices {
 
   @@id([userId, sessionKey], map: "discord_session_notices_pkey")
   @@map("discord_session_notices")
+}
+
+// A user's saved shots (Docs/Specs/obs-shots.md). `content` is a ShotContent, validated when read.
+model Shots {
+  id        Int                    @id(map: "shots_pkey") @default(autoincrement())
+  userId    Int                    @map("user_id")
+  name      String
+  content   Json(storage: jsonb)
+  updatedAt DateTime(precision: 6) @default(now()) @map("updated_at")
+  user      Users                  @relation(fields: [userId], references: [id], onDelete: Cascade, map: "shots_user_id_fkey", index: false)
+
+  @@unique([userId, name], map: "shots_user_name_key")
+  @@map("shots")
+}
+
+// Which of the user's computers shots are sent to; null means the only candidate.
+model ShotComputers {
+  userId         Int     @id(map: "shot_computers_pkey") @map("user_id")
+  obsClientId    String? @map("obs_client_id")
+  cameraClientId String? @map("camera_client_id")
+  user           Users   @relation(fields: [userId], references: [id], onDelete: Cascade, map: "shot_computers_user_id_fkey", index: false)
+
+  @@map("shot_computers")
 }

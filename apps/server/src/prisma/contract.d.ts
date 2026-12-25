@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'0742fea21342917ebf8ac67b92211980b6af47bc484ab03da4778793597869a2'>;
+  StorageHashBase<'1baf40bfa4acd16eb9407400849871ae4b56a03b60f9bc11a5d3b514b8405a3c'>;
 export type ExecutionHash =
   ExecutionHashBase<'18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d'>;
 export type ProfileHash =
@@ -731,6 +731,22 @@ export namespace Models {
     userSessions: public_UserSessions[];
     readonly [RelationKeys]?: 'userSessions';
   };
+  export type public_ShotComputers = {
+    cameraClientId: FieldOutputTypes['public']['ShotComputers']['cameraClientId'];
+    obsClientId: FieldOutputTypes['public']['ShotComputers']['obsClientId'];
+    userId: FieldOutputTypes['public']['ShotComputers']['userId'];
+    user: public_Users;
+    readonly [RelationKeys]?: 'user';
+  };
+  export type public_Shots = {
+    content: FieldOutputTypes['public']['Shots']['content'];
+    id: FieldOutputTypes['public']['Shots']['id'];
+    name: FieldOutputTypes['public']['Shots']['name'];
+    updatedAt: FieldOutputTypes['public']['Shots']['updatedAt'];
+    userId: FieldOutputTypes['public']['Shots']['userId'];
+    user: public_Users;
+    readonly [RelationKeys]?: 'user';
+  };
   export type public_Stints = {
     carIdx: FieldOutputTypes['public']['Stints']['carIdx'];
     closedReason: FieldOutputTypes['public']['Stints']['closedReason'];
@@ -828,6 +844,8 @@ export namespace Models {
     schedulePins: public_SchedulePins[];
     schedulePositions: public_SchedulePositions[];
     schedules: public_Schedules[];
+    shotComputers: public_ShotComputers[];
+    shots: public_Shots[];
     userSessions: public_UserSessions[];
     readonly [RelationKeys]?:
       | 'clients'
@@ -846,6 +864,8 @@ export namespace Models {
       | 'schedulePins'
       | 'schedulePositions'
       | 'schedules'
+      | 'shotComputers'
+      | 'shots'
       | 'userSessions';
   };
 }
@@ -882,6 +902,8 @@ export declare const models: {
     Schedules: Models.public_Schedules;
     SessionCars: Models.public_SessionCars;
     Sessions: Models.public_Sessions;
+    ShotComputers: Models.public_ShotComputers;
+    Shots: Models.public_Shots;
     Stints: Models.public_Stints;
     TelemetrySampleStats: Models.public_TelemetrySampleStats;
     TelemetrySamples: Models.public_TelemetrySamples;
@@ -3789,6 +3811,112 @@ type ContractBase = Omit<
               ];
               foreignKeys: readonly [];
             };
+            readonly shot_computers: {
+              columns: {
+                readonly camera_client_id: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly obs_client_id: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly user_id: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+              };
+              primaryKey: {
+                readonly columns: readonly ['user_id'];
+                readonly name: 'shot_computers_pkey';
+              };
+              uniques: readonly [];
+              indexes: readonly [];
+              foreignKeys: readonly [
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'shot_computers';
+                    readonly columns: readonly ['user_id'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'users';
+                    readonly columns: readonly ['id'];
+                  };
+                  readonly name: 'shot_computers_user_id_fkey';
+                },
+              ];
+            };
+            readonly shots: {
+              columns: {
+                readonly content: {
+                  readonly dataType: 'pg/jsonb';
+                  readonly codecId: 'pg/jsonb@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly id: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'function';
+                    readonly expression: 'autoincrement()';
+                  };
+                  readonly many: false;
+                };
+                readonly name: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly updated_at: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                  readonly typeParams: { readonly precision: 6 };
+                  readonly many: false;
+                };
+                readonly user_id: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+              };
+              primaryKey: { readonly columns: readonly ['id']; readonly name: 'shots_pkey' };
+              uniques: readonly [
+                {
+                  readonly columns: readonly ['user_id', 'name'];
+                  readonly name: 'shots_user_name_key';
+                },
+              ];
+              indexes: readonly [];
+              foreignKeys: readonly [
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'shots';
+                    readonly columns: readonly ['user_id'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'users';
+                    readonly columns: readonly ['id'];
+                  };
+                  readonly name: 'shots_user_id_fkey';
+                },
+              ];
+            };
             readonly stints: {
               columns: {
                 readonly car_idx: {
@@ -4423,6 +4551,11 @@ type ContractBase = Omit<
       readonly model: 'SessionCars';
     };
     readonly sessions: { readonly namespace: 'public' & NamespaceId; readonly model: 'Sessions' };
+    readonly shot_computers: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'ShotComputers';
+    };
+    readonly shots: { readonly namespace: 'public' & NamespaceId; readonly model: 'Shots' };
     readonly stints: { readonly namespace: 'public' & NamespaceId; readonly model: 'Stints' };
     readonly telemetry_sample_stats: {
       readonly namespace: 'public' & NamespaceId;
@@ -6946,6 +7079,98 @@ type ContractBase = Omit<
               };
             };
           };
+          readonly ShotComputers: {
+            readonly fields: {
+              readonly cameraClientId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly obsClientId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly userId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+            };
+            readonly relations: {
+              readonly user: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'Users';
+                };
+                readonly cardinality: 'N:1';
+                readonly nullable: false;
+                readonly on: {
+                  readonly localFields: readonly ['userId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+            };
+            readonly storage: {
+              readonly table: 'shot_computers';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly cameraClientId: { readonly column: 'camera_client_id' };
+                readonly obsClientId: { readonly column: 'obs_client_id' };
+                readonly userId: { readonly column: 'user_id' };
+              };
+            };
+          };
+          readonly Shots: {
+            readonly fields: {
+              readonly content: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/jsonb@1' };
+              };
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly name: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly updatedAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 6 };
+                };
+              };
+              readonly userId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+            };
+            readonly relations: {
+              readonly user: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'Users';
+                };
+                readonly cardinality: 'N:1';
+                readonly nullable: false;
+                readonly on: {
+                  readonly localFields: readonly ['userId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+            };
+            readonly storage: {
+              readonly table: 'shots';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly content: { readonly column: 'content' };
+                readonly id: { readonly column: 'id' };
+                readonly name: { readonly column: 'name' };
+                readonly updatedAt: { readonly column: 'updated_at' };
+                readonly userId: { readonly column: 'user_id' };
+              };
+            };
+          };
           readonly Stints: {
             readonly fields: {
               readonly carIdx: {
@@ -7539,6 +7764,28 @@ type ContractBase = Omit<
                 readonly on: {
                   readonly localFields: readonly ['id'];
                   readonly targetFields: readonly ['ownerId'];
+                };
+              };
+              readonly shotComputers: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'ShotComputers';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['userId'];
+                };
+              };
+              readonly shots: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'Shots';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['userId'];
                 };
               };
               readonly userSessions: {
