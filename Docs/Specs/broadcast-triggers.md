@@ -67,6 +67,12 @@ A rule has a name, one condition, one saved shot, a mode (**Switch** or **Line u
 - A rule whose shot was deleted does nothing and is marked.
 - A condition with no data (an older client, nobody sending it) does not fire, and the rule is marked.
 
+### While driving
+
+Tried on the user's PC: while they drive, iRacing locks the view to their car; from the session screen the camera can be controlled. So while the camera computer's driver is in the car, a rule switches the scene only. That is reported as skipped, not as a failure.
+
+A **Tow** or **Repairs** rule keeps its camera move waiting: if the driver leaves the car while it is still in the pits, the camera is switched then. It is dropped when the car leaves pit road, another rule takes a shot, the user takes one or picks a camera, or the master switch goes off.
+
 ### The master switch
 
 **Triggers on/off** covers all rules. It is off at first, off again after a server restart, and turns off when the camera computer joins a different session.
@@ -130,7 +136,7 @@ Both pages work on a phone.
 
 ## Testing
 
-- Server: each condition's edge and hold, nothing on enable, tow against pit entry, the 10 s rule, priority, the master switch, delay order.
+- Server: the waiting camera move; each condition's edge and hold, nothing on enable, tow against pit entry, the 10 s rule, priority, the master switch, delay order.
 - Web: the strip, drawer, Broadcast tab, lined-up shots.
 - With the simulator (it can pit, crash, tow and throw a caution) and the fake clients.
 - By hand on Windows: the camera targets, weather values, a real race.
@@ -146,7 +152,3 @@ Table, event and command shapes; how the server follows the camera computer's ca
 - **Pit edges.** "Enters" needs the car to have driven on from the track. "Leaves" needs it to be on track and off pit road afterwards. Appearing in or leaving the world (garage, reset, driver out, session start) fires neither.
 - **Lined-up shots.** The server holds one, also shown to devices that connect later. It replaces **Next**, hand edits included, since nothing on air changes. Any take, a newer one or the master switch going off clears it.
 - **Most exciting and Crashes in history** are stored as the target, so **Back** selects the target again. **On air** shows the car iRacing reports.
-
-## Open
-
-- Whether rules must move the camera while the user is driving that PC. The client refuses camera commands then, unless "refuse while driving" is off.
