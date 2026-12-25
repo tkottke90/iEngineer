@@ -1,0 +1,221 @@
+[
+  {
+    "id": "table.trigger_rules",
+    "label": "Create table \"trigger_rules\"",
+    "summary": "Creates table \"trigger_rules\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "trigger_rules"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"trigger_rules\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"trigger_rules\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"trigger_rules\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"trigger_rules\"",
+        "sql": "CREATE TABLE \"public\".\"trigger_rules\" (\n  \"condition\" jsonb NOT NULL,\n  \"enabled\" bool DEFAULT true NOT NULL,\n  \"id\" SERIAL NOT NULL,\n  \"mode\" text NOT NULL,\n  \"name\" text NOT NULL,\n  \"position\" int4 NOT NULL,\n  \"shot_id\" int4 NOT NULL,\n  \"user_id\" int4 NOT NULL,\n  CONSTRAINT \"trigger_rules_pkey\" PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"trigger_rules\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"trigger_rules\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"trigger_rules\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "column.public.shot_computers.scene_delay_ms",
+    "label": "Add column \"scene_delay_ms\" to \"shot_computers\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "scene_delay_ms",
+        "table": "shot_computers"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"scene_delay_ms\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "shot_computers",
+          "scene_delay_ms"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"scene_delay_ms\" on \"shot_computers\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"scene_delay_ms\"",
+        "sql": "ALTER TABLE \"public\".\"shot_computers\" ADD COLUMN \"scene_delay_ms\" int4 DEFAULT 0 NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"scene_delay_ms\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "shot_computers",
+          "scene_delay_ms"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"scene_delay_ms\" on \"shot_computers\""
+        }
+      },
+      {
+        "description": "verify column \"scene_delay_ms\" has type \"integer\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "shot_computers",
+          "scene_delay_ms",
+          "integer"
+        ]
+      },
+      {
+        "description": "verify column \"scene_delay_ms\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "shot_computers",
+          "scene_delay_ms",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.trigger_rules.trigger_rules_user_id_idx",
+    "label": "Create index \"trigger_rules_user_id_idx\" on \"trigger_rules\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "trigger_rules_user_id_idx",
+        "table": "trigger_rules"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"trigger_rules_user_id_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"trigger_rules_user_id_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"trigger_rules_user_id_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"trigger_rules_user_id_idx\"",
+        "sql": "CREATE INDEX \"trigger_rules_user_id_idx\" ON \"public\".\"trigger_rules\" (\"user_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"trigger_rules_user_id_idx\" exists on \"trigger_rules\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"trigger_rules_user_id_idx\"",
+          "i",
+          "I",
+          "\"public\".\"trigger_rules\"",
+          "btree",
+          "[\"user_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.trigger_rules.trigger_rules_user_id_fkey",
+    "label": "Add foreign key \"trigger_rules_user_id_fkey\" on \"trigger_rules\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "trigger_rules_user_id_fkey",
+        "table": "trigger_rules"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"trigger_rules_user_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "trigger_rules_user_id_fkey",
+          "public",
+          "\"public\".\"trigger_rules\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"trigger_rules_user_id_fkey\" on \"trigger_rules\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"trigger_rules_user_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"trigger_rules\"\nADD CONSTRAINT \"trigger_rules_user_id_fkey\"\nFOREIGN KEY (\"user_id\")\nREFERENCES \"public\".\"users\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"trigger_rules_user_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "trigger_rules_user_id_fkey",
+          "public",
+          "\"public\".\"trigger_rules\"",
+          "f",
+          "[\"user_id\"]",
+          "\"public\".\"users\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  }
+]

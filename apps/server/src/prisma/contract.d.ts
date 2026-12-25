@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'1baf40bfa4acd16eb9407400849871ae4b56a03b60f9bc11a5d3b514b8405a3c'>;
+  StorageHashBase<'97c76512c8eb8fa0e51671fbb792d0db7589e64661d9f72e9742f115fac20610'>;
 export type ExecutionHash =
   ExecutionHashBase<'18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d'>;
 export type ProfileHash =
@@ -734,6 +734,7 @@ export namespace Models {
   export type public_ShotComputers = {
     cameraClientId: FieldOutputTypes['public']['ShotComputers']['cameraClientId'];
     obsClientId: FieldOutputTypes['public']['ShotComputers']['obsClientId'];
+    sceneDelayMs: FieldOutputTypes['public']['ShotComputers']['sceneDelayMs'];
     userId: FieldOutputTypes['public']['ShotComputers']['userId'];
     user: public_Users;
     readonly [RelationKeys]?: 'user';
@@ -803,6 +804,18 @@ export namespace Models {
     ts: FieldOutputTypes['public']['TelemetrySamples']['ts'];
     readonly [RelationKeys]?: never;
   };
+  export type public_TriggerRules = {
+    condition: FieldOutputTypes['public']['TriggerRules']['condition'];
+    enabled: FieldOutputTypes['public']['TriggerRules']['enabled'];
+    id: FieldOutputTypes['public']['TriggerRules']['id'];
+    mode: FieldOutputTypes['public']['TriggerRules']['mode'];
+    name: FieldOutputTypes['public']['TriggerRules']['name'];
+    position: FieldOutputTypes['public']['TriggerRules']['position'];
+    shotId: FieldOutputTypes['public']['TriggerRules']['shotId'];
+    userId: FieldOutputTypes['public']['TriggerRules']['userId'];
+    user: public_Users;
+    readonly [RelationKeys]?: 'user';
+  };
   export type public_UserSessions = {
     carIdx: FieldOutputTypes['public']['UserSessions']['carIdx'];
     createdAt: FieldOutputTypes['public']['UserSessions']['createdAt'];
@@ -846,6 +859,7 @@ export namespace Models {
     schedules: public_Schedules[];
     shotComputers: public_ShotComputers[];
     shots: public_Shots[];
+    triggerRules: public_TriggerRules[];
     userSessions: public_UserSessions[];
     readonly [RelationKeys]?:
       | 'clients'
@@ -866,6 +880,7 @@ export namespace Models {
       | 'schedules'
       | 'shotComputers'
       | 'shots'
+      | 'triggerRules'
       | 'userSessions';
   };
 }
@@ -907,6 +922,7 @@ export declare const models: {
     Stints: Models.public_Stints;
     TelemetrySampleStats: Models.public_TelemetrySampleStats;
     TelemetrySamples: Models.public_TelemetrySamples;
+    TriggerRules: Models.public_TriggerRules;
     UserSessions: Models.public_UserSessions;
     Users: Models.public_Users;
   };
@@ -3825,6 +3841,16 @@ type ContractBase = Omit<
                   readonly nullable: true;
                   readonly many: false;
                 };
+                readonly scene_delay_ms: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/int4@1', 0>;
+                  };
+                  readonly many: false;
+                };
                 readonly user_id: {
                   readonly dataType: 'pg/int4';
                   readonly codecId: 'pg/int4@1';
@@ -4243,6 +4269,93 @@ type ContractBase = Omit<
               ];
               foreignKeys: readonly [];
             };
+            readonly trigger_rules: {
+              columns: {
+                readonly condition: {
+                  readonly dataType: 'pg/jsonb';
+                  readonly codecId: 'pg/jsonb@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly enabled: {
+                  readonly dataType: 'pg/bool';
+                  readonly codecId: 'pg/bool@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/bool@1', true>;
+                  };
+                  readonly many: false;
+                };
+                readonly id: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'function';
+                    readonly expression: 'autoincrement()';
+                  };
+                  readonly many: false;
+                };
+                readonly mode: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly name: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly position: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly shot_id: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly user_id: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+              };
+              primaryKey: {
+                readonly columns: readonly ['id'];
+                readonly name: 'trigger_rules_pkey';
+              };
+              uniques: readonly [];
+              indexes: readonly [
+                {
+                  readonly name: 'trigger_rules_user_id_idx';
+                  readonly columns: readonly ['user_id'];
+                  readonly unique: false;
+                },
+              ];
+              foreignKeys: readonly [
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'trigger_rules';
+                    readonly columns: readonly ['user_id'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'users';
+                    readonly columns: readonly ['id'];
+                  };
+                  readonly name: 'trigger_rules_user_id_fkey';
+                },
+              ];
+            };
             readonly user_sessions: {
               columns: {
                 readonly car_idx: {
@@ -4564,6 +4677,10 @@ type ContractBase = Omit<
     readonly telemetry_samples: {
       readonly namespace: 'public' & NamespaceId;
       readonly model: 'TelemetrySamples';
+    };
+    readonly trigger_rules: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'TriggerRules';
     };
     readonly user_sessions: {
       readonly namespace: 'public' & NamespaceId;
@@ -7089,6 +7206,10 @@ type ContractBase = Omit<
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
+              readonly sceneDelayMs: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
               readonly userId: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
@@ -7114,6 +7235,7 @@ type ContractBase = Omit<
               readonly fields: {
                 readonly cameraClientId: { readonly column: 'camera_client_id' };
                 readonly obsClientId: { readonly column: 'obs_client_id' };
+                readonly sceneDelayMs: { readonly column: 'scene_delay_ms' };
                 readonly userId: { readonly column: 'user_id' };
               };
             };
@@ -7455,6 +7577,70 @@ type ContractBase = Omit<
               };
             };
           };
+          readonly TriggerRules: {
+            readonly fields: {
+              readonly condition: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/jsonb@1' };
+              };
+              readonly enabled: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
+              };
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly mode: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly name: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly position: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly shotId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly userId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+            };
+            readonly relations: {
+              readonly user: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'Users';
+                };
+                readonly cardinality: 'N:1';
+                readonly nullable: false;
+                readonly on: {
+                  readonly localFields: readonly ['userId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+            };
+            readonly storage: {
+              readonly table: 'trigger_rules';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly condition: { readonly column: 'condition' };
+                readonly enabled: { readonly column: 'enabled' };
+                readonly id: { readonly column: 'id' };
+                readonly mode: { readonly column: 'mode' };
+                readonly name: { readonly column: 'name' };
+                readonly position: { readonly column: 'position' };
+                readonly shotId: { readonly column: 'shot_id' };
+                readonly userId: { readonly column: 'user_id' };
+              };
+            };
+          };
           readonly UserSessions: {
             readonly fields: {
               readonly carIdx: {
@@ -7781,6 +7967,17 @@ type ContractBase = Omit<
                 readonly to: {
                   readonly namespace: 'public' & NamespaceId;
                   readonly model: 'Shots';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['userId'];
+                };
+              };
+              readonly triggerRules: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'TriggerRules';
                 };
                 readonly cardinality: '1:N';
                 readonly on: {

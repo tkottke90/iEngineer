@@ -13,6 +13,7 @@ import contractJson from '../../src/prisma/contract.json' with { type: 'json' };
 import type { Contract } from '../../src/prisma/contract.d.js';
 import type { Db } from '../../src/prisma/db.js';
 import { ShotsDao } from '../../src/dao/shots.dao.js';
+import { TriggersDao } from '../../src/dao/triggers.dao.js';
 import { TestTypes } from '../helpers/test-types.js';
 
 const DATABASE_URL = process.env.DATABASE_TEST_URL;
@@ -100,5 +101,33 @@ describe('shots (PostgreSQL)', function () {
     await dao.setComputers(jane, { obs: 'a', camera: null });
     await dao.setComputers(jane, { obs: 'a', camera: 'b' });
     expect(await dao.computers(jane)).to.deep.equal({ obs: 'a', camera: 'b' });
+  });
+
+  it(`should keep a user's trigger rules in order, from nobody else's reach ${TestTypes.EXTERNAL}`, async () => {
+    const triggers = TriggersDao.createInstance(db);
+    const rule = {
+      name: 'Pit',
+      condition: { type: 'repairs' as const, seconds: 45 },
+      shotId: 999,
+      mode: 'switch' as const,
+      enabled: true,
+    };
+    await triggers.add(jane, 1, { ...rule, name: 'Second' });
+    await triggers.add(jane, 0, rule);
+    const rows = await triggers.listByUser(jane);
+    expect(rows.map((r) => r.name)).to.deep.equal(['Pit', 'Second']);
+    expect(rows[0]!.condition).to.deep.equal(rule.condition);
+
+    expect(await triggers.setEnabled(john, rows[0]!.id, false)).to.equal(false);
+    expect(await triggers.delete(john, rows[0]!.id)).to.equal(false);
+    expect(await triggers.delete(jane, rows[0]!.id)).to.equal(true);
+  });
+
+  it(`should default the scene delay to 0 and keep the computers when it is set ${TestTypes.EXTERNAL}`, async () => {
+    expect(await dao.sceneDelay(jane)).to.equal(0);
+    await dao.setComputers(jane, { obs: 'o', camera: 'c' });
+    await dao.setSceneDelay(jane, 250);
+    expect(await dao.sceneDelay(jane)).to.equal(250);
+    expect(await dao.computers(jane)).to.deep.equal({ obs: 'o', camera: 'c' });
   });
 });

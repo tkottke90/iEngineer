@@ -476,6 +476,7 @@ model Users {
   overlayStyleViewers OverlayStyleViewers[]
   overlayKeys         OverlayKeys[]
   shots               Shots[]
+  triggerRules TriggerRules[]
   shotComputers       ShotComputers[]
   clients             Clients[]
   userSessions        UserSessions[]
@@ -724,6 +725,23 @@ model DiscordSessionNotices {
   @@map("discord_session_notices")
 }
 
+// A user's broadcast triggers (Docs/Specs/broadcast-triggers.md). `shotId` has no foreign key: a rule outlives its shot
+// and is shown as broken. `condition` is validated when read.
+model TriggerRules {
+  id        Int     @id(map: "trigger_rules_pkey") @default(autoincrement())
+  userId    Int     @map("user_id")
+  name      String
+  condition Json(storage: jsonb)
+  shotId    Int     @map("shot_id")
+  mode      String
+  enabled   Boolean @default(true)
+  position  Int
+  user      Users   @relation(fields: [userId], references: [id], onDelete: Cascade, map: "trigger_rules_user_id_fkey", index: false)
+
+  @@index([userId], map: "trigger_rules_user_id_idx")
+  @@map("trigger_rules")
+}
+
 // A user's saved shots (Docs/Specs/obs-shots.md). `content` is a ShotContent, validated when read.
 model Shots {
   id        Int                    @id(map: "shots_pkey") @default(autoincrement())
@@ -742,6 +760,7 @@ model ShotComputers {
   userId         Int     @id(map: "shot_computers_pkey") @map("user_id")
   obsClientId    String? @map("obs_client_id")
   cameraClientId String? @map("camera_client_id")
+  sceneDelayMs   Int     @default(0) @map("scene_delay_ms")
   user           Users   @relation(fields: [userId], references: [id], onDelete: Cascade, map: "shot_computers_user_id_fkey", index: false)
 
   @@map("shot_computers")

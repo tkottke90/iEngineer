@@ -51,6 +51,18 @@ export class ShotsDao {
     return { obs: row?.obsClientId ?? null, camera: row?.cameraClientId ?? null };
   }
 
+  async sceneDelay(userId: number): Promise<number> {
+    return (await this.db.orm.public.ShotComputers.first({ userId }))?.sceneDelayMs ?? 0;
+  }
+
+  async setSceneDelay(userId: number, ms: number): Promise<void> {
+    await this.db.orm.public.ShotComputers.upsert({
+      create: { userId, obsClientId: null, cameraClientId: null, sceneDelayMs: ms },
+      update: { sceneDelayMs: ms },
+      conflictOn: { userId },
+    });
+  }
+
   async setComputers(userId: number, computers: ShotComputers): Promise<void> {
     const fields = { obsClientId: computers.obs, cameraClientId: computers.camera };
     await this.db.orm.public.ShotComputers.upsert({
