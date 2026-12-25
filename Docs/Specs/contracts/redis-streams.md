@@ -15,7 +15,7 @@ Redis requires a user (`infra/redis/start.sh`; the default user is off):
 
 Racing PCs outside the LAN reach Redis over TLS on a second port of the app's hostname (`Docs/Engineering/nginx-proxy-manager-redis.md`).
 
-Both client users have the same rules (`CLIENT_ACL_RULES` in `apps/server/src/entities/client-credentials.ts`). They may `XADD` and `SET`/`SETEX` under `iracing:*`, read the live stream's pending list, `SUBSCRIBE camera:command` and `PUBLISH camera:ack`. A new command a client sends must be added to both.
+Both client users have the same rules (`CLIENT_ACL_RULES` in `apps/server/src/entities/client-credentials.ts`). They may `XADD` and `SET`/`SETEX` under `iracing:*`, read the live stream's pending list, `SUBSCRIBE camera:command` and `PUBLISH camera:ack`, and use their own OBS channels (`obs.md`): a `client-<id>` user only `obs:command:<id>`, `obs:state:<id>` and `obs:ack:<id>`; the shared development user any client's. A new command a client sends must be added to both.
 
 ## Streams
 

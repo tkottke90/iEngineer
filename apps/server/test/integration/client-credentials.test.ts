@@ -131,6 +131,22 @@ describe('client Redis credentials (PostgreSQL + Redis ACL)', function () {
     expect(denied).to.match(/NOPERM/);
   });
 
+  it(`should let the client use its own OBS channels and no other client's ${TestTypes.EXTERNAL}`, async () => {
+    const client = connectAs(await register());
+    open.push(client);
+    await client.connect();
+    const other = '00000000-0000-4000-8000-000000000000';
+    const refused = (p: Promise<unknown>) => p.then(() => 'allowed', (e: unknown) => String(e));
+
+    expect(await client.publish(`obs:state:${CLIENT}`, '{}')).to.be.a('number');
+    expect(await client.publish(`obs:ack:${CLIENT}`, '{}')).to.be.a('number');
+    expect(await refused(client.publish(`obs:state:${other}`, '{}'))).to.match(/NOPERM/);
+    expect(await refused(client.publish(`obs:ack:${other}`, '{}'))).to.match(/NOPERM/);
+    expect(await refused(client.publish(`obs:command:${CLIENT}`, '{}'))).to.match(/NOPERM/);
+    expect(await refused(client.subscribe(`obs:command:${other}`))).to.match(/NOPERM/);
+    expect(await client.subscribe(`obs:command:${CLIENT}`)).to.equal(1);
+  });
+
   it(`should give a new password at every registration and refuse the old one ${TestTypes.EXTERNAL}`, async () => {
     const first = await register();
     const second = await register();
