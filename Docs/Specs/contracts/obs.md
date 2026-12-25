@@ -83,4 +83,6 @@ All need a signed-in user; each user gets only their own clients.
 | `obs:unsubscribe` | browser → server | none                                                                                                |
 | `obs:set`         | browser → server | `ObsSwitchRequest { clientId, scene, transition?, durationMs? }`; the reply is an `ObsActionResult` |
 
-`ObsView` is `{ clients: [{ clientId, online, state }], lastResult }`, listing every client registered to the user. `online` is true with camera presence or OBS state; `state` is null for a client that reports none.
+`ObsView` is `{ clients: [{ clientId, online, state, setup }], lastResult }`, listing every client registered to the user. `online` is true with camera presence or OBS state; `state` is null for a client that reports none.
+
+`setup` is null unless OBS control is on for that client: `{ computerName, scenes, transitions }`, the lists as last seen from a connected client. The server saves it in the hash `<keyPrefix>:obs-setups` (with the owner's user id, so another account never sees it), so it outlives the client's state and a server restart. A state of `disabled` removes it.

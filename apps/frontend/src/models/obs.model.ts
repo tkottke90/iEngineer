@@ -13,23 +13,17 @@ const REPLY_TIMEOUT_MS = 8_000;
 
 type Socket = Pick<SocketClient, 'subscribe' | 'request'>;
 
-/** A client with OBS control on: the ones the picker offers. */
-const offersObs = (c: ObsClientView) => c.state !== null && c.state.status !== 'disabled';
-
 /** The computer's name, or the start of the client's id while it has none to report. */
-export const clientName = (c: ObsClientView) => c.state?.computerName || c.clientId.slice(0, 8);
+export const clientName = (c: ObsClientView) => c.setup?.computerName || c.clientId.slice(0, 8);
 
-/** Why the target cannot switch scenes, and what to do about it; null when it can. */
-export function obsProblem(target: ObsClientView | null): string | null {
-  if (!target) return 'No desktop client yet. Install it on the PC that runs OBS and sign in.';
+/** Why a configured client cannot switch scenes, and what to do about it; null when it can. */
+export function obsProblem(target: ObsClientView): string | null {
   if (!target.online)
     return 'Your desktop client is not connected. Open it on the PC that runs OBS.';
   if (!target.state) return 'Your client is not reporting OBS. Update the desktop client.';
   switch (target.state.status) {
     case 'connected':
       return null;
-    case 'disabled':
-      return 'OBS control is off. Turn it on in the desktop client’s settings.';
     case 'auth_failed':
       return 'OBS refused the password. Check it in the desktop client’s settings.';
     case 'incompatible':
@@ -56,16 +50,22 @@ export function createObsModel(socket: Socket = defaultSocket, storage: Storage 
   const pending = signal<string | null>(null);
   const failure = signal<string | null>(null);
 
-  const offered = computed(() => view.value?.clients.filter(offersObs) ?? []);
+  /** The clients with OBS control on. */
+  const configured = computed(() => view.value?.clients.filter((c) => c.setup !== null) ?? []);
+  /** The picked one; else one that can switch now, else the first. Null hides the controls. */
   const target = computed<ObsClientView | null>(() => {
-    const clients = view.value?.clients ?? [];
-    const pool = offered.value.length ? offered.value : clients.filter((c) => c.online);
-    return pool.find((c) => c.clientId === picked.value) ?? pool[0] ?? clients[0] ?? null;
+    const clients = configured.value;
+    return (
+      clients.find((c) => c.clientId === picked.value) ??
+      clients.find((c) => c.state?.status === 'connected') ??
+      clients[0] ??
+      null
+    );
   });
 
   return {
     view,
-    offered,
+    configured,
     target,
     transition,
     duration,

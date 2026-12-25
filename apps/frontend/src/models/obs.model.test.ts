@@ -17,6 +17,7 @@ const client = (clientId: string, over: Partial<ObsClientView> = {}): ObsClientV
   clientId,
   online: true,
   state: state(),
+  setup: { computerName: 'STREAM-PC', scenes: ['Race Cam', 'Pit Lane'], transitions: ['Cut'] },
   ...over,
 });
 
@@ -39,26 +40,29 @@ describe('obs model', () => {
   beforeEach(() => localStorage.clear());
 
   it('offers only clients with OBS control on, and remembers the pick', () => {
-    const off = client('c0', { state: state({ status: 'disabled' }) });
-    const { model, socket } = setup([off, client('c1'), client('c2')]);
-    expect(model.offered.value.map((c) => c.clientId)).toEqual(['c1', 'c2']);
+    const off = client('c0', { setup: null });
+    const { model } = setup([off, client('c1'), client('c2')]);
+    expect(model.configured.value.map((c) => c.clientId)).toEqual(['c1', 'c2']);
     expect(model.target.value?.clientId).toBe('c1');
     model.pickClient('c2');
-    expect(createObsModel(socket, localStorage).view.value).toBeNull();
     expect(localStorage.getItem('iengineer.obs.client')).toBe('c2');
     expect(model.target.value?.clientId).toBe('c2');
   });
 
+  it('prefers a client that can switch now, and has none when nothing is set up', () => {
+    const away = client('c1', { online: false, state: null });
+    expect(setup([away, client('c2')]).model.target.value?.clientId).toBe('c2');
+    expect(setup([client('c1', { setup: null })]).model.target.value).toBeNull();
+  });
+
   it('names a client by its computer, else by its id', () => {
     expect(clientName(client('c1'))).toBe('STREAM-PC');
-    expect(clientName(client('abcdefgh-1234', { state: null }))).toBe('abcdefgh');
+    expect(clientName(client('abcdefgh-1234', { setup: null }))).toBe('abcdefgh');
   });
 
   it.each([
-    [null, /No desktop client/],
     [client('c1', { online: false, state: null }), /not connected/],
     [client('c1', { state: null }), /Update the desktop client/],
-    [client('c1', { state: state({ status: 'disabled' }) }), /is off/],
     [client('c1', { state: state({ status: 'connecting' }) }), /reach OBS/],
     [client('c1', { state: state({ status: 'unreachable' }) }), /reach OBS/],
     [client('c1', { state: state({ status: 'auth_failed' }) }), /password/],

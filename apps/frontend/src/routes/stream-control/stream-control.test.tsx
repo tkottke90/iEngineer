@@ -54,7 +54,6 @@ describe('Stream Control', () => {
     act(() => render(<StreamControlLayout page="styles" />, host));
     expect(links()).toEqual([
       { text: 'Overview', href: '/stream-control/overview', current: null },
-      { text: 'OBS', href: '/stream-control/obs', current: null },
       { text: 'Overlays', href: '/stream-control/overlays', current: null },
       { text: 'Styles', href: '/stream-control/styles', current: 'page' },
     ]);

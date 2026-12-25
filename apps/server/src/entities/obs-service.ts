@@ -13,6 +13,7 @@ import {
   type ObsActionResult,
   type ObsCommand,
   type ObsOutcome,
+  type ObsSetup,
   type ObsState,
   type ObsStatus,
   type ObsView,
@@ -31,6 +32,8 @@ export interface ObsServiceOptions {
   onlineIds: () => Iterable<string>;
   /** A user's view changed. */
   onChange?: (userId: number) => void;
+  /** The Redis key prefix for the remembered setups. */
+  keyPrefix: string;
   ackTimeoutMs?: number;
   sweepMs?: number;
 }
@@ -41,6 +44,12 @@ interface Held {
   raw: string;
   seenAt: number;
   ownerId: number | null;
+}
+
+/** A client's setup and whose it was: another account never sees it. */
+interface Remembered {
+  ownerId: number;
+  setup: ObsSetup;
 }
 
 interface Pending {
@@ -95,6 +104,17 @@ export function parseState(raw: string): ObsState | null {
   };
 }
 
+function parseRemembered(raw: string): Remembered | null {
+  const r = parseJson(raw);
+  const s = r?.setup as Partial<ObsSetup> | undefined;
+  if (!r || !Number.isInteger(r.ownerId) || !s) return null;
+  if (typeof s.computerName !== 'string' || !isNames(s.scenes) || !isNames(s.transitions)) {
+    return null;
+  }
+  const { computerName, scenes, transitions } = s;
+  return { ownerId: r.ownerId as number, setup: { computerName, scenes, transitions } };
+}
+
 export function parseObsAck(raw: string): ObsAck | null {
   const a = parseJson(raw);
   if (!a || a.v !== OBS_PROTOCOL_VERSION || typeof a.id !== 'string' || a.id === '') return null;
@@ -116,6 +136,7 @@ function ackOutcome(ack: ObsAck): ObsOutcome {
 
 export class ObsService {
   private readonly states = new Map<string, Held>();
+  private readonly setups = new Map<string, Remembered>();
   private readonly lastResults = new Map<number, ObsActionResult>();
   private readonly pending = new Map<string, Pending>();
   private online = new Set<string>();
@@ -129,6 +150,7 @@ export class ObsService {
   ) {}
 
   async start(): Promise<void> {
+    await this.loadSetups();
     this.sub.on('pmessage', (_pattern: string, channel: string, message: string) =>
       this.onMessage(channel, message),
     );
@@ -151,7 +173,9 @@ export class ObsService {
     const online = new Set(this.opts.onlineIds());
     const clients = [...this.opts.clientsOf(userId)].sort().map((clientId) => {
       const state = this.states.get(clientId)?.state ?? null;
-      return { clientId, online: state !== null || online.has(clientId), state };
+      const remembered = this.setups.get(clientId);
+      const setup = remembered?.ownerId === userId ? remembered.setup : null;
+      return { clientId, online: state !== null || online.has(clientId), state, setup };
     });
     return { clients, lastResult: this.lastResults.get(userId) ?? null };
   }
@@ -274,10 +298,53 @@ export class ObsService {
     const ownerId = this.opts.ownerOf(clientId);
     const held = this.states.get(clientId);
     this.states.set(clientId, { state, raw, ownerId, seenAt: Date.now() });
+    this.remember(clientId, ownerId, state);
     if (held?.raw !== raw || held.ownerId !== ownerId) {
       // A client that moved to another account changes both accounts' views.
       this.notify([ownerId, held?.ownerId ?? null]);
     }
+  }
+
+  private get setupsKey(): string {
+    return `${this.opts.keyPrefix}:obs-setups`;
+  }
+
+  private async loadSetups(): Promise<void> {
+    try {
+      for (const [clientId, raw] of Object.entries(await this.cmd.hgetall(this.setupsKey))) {
+        const remembered = parseRemembered(raw);
+        if (remembered) this.setups.set(clientId, remembered);
+      }
+    } catch (err) {
+      this.logger.warn('Could not load the remembered OBS setups', { error: String(err) });
+    }
+  }
+
+  private remember(clientId: string, ownerId: number | null, state: ObsState): void {
+    const held = this.setups.get(clientId);
+    const failed = (err: unknown) =>
+      this.logger.warn('Could not save an OBS setup', { error: String(err) });
+
+    if (state.status === 'disabled' || ownerId === null) {
+      if (this.setups.delete(clientId)) this.cmd.hdel(this.setupsKey, clientId).catch(failed);
+      return;
+    }
+
+    // Only a connected client knows the lists; the others keep the last ones.
+    const known = held?.ownerId === ownerId ? held.setup : null;
+    const source = state.status === 'connected' ? state : known;
+    const next: Remembered = {
+      ownerId,
+      setup: {
+        computerName: state.computerName,
+        scenes: source?.scenes ?? [],
+        transitions: source?.transitions ?? [],
+      },
+    };
+    const raw = JSON.stringify(next);
+    if (held && JSON.stringify(held) === raw) return;
+    this.setups.set(clientId, next);
+    this.cmd.hset(this.setupsKey, clientId, raw).catch(failed);
   }
 
   private notify(owners: (number | null)[]): void {

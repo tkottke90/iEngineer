@@ -19,7 +19,6 @@ import { GeneratePage } from '@/routes/schedule/generate-page';
 import { SetupPage } from '@/routes/schedule/setup-page';
 import { StreamOverview } from '@/routes/stream-control/overview';
 import { OverlayEditorPage } from '@/routes/stream-control/overlay-editor/overlay-editor';
-import { StreamObs } from '@/routes/stream-control/obs';
 import { StreamOverlays } from '@/routes/stream-control/overlays';
 import { StreamControlRedirect } from '@/routes/stream-control/stream-control';
 import { StyleEditorPage } from '@/routes/stream-control/styles/style-editor';
@@ -45,7 +44,6 @@ export function App() {
         <Route path="/data-explorer/reference" component={ReferencePage} />
         <Route path="/stream-control" component={StreamControlRedirect} />
         <Route path="/stream-control/overview" component={StreamOverview} />
-        <Route path="/stream-control/obs" component={StreamObs} />
         <Route path="/stream-control/overlays" component={StreamOverlays} />
         <Route path="/stream-control/overlays/:owner/:slug" component={OverlayEditorPage} />
         <Route path="/stream-control/styles" component={StreamStyles} />

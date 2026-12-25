@@ -21,6 +21,18 @@ const feeds = vi.hoisted(() => ({
   race: null as unknown as Signal<LiveSnapshot<RaceState>>,
   dashboard: null as unknown as Signal<LiveSnapshot<DashboardDTO>>,
   cam: null as unknown as CameraSwitch,
+  obs: null as unknown,
+}));
+vi.mock('@/services/socket', async (actual) => ({
+  ...(await actual<typeof import('@/services/socket')>()),
+  socket: {
+    scope: (await import('@preact/signals')).signal(null),
+    subscribe: (_channel: string, listener: (details: unknown) => void) => {
+      if (feeds.obs) listener(feeds.obs);
+      return () => {};
+    },
+    request: vi.fn(),
+  },
 }));
 vi.mock('@/services/race-control.service', () => ({
   useRaceState: () => feeds.race,
@@ -129,6 +141,7 @@ describe('StreamOverview', () => {
       .fn<(r: CameraSwitchRequest) => Promise<CameraSwitchResult>>()
       .mockResolvedValue({ kind: 'no_reply' });
     feeds.cam = { pending: signal(null), result: signal(null), switchTo };
+    feeds.obs = null;
     feeds.race = signal(ready(RACE));
     feeds.dashboard = signal(dashboardWith(panel()));
   });
@@ -152,6 +165,53 @@ describe('StreamOverview', () => {
     mount();
     expect(host.querySelector('nav a[aria-current="page"]')?.textContent).toBe('Overview');
     expect(host.querySelector('header [data-state]')).not.toBeNull();
+  });
+
+  const obsView = (online: boolean, configured = true) => {
+    const lists = { scenes: ['Race Cam', 'Break'], transitions: ['Cut'] };
+    return {
+      lastResult: null,
+      clients: [
+        {
+          clientId: 'c1',
+          online,
+          state: online
+            ? {
+                status: configured ? 'connected' : 'disabled',
+                currentScene: 'Race Cam',
+                currentTransition: 'Cut',
+                transitionDurationMs: 300,
+                ...lists,
+              }
+            : null,
+          setup: configured ? { computerName: 'STREAM-PC', ...lists } : null,
+        },
+      ],
+    };
+  };
+  const obs = () => host.querySelector('section[aria-label="OBS"]');
+  const obsControls = () =>
+    [...obs()!.querySelectorAll('button, select, input')] as HTMLButtonElement[];
+
+  it('has no OBS controls until a client has OBS control on', () => {
+    feeds.obs = obsView(true, false);
+    mount();
+    expect(obs()).toBeNull();
+  });
+
+  it('has the OBS controls beside the camera when it is set up', () => {
+    feeds.obs = obsView(true);
+    mount();
+    expect(obs()?.textContent).toContain('On air: Race Cam');
+    expect(obsControls().map((c) => c.disabled)).toEqual([false, false, false, false]);
+  });
+
+  it('disables them, claiming nothing on air, while the client is away', () => {
+    feeds.obs = obsView(false);
+    mount();
+    expect(obs()?.textContent).toContain('not connected');
+    expect(obs()?.textContent).toContain('On air: —');
+    expect(obsControls().map((c) => c.disabled)).toEqual([true, true, true, true]);
   });
 
   it('shows every camera group as a button, the current one pressed', () => {

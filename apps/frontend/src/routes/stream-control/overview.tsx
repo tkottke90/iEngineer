@@ -9,11 +9,12 @@ import {
   Stream,
 } from '@/components/camera/camera-controls';
 import { useCameraControl } from '@/components/camera/use-camera-control';
+import { ObsPanel } from '@/components/obs/obs-panel';
 import { LiveTag } from '@/components/layout/status-tags';
 import { useDashboard, useRaceState } from '@/services/race-control.service';
 import { StreamControlLayout } from './stream-control';
 
-/** Stream Overview: the camera control on a full page (Docs/Specs/stream-control-overview.md, layout B). */
+/** Stream Overview: the camera and OBS controls on a full page (Docs/Specs/stream-control-overview.md, layout B). */
 export function StreamOverview() {
   const raceState = useRaceState();
   const dashboard = useDashboard();
@@ -57,18 +58,21 @@ export function StreamOverview() {
             onSwitch={cam.switchCar}
           />
         </section>
-        <section aria-label="Cars" class="ht-plate flex flex-col lg:min-h-0">
-          <Cars
-            cars={cam.cars}
-            query={cam.query}
-            canSwitch={cam.canSwitch}
-            pressed={cam.pressed}
-            onSwitch={cam.switchCar}
-            detail={race}
-            current={cam.carNow}
-            fill
-          />
-        </section>
+        <div class="flex flex-col gap-4 lg:min-h-0 lg:gap-6">
+          <ObsPanel />
+          <section aria-label="Cars" class="ht-plate flex flex-col lg:min-h-0 lg:flex-1">
+            <Cars
+              cars={cam.cars}
+              query={cam.query}
+              canSwitch={cam.canSwitch}
+              pressed={cam.pressed}
+              onSwitch={cam.switchCar}
+              detail={race}
+              current={cam.carNow}
+              fill
+            />
+          </section>
+        </div>
       </div>
     </StreamControlLayout>
   );

@@ -44,6 +44,14 @@ export interface ObsActionResult {
   at: number;
 }
 
+/** What the server remembers of a client with OBS control on, so it is still known while the client is away. */
+export interface ObsSetup {
+  computerName: string;
+  /** From the last time the client reached OBS; empty if it never has. */
+  scenes: string[];
+  transitions: string[];
+}
+
 /** One of the user's registered clients, as the browser sees it. */
 export interface ObsClientView {
   clientId: string;
@@ -51,6 +59,8 @@ export interface ObsClientView {
   online: boolean;
   /** Null when it is offline, or online on a version without OBS control. */
   state: ObsState | null;
+  /** Null when OBS control is not turned on for this client. */
+  setup: ObsSetup | null;
 }
 
 export interface ObsView {

@@ -28,7 +28,12 @@ function state(overrides: Record<string, unknown> = {}) {
 
 describe('ObsService', () => {
   let clock: SinonFakeTimers;
-  let cmd: { publish: ReturnType<typeof stub> };
+  let cmd: {
+    publish: ReturnType<typeof stub>;
+    hgetall: ReturnType<typeof stub>;
+    hset: ReturnType<typeof stub>;
+    hdel: ReturnType<typeof stub>;
+  };
   let sub: EventEmitter & { psubscribe: ReturnType<typeof stub> };
   let owners: Map<string, number>;
   let online: string[];
@@ -51,7 +56,12 @@ describe('ObsService', () => {
 
   beforeEach(async () => {
     clock = useFakeTimers({ now: 1_000_000 });
-    cmd = { publish: stub().resolves(1) };
+    cmd = {
+      publish: stub().resolves(1),
+      hgetall: stub().resolves({}),
+      hset: stub().resolves(1),
+      hdel: stub().resolves(1),
+    };
     sub = Object.assign(new EventEmitter(), { psubscribe: stub().resolves(2) });
     owners = new Map([
       ['c1', JANE],
@@ -64,6 +74,7 @@ describe('ObsService', () => {
       sub as unknown as Redis,
       { warn() {} } as unknown as NamespacedLogger,
       {
+        keyPrefix: 'hub',
         ownerOf: (id) => owners.get(id) ?? null,
         clientsOf: (user) => [...owners].flatMap(([id, o]) => (o === user ? [id] : [])),
         onlineIds: () => online,
@@ -209,4 +220,65 @@ describe('ObsService', () => {
       expect(await switchAndAck({ status: 'rejected', reason })).to.include({ outcome, reason });
     });
   }
+
+  describe('remembered setups', () => {
+    const setup = {
+      computerName: 'STREAM-PC',
+      scenes: ['Race Cam', 'Pit Lane'],
+      transitions: ['Cut', 'Fade'],
+    };
+    const setupOf = (user = JANE) => service.viewFor(user).clients[0].setup;
+    const goQuiet = () => clock.tickAsync(10_000);
+
+    it('keeps the setup of a client that has gone away', async () => {
+      report();
+      await goQuiet();
+
+      expect(service.viewFor(JANE).clients[0]).to.deep.include({ state: null, setup });
+      assert.calledOnceWithExactly(
+        cmd.hset,
+        'hub:obs-setups',
+        'c1',
+        JSON.stringify({ ownerId: JANE, setup }),
+      );
+    });
+
+    it('keeps the last lists while OBS cannot be reached', () => {
+      report();
+      report('c1', { status: 'unreachable', scenes: [], transitions: [], currentScene: null });
+
+      expect(setupOf()).to.deep.equal(setup);
+      assert.calledOnce(cmd.hset);
+    });
+
+    it('is configured with empty lists when OBS was never reached', () => {
+      report('c1', { status: 'unreachable', scenes: [], transitions: [] });
+
+      expect(setupOf()).to.deep.equal({ ...setup, scenes: [], transitions: [] });
+    });
+
+    it('forgets the setup when OBS control is turned off', () => {
+      report();
+      report('c1', { status: 'disabled', scenes: [], transitions: [] });
+
+      expect(setupOf()).to.equal(null);
+      assert.calledOnceWithExactly(cmd.hdel, 'hub:obs-setups', 'c1');
+    });
+
+    it('never shows it to an account the client moved to', async () => {
+      report();
+      await goQuiet();
+      owners.set('c1', SAM);
+
+      expect(service.viewFor(SAM).clients.find((c) => c.clientId === 'c1')?.setup).to.equal(null);
+    });
+
+    it('loads what was saved before a restart, skipping what it cannot read', async () => {
+      cmd.hgetall.resolves({ c1: JSON.stringify({ ownerId: JANE, setup }), c2: '{"ownerId":8}' });
+      await service.start();
+
+      expect(setupOf()).to.deep.equal(setup);
+      expect(setupOf(SAM)).to.equal(null);
+    });
+  });
 });
