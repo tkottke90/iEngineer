@@ -122,6 +122,8 @@ The table and event shapes, how the server learns the viewed car's neighbours, d
 
 ## Results and deviations
 
+- After testing, the separate OBS scene buttons were removed as redundant: the shots panel is the only way to switch a scene from the web app, and it shows why OBS is unavailable. The camera controls stay.
+
 Run on Linux with the session simulator and the fake camera and OBS client: a browser saved two shots, took them and went back. The simulator does not follow camera commands, so the live camera did not change there; the commands sent were checked instead.
 
 - "Since when" counts from the last change that entered the history. A camera change made in iRacing does not reset it.

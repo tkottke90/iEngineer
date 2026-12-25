@@ -27,13 +27,6 @@ export type ObsOutcome =
   | 'not_delivered'
   | 'timeout';
 
-export interface ObsSwitchRequest {
-  clientId: string;
-  scene: string;
-  transition?: string;
-  durationMs?: number;
-}
-
 export interface ObsActionResult {
   /** Null when nothing was published. */
   id: string | null;

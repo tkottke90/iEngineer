@@ -172,18 +172,17 @@ describe('ShotService', () => {
       expect(lastScene()).to.equal('Racing');
     });
 
-    it(`counts direct switches on the chosen computers only ${TestTypes.UNIT}`, async () => {
+    it(`counts camera switches on the chosen computer only ${TestTypes.UNIT}`, async () => {
       await view();
       await service.noteCamera(JANE, 'team-mate', { carNumber: '7', groupName: 'TV1' }, ['a', 'b']);
-      await service.noteScene(JANE, 'other', 'Break');
       expect((await view()).canGoBack).to.equal(false);
 
-      await service.noteScene(JANE, 'obs', 'Break');
+      await service.noteCamera(JANE, 'cam', { carNumber: '7', groupName: 'TV1' }, ['cam']);
       expect((await view()).canGoBack).to.equal(true);
     });
 
     it(`keeps 20 entries ${TestTypes.UNIT}`, async () => {
-      for (let i = 0; i < 25; i++) await service.noteScene(JANE, 'obs', `S${i}`);
+      for (let i = 0; i < 25; i++) await service.take(JANE, shot(`S${i}`), CONTEXT);
       const { users } = service as unknown as { users: Map<number, { history: unknown[] }> };
       expect(users.get(JANE)!.history).to.have.length(20);
     });

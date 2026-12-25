@@ -151,5 +151,5 @@ Still to check by hand, on Windows with real OBS:
 
 Deviations:
 
-- The controls are on Stream Control's Overview, above the car list, not on a page of their own. They show only when a client has OBS control on, and are disabled while it cannot be used. To know that while the client is away, the server remembers each client's setup (`contracts/obs.md`).
+- There is no separate set of scene buttons: scenes are switched from the shots panel on Stream Control's Overview (`obs-shots.md`), so `obs:set` is gone. It shows only when a client has OBS control on, and its scene controls are disabled while OBS cannot be used. To know that while the client is away, the server remembers each client's setup (`contracts/obs.md`).
 - After a refused password, saving the same one again does not retry: turn OBS control off and on.

@@ -248,15 +248,7 @@ export class ShotService {
     return this.take(userId, content, context);
   }
 
-  /** A scene the user switched with the direct controls. */
-  async noteScene(userId: number, clientId: string, scene: string): Promise<void> {
-    await this.computers(userId);
-    if (clientId !== this.obsClient(userId)) return;
-    const head = this.user(userId).history.at(-1);
-    this.push(userId, { scene, camera: head?.camera ?? null, at: Date.now() });
-  }
-
-  /** A camera the user switched with the direct controls. */
+  /** A camera the user switched with the camera controls. */
   async noteCamera(
     userId: number,
     clientId: string,

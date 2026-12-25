@@ -11,30 +11,29 @@ const SOCKET = {} as WebSocket;
 
 describe('obs events', () => {
   let app: {
-    obs: { viewFor: SinonStub; switchScene: SinonStub };
+    obs: { viewFor: SinonStub };
     channels: { subscribe: SinonStub; unsubscribe: SinonStub };
   };
 
   const handlers = () =>
     createObsEvents(app as unknown as Application).getEvents() as Map<string, WSHandlerFn>;
-  const request = (user: { id: number } | undefined, details?: unknown) =>
-    ({ user: async () => user, payload: { details } }) as unknown as WSRequest;
+  const request = (user: { id: number } | undefined) =>
+    ({ user: async () => user, payload: {} }) as unknown as WSRequest;
 
   beforeEach(() => {
     app = {
-      obs: { viewFor: stub().returns(VIEW), switchScene: stub().resolves({ outcome: 'applied' }) },
+      obs: { viewFor: stub().returns(VIEW) },
       channels: { subscribe: stub(), unsubscribe: stub() },
     };
   });
 
   afterEach(() => restore());
 
-  for (const name of ['subscribe', 'set']) {
+  for (const name of ['subscribe']) {
     it(`should refuse ${name} without a user ${TestTypes.UNIT}`, async () => {
-      const reply = await handlers().get(name)!.call(SOCKET, request(undefined, {}));
+      const reply = await handlers().get(name)!.call(SOCKET, request(undefined));
       expect(reply).to.include({ type: 'system:error:unauthorized' });
       assert.notCalled(app.channels.subscribe);
-      assert.notCalled(app.obs.switchScene);
     });
   }
 
@@ -47,14 +46,5 @@ describe('obs events', () => {
 
     await events.get('unsubscribe')!.call(SOCKET, request({ id: 7 }));
     assert.calledOnceWithExactly(app.channels.unsubscribe, 'obs:7', SOCKET);
-  });
-
-  it(`should switch as the signed-in user, whatever the request says ${TestTypes.UNIT}`, async () => {
-    const details = { clientId: 'c1', scene: 'Pit Lane', userId: 99 };
-    const reply = await handlers()
-      .get('set')!
-      .call(SOCKET, request({ id: 7 }, details));
-    expect(reply).to.deep.equal({ details: { outcome: 'applied' } });
-    assert.calledOnceWithExactly(app.obs.switchScene, 7, details);
   });
 });

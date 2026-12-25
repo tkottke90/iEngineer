@@ -29,6 +29,6 @@ All need a signed-in user, and act on that user's own shots, computers and histo
 - **Limits:** 50 saved shots per user; names of 1 to 40 characters, unique per user.
 - **Computers:** the saved choice, else the only candidate. The OBS computer is one of the user's own clients. The camera computer can be chosen and commanded only while it is in the car the socket views.
 - **Taking:** each side succeeds or fails alone, with a reason. A side left null is null in `TakeResult`.
-- **History:** 20 entries per user, in memory. An entry is a scene and the last camera chosen in iEngineer. Takes, `obs:set` and `camera:set` on the chosen computers, and a scene changed in OBS that holds for 2 s add one. Camera changes made in iRacing add nothing. Changing a computer clears it.
+- **History:** 20 entries per user, in memory. An entry is a scene and the last camera chosen in iEngineer. Takes, `camera:set` on the chosen camera computer, and a scene changed in OBS that holds for 2 s add one. Camera changes made in iRacing add nothing. Changing a computer clears it.
 - **Back:** takes the previous entry, leaving the camera alone if it has none.
 - `since` is when the newest entry was added.

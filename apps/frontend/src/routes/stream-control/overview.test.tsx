@@ -192,31 +192,6 @@ describe('StreamOverview', () => {
       ],
     };
   };
-  const obs = () => host.querySelector('section[aria-label="OBS"]');
-  const obsControls = () =>
-    [...obs()!.querySelectorAll('button, select, input')] as HTMLButtonElement[];
-
-  it('has no OBS controls until a client has OBS control on', () => {
-    feeds.obs = obsView(true, false);
-    mount();
-    expect(obs()).toBeNull();
-  });
-
-  it('has the OBS controls beside the camera when it is set up', () => {
-    feeds.obs = obsView(true);
-    mount();
-    expect(obs()?.textContent).toContain('On air: Race Cam');
-    expect(obsControls().map((c) => c.disabled)).toEqual([false, false, false, false]);
-  });
-
-  it('disables them, claiming nothing on air, while the client is away', () => {
-    feeds.obs = obsView(false);
-    mount();
-    expect(obs()?.textContent).toContain('not connected');
-    expect(obs()?.textContent).toContain('On air: —');
-    expect(obsControls().map((c) => c.disabled)).toEqual([true, true, true, true]);
-  });
-
   const shotsView = {
     saved: [
       {
@@ -272,6 +247,28 @@ describe('StreamOverview', () => {
     expect(shots()?.querySelector('[role="alert"]')?.textContent).toBe(
       'Camera: The driver is in the car',
     );
+  });
+
+  it('has no separate OBS panel, only the shots', () => {
+    feeds.obs = obsView(true);
+    feeds.shots = shotsView;
+    mount();
+    expect(host.querySelector('section[aria-label="OBS"]')).toBeNull();
+    expect(shots()).not.toBeNull();
+  });
+
+  it('says why OBS is away and disables the scene, leaving the camera', () => {
+    feeds.obs = obsView(false);
+    feeds.shots = shotsView;
+    mount();
+    expect(shots()?.textContent).toContain('not connected');
+    expect(shots()?.textContent).toContain('On air: —');
+    const select = (label: string) =>
+      [...shots()!.querySelectorAll('label')]
+        .find((l) => l.textContent?.startsWith(label))!
+        .querySelector('select')!;
+    expect(select('Scene').disabled).toBe(true);
+    expect(select('Camera').disabled).toBe(false);
   });
 
   it('marks a shot whose scene OBS no longer has', () => {

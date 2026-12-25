@@ -1,7 +1,7 @@
 # Contract: OBS control over Redis Pub/Sub (v1)
 
 **Status:** Current (2026-12).
-**Producer of commands / consumer of state and acks:** the server (`apps/server/src/entities/obs-service.ts`), on behalf of the web app's `obs:set` socket event.
+**Producer of commands / consumer of state and acks:** the server (`apps/server/src/entities/obs-service.ts`), when a shot is taken (`shots.md`).
 **Consumer of commands / producer of state and acks:** the Tauri client (`apps/tauri-client/src-tauri/src/obs/`), which holds the connection to the user's OBS.
 **Source of truth:** `apps/tauri-client/src-tauri/src/contracts/obs.rs`. Types are generated into `packages/types/src/generated/`; constants are mirrored in `packages/types/src/obs.ts`, and a Rust test fails if they drift.
 **Design:** `Docs/Specs/obs-connection.md`.
@@ -76,12 +76,11 @@ Only the user the client is registered to. Admins and team-mates get nothing.
 
 All need a signed-in user; each user gets only their own clients.
 
-| Event             | Direction        | Details                                                                                             |
-| ----------------- | ---------------- | --------------------------------------------------------------------------------------------------- |
-| `obs:subscribe`   | browser → server | none; the reply is an `ObsView`                                                                     |
-| `obs:changed`     | server → browser | an `ObsView`, when the user's state, clients or last result change                                  |
-| `obs:unsubscribe` | browser → server | none                                                                                                |
-| `obs:set`         | browser → server | `ObsSwitchRequest { clientId, scene, transition?, durationMs? }`; the reply is an `ObsActionResult` |
+| Event             | Direction        | Details                                                            |
+| ----------------- | ---------------- | ------------------------------------------------------------------ |
+| `obs:subscribe`   | browser → server | none; the reply is an `ObsView`                                    |
+| `obs:changed`     | server → browser | an `ObsView`, when the user's state, clients or last result change |
+| `obs:unsubscribe` | browser → server | none                                                               |
 
 `ObsView` is `{ clients: [{ clientId, online, state, setup }], lastResult }`, listing every client registered to the user. `online` is true with camera presence or OBS state; `state` is null for a client that reports none.
 

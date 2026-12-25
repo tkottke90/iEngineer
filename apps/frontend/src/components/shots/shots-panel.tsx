@@ -3,7 +3,7 @@ import { useComputed, useSignal, type ReadonlySignal } from '@preact/signals';
 import { useEffect, useMemo } from 'preact/hooks';
 import { INPUT, KEY } from '@/components/camera/camera-controls';
 import { clientName as cameraName, nowShowing } from '@/components/camera/camera.utils';
-import { clientName as obsName, type ObsModel } from '@/models/obs.model';
+import { clientName as obsName, obsProblem, type ObsModel } from '@/models/obs.model';
 import { contentOf, createShotsModel, missingFrom, type Draft } from '@/models/shots.model';
 import { cn } from '@/utilities/cn';
 
@@ -25,6 +25,7 @@ function Choice({
   value,
   options,
   none,
+  disabled,
   onPick,
 }: {
   label: string;
@@ -32,6 +33,7 @@ function Choice({
   options: readonly (readonly [string, string])[];
   /** The empty choice's label, when there is one. */
   none?: string;
+  disabled?: boolean;
   onPick: (value: string) => void;
 }) {
   // A saved value the session or OBS no longer has stays visible rather than reading as another.
@@ -41,6 +43,7 @@ function Choice({
       {label}
       <select
         class={cn(INPUT, 'w-auto')}
+        disabled={disabled}
         value={value}
         onChange={(e) => onPick(e.currentTarget.value)}
       >
@@ -90,6 +93,7 @@ export function ShotsPanel({
   const draft = model.next.value;
   const state = obsTarget.value?.state;
   const connected = state?.status === 'connected';
+  const problem = obsTarget.value && obsProblem(obsTarget.value);
   const scenes = (connected ? state.scenes : obsTarget.value?.setup?.scenes) ?? [];
   const transitions = (connected ? state.transitions : obsTarget.value?.setup?.transitions) ?? [];
   const panel = camera.value;
@@ -158,9 +162,12 @@ export function ShotsPanel({
         )}
       </div>
 
+      {problem && <p class="m-0 text-sm text-text-muted">○ {problem}</p>}
+
       <div aria-label="Next" role="group" class="flex flex-wrap items-center gap-x-4 gap-y-2">
         <Choice
           label="Scene"
+          disabled={!connected}
           value={draft.scene}
           none="Don’t change"
           options={pairs(scenes)}
@@ -170,6 +177,7 @@ export function ShotsPanel({
           <>
             <Choice
               label="Transition"
+              disabled={!connected}
               value={draft.transition}
               none="As OBS has it"
               options={pairs(transitions)}
@@ -180,6 +188,7 @@ export function ShotsPanel({
               <input
                 class={cn(INPUT, 'w-20')}
                 type="number"
+                disabled={!connected}
                 min="50"
                 max="20000"
                 step="50"
