@@ -39,6 +39,7 @@ declare module 'express-serve-static-core' {
     streams: StreamConsumer;
     camera: CameraService;
     obs: import('../entities/obs-service.js').ObsService;
+    shots: import('../entities/shot-service.js').ShotService;
     /** When each desktop client was last seen (Docs/Specs/preferences.md §1). */
     clientLastSeen: import('../entities/client-last-seen.js').ClientLastSeen;
     raceEvents: RaceEventPublisher;

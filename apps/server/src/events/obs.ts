@@ -42,7 +42,11 @@ export function createObsEvents(app: Application): WebSocketRouter {
         details: treeifyError(details.error),
       };
     }
-    return { details: { ...(await app.obs.switchScene(user.id, details.data)) } };
+    const result = await app.obs.switchScene(user.id, details.data);
+    if (result.outcome === 'applied') {
+      await app.shots?.noteScene(user.id, result.clientId, result.scene);
+    }
+    return { details: { ...result } };
   });
 
   return router;

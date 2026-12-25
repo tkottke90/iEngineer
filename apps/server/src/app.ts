@@ -25,6 +25,7 @@ import { setupClients } from './clients.js';
 import { setupLiveViewers } from './live-viewers.js';
 import { setupCamera } from './camera.js';
 import { setupObs } from './obs.js';
+import { setupShots } from './shots.js';
 import { setupDashboard } from './dashboard.js';
 import { setupRetention } from './retention.js';
 import { setupRace } from './race.js';
@@ -72,6 +73,7 @@ export async function createApp() {
   app.metrics.onChange((ownerId) => app.overlays.metricsChanged(ownerId));
   setupCamera(app);
   setupObs(app);
+  setupShots(app);
 
   wss.use(createEventsRouter(app));
 
@@ -145,6 +147,8 @@ export async function createApp() {
           app.logger.error('Camera service failed to start', { error: String(err) }),
         );
 
+      app.shots.start();
+
       app.obs
         .start()
         .catch((err: unknown) =>
@@ -176,6 +180,7 @@ export async function createApp() {
       app.logger.info('Shutting down');
 
       app.camera.stop();
+      app.shots.stop();
       app.obs.stop();
       await app.clientLastSeen.stop();
       app.clients.stop();
