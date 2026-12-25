@@ -136,7 +136,11 @@ describe('client Redis credentials (PostgreSQL + Redis ACL)', function () {
     open.push(client);
     await client.connect();
     const other = '00000000-0000-4000-8000-000000000000';
-    const refused = (p: Promise<unknown>) => p.then(() => 'allowed', (e: unknown) => String(e));
+    const refused = (p: Promise<unknown>) =>
+      p.then(
+        () => 'allowed',
+        (e: unknown) => String(e),
+      );
 
     expect(await client.publish(`obs:state:${CLIENT}`, '{}')).to.be.a('number');
     expect(await client.publish(`obs:ack:${CLIENT}`, '{}')).to.be.a('number');

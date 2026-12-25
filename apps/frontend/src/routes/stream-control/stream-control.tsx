@@ -33,7 +33,7 @@ export function StreamControlLayout({
   const label = PAGES.find((p) => p.page === page)?.label;
   const subHeader = (
     <div class="flex w-full flex-wrap items-center gap-x-6 gap-y-2">
-      <nav aria-label="Stream Control" class="flex gap-2">
+      <nav aria-label="Stream Control" class="flex flex-wrap gap-2">
         {PAGES.map((p) => (
           <a
             key={p.page}

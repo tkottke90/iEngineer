@@ -71,3 +71,16 @@ Nothing is queued or retried.
 ## Who may see and command a client
 
 Only the user the client is registered to. Admins and team-mates get nothing.
+
+## Browser events
+
+All need a signed-in user; each user gets only their own clients.
+
+| Event             | Direction        | Details                                                                                             |
+| ----------------- | ---------------- | --------------------------------------------------------------------------------------------------- |
+| `obs:subscribe`   | browser → server | none; the reply is an `ObsView`                                                                     |
+| `obs:changed`     | server → browser | an `ObsView`, when the user's state, clients or last result change                                  |
+| `obs:unsubscribe` | browser → server | none                                                                                                |
+| `obs:set`         | browser → server | `ObsSwitchRequest { clientId, scene, transition?, durationMs? }`; the reply is an `ObsActionResult` |
+
+`ObsView` is `{ clients: [{ clientId, online, state }], lastResult }`, listing every client registered to the user. `online` is true with camera presence or OBS state; `state` is null for a client that reports none.

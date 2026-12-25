@@ -159,9 +159,7 @@ export class ObsService {
   /** Call when camera presence may have changed: it tells an offline client from one without OBS control. */
   presenceChanged(): void {
     const next = new Set(this.opts.onlineIds());
-    const changed = [...next, ...this.online].filter(
-      (id) => next.has(id) !== this.online.has(id),
-    );
+    const changed = [...next, ...this.online].filter((id) => next.has(id) !== this.online.has(id));
     this.online = next;
     this.notify(changed.map((id) => this.opts.ownerOf(id)));
   }

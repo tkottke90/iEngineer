@@ -51,7 +51,9 @@ describe('obs events', () => {
 
   it(`should switch as the signed-in user, whatever the request says ${TestTypes.UNIT}`, async () => {
     const details = { clientId: 'c1', scene: 'Pit Lane', userId: 99 };
-    const reply = await handlers().get('set')!.call(SOCKET, request({ id: 7 }, details));
+    const reply = await handlers()
+      .get('set')!
+      .call(SOCKET, request({ id: 7 }, details));
     expect(reply).to.deep.equal({ details: { outcome: 'applied' } });
     assert.calledOnceWithExactly(app.obs.switchScene, 7, details);
   });

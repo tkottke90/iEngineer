@@ -1,6 +1,6 @@
 # Design: OBS connection and manual switching
 
-**Status:** Approved, not built.
+**Status:** Implemented; not yet run against real OBS. Results and deviations are at the end.
 **Scope:** `apps/tauri-client`, `apps/server`, `apps/frontend`, `packages/types`, `infra/redis`.
 **Builds on:** `contracts/camera.md` (the relay pattern), `client-redis-credentials.md`, `desktop-identity.md`.
 **Issue:** #21 (OBS control).
@@ -138,3 +138,18 @@ When it cannot switch, the page says why and what to do:
 ## Left to the builder
 
 The Rust WebSocket or obs-websocket library, payload field names, backoff details, and page styling within the existing theme.
+
+## Results and deviations
+
+Run on Linux with `scripts/fake-obs.mjs`: a browser switched a scene through the server, Redis with the client's own user, and the client's connection and relay code, and the page followed OBS's report. The Tauri app itself was not run, so its Settings section is covered by component tests only.
+
+Still to check by hand, on Windows with real OBS:
+
+- the scene order matches OBS's list (the protocol's documentation does not state it);
+- OBS on the same PC, on a second PC, through a `wss://` proxy, and from a remote client;
+- the password is kept in Windows Credential Manager, and another account signing in removes it.
+
+Deviations:
+
+- OBS is its own tab in Stream Control, not a link from the Overview.
+- After a refused password, saving the same one again does not retry: turn OBS control off and on.
