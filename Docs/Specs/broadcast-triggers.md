@@ -1,0 +1,140 @@
+# Design: Broadcast triggers and scene delay
+
+**Status:** Draft, for review.
+**Builds on:** [obs-shots.md](./obs-shots.md), [contracts/shots.md](./contracts/shots.md), [contracts/camera.md](./contracts/camera.md).
+**Series:** 3 of 3.
+
+## Intent
+
+During a race the broadcaster is often driving, so the broadcast should react on its own: pit lane cameras when the car pits, back to racing when it leaves, something worth watching while it is being repaired, a scenic shot under yellow. The user writes rules that run saved shots, and chooses for each whether it switches by itself or only lines the shot up.
+
+The repair case matters most: viewers should not be left looking at a car in its stall, where almost nothing moves.
+
+## Goals
+
+- Rules of one condition and one shot, set up before the race.
+- Each rule switches by itself or lines up, and can be turned off mid-race.
+- Rules run with no browser open.
+- Camera targets "Most exciting" and "Crashes".
+- A configurable delay between the camera and the scene.
+
+## Non-goals
+
+- Conditions joined with and/or; numeric conditions (fuel, gaps, laps) other than repair time; temperature and cloud.
+- Delay calibration. OBS captures iRacing on the same PC, so one adjustable delay is enough.
+- Replays. Timed return to the previous shot.
+- Rules shared between users.
+
+## Anti-goals
+
+- A trigger that undoes what the user has just done by hand.
+- A rule firing because something was already true when it was switched on.
+- A tow or reset treated as a pit stop.
+- A broadcast moved by rules the user thought were off.
+
+## Approaches
+
+| Approach                                                        | Trade-off                                                                               |
+| --------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Fixed pit triggers                                              | Quick and hard to get wrong; every new event is a code change. Recommended, not chosen. |
+| **Rule builder, fixed list of conditions** (chosen by the user) | Any condition with any shot, any number of times. More to build and test.               |
+| Rule builder over free expressions                              | Most flexible; the Metric Builder's expressions read stored history, not the live race. |
+
+## Rules
+
+A rule has a name, one condition, one saved shot, a mode (**Switch** or **Line up**) and an on/off switch. Rules belong to the account and are ordered; the order is their priority. At most 30.
+
+| Condition                  | Fires when                                                                                                                                    | Held for |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| Pit road: enters           | The car goes onto pit road. Not by a tow.                                                                                                     | 1 s      |
+| Pit road: leaves           | The car leaves pit road, however it got there.                                                                                                | 1 s      |
+| Tow starts                 | The server's tow detection says the car is being towed.                                                                                       | none     |
+| Repairs start              | The car is on pit road with more required repair time than the rule's threshold (default 30 s). Once per stop. Optional repairs do not count. | none     |
+| Caution                    | The full-course caution comes out.                                                                                                            | 1 s      |
+| Green                      | Green returns after a caution.                                                                                                                | 1 s      |
+| White flag, Chequered flag | The flag comes out.                                                                                                                           | 1 s      |
+| Rain: starts, stops        | Precipitation goes above zero, or back to zero.                                                                                               | 30 s     |
+| Track: declared wet, dry   | The declaration changes.                                                                                                                      | 30 s     |
+
+"The car" is the car the account's camera computer is in (the computers chosen for shots).
+
+### Firing
+
+- Only on a change seen while the rule is on. Turning on a rule or the master switch fires nothing.
+- A **Switch** rule takes its shot as if the user pressed it: the same sides, failures, history and **Back**.
+- If the user took a shot, pressed a camera button, pressed **Back** or changed scene in OBS in the last 10 s, a **Switch** rule only lines up.
+- When several rules fire at once, the highest in the list acts and the others are skipped. Rules firing at different times each act, so a repairs rule takes over from a pit entry rule when the repair time appears.
+- A rule whose shot was deleted does nothing and is marked.
+- A condition with no data (an older client, nobody sending it) does not fire, and the rule is marked.
+
+### The master switch
+
+**Triggers on/off** covers all rules. It is off at first, off again after a server restart, and turns off when the camera computer joins a different session.
+
+## Scene delay
+
+"Change the scene N ms after the camera", 0 to 2000, default 0, saved to the account. It applies to every take, by hand or by rule, including **Back**, when both sides change.
+
+## Camera targets
+
+"Most exciting" and "Crashes" join Us, Ahead, Behind and Leader: as camera buttons and as a shot's car. iRacing picks the car (`irsdk_csFocusAtExiting`, `irsdk_csFocusAtIncident`), so the server does not look for it. This needs a new camera command and a new client; an older client shows them unavailable.
+
+"Crashes" may rest on an old incident when nothing is happening.
+
+## UI
+
+### Overview
+
+A strip above the shots panel:
+
+```
+Triggers [ ON ]   Last: Pit entry → Pit stop, 0:42 ago   [ Rules ▸ ]
+```
+
+The last line also says when a rule only lined up, or a side failed. **Rules** opens a drawer:
+
+```
+Triggers                        [ ON ]   ✕
+[on]  Pit entry     Switch
+[on]  Tow           Switch
+[off] Rain          Line up
+Edit rules in Broadcast →
+```
+
+The drawer turns rules on and off; it does not edit them.
+
+A lined-up shot fills **Next** on every open device, labelled with the rule's name. **Take** works as usual. A newer one replaces it.
+
+### Broadcast tab
+
+A new Stream Control tab beside Overview, Overlays and Styles. It holds a **Triggers** panel, with room for later broadcast settings:
+
+```
+Triggers                                          [ ON ]
+Scene after camera [ 0 ] ms
+
+↕ [on]  Pit entry   Pit road: enters   Pit stop   Switch   ✎ 🗑
+↕ [on]  Tow         Tow starts         Repairs    Switch   ✎ 🗑
+↕ [off] Rain        Rain: starts       Weather    Line up  ✎ 🗑
+                                                 [ + Add rule ]
+```
+
+Both pages work on a phone.
+
+## Constraints
+
+- The database is never on the live path: rules and saved shots are held in memory for firing; editing them fails with a message while the database is down.
+- Weather values (`Precipitation`, `TrackWetness`, `WeatherDeclaredWet`) reach the server only while the sending client's driver is in the car. Weather rules need them sent as field data by a new client, and read by the server.
+- Required repair time comes from the driver's own client.
+- Minor release: a new table and settings, additive events and command.
+
+## Testing
+
+- Server: each condition's edge and hold, nothing on enable, tow against pit entry, the 10 s rule, priority, the master switch, delay order.
+- Web: the strip, drawer, Broadcast tab, lined-up shots.
+- With the simulator (it can pit, crash, tow and throw a caution) and the fake clients.
+- By hand on Windows: the camera targets, weather values, a real race.
+
+## Left to the builder
+
+Table, event and command shapes; how the server follows the camera computer's car without a browser; styling within the theme.
