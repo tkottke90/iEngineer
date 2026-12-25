@@ -24,6 +24,7 @@ import { spaFallback } from './spa.js';
 import { setupClients } from './clients.js';
 import { setupLiveViewers } from './live-viewers.js';
 import { setupCamera } from './camera.js';
+import { setupObs } from './obs.js';
 import { setupDashboard } from './dashboard.js';
 import { setupRetention } from './retention.js';
 import { setupRace } from './race.js';
@@ -70,6 +71,7 @@ export async function createApp() {
   // A saved metric reaches its owner's overlays at once (Docs/Specs/metric-builder.md §5).
   app.metrics.onChange((ownerId) => app.overlays.metricsChanged(ownerId));
   setupCamera(app);
+  setupObs(app);
 
   wss.use(createEventsRouter(app));
 
@@ -143,6 +145,12 @@ export async function createApp() {
           app.logger.error('Camera service failed to start', { error: String(err) }),
         );
 
+      app.obs
+        .start()
+        .catch((err: unknown) =>
+          app.logger.error('OBS service failed to start', { error: String(err) }),
+        );
+
       // Until the registry loads no client is known, so nothing links; it retries while PostgreSQL is down.
       void app.clients.start();
       void app.clientCredentials.start();
@@ -168,6 +176,7 @@ export async function createApp() {
       app.logger.info('Shutting down');
 
       app.camera.stop();
+      app.obs.stop();
       await app.clientLastSeen.stop();
       app.clients.stop();
       app.clientCredentials.stop();
