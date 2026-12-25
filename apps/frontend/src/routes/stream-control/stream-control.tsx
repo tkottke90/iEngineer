@@ -3,10 +3,11 @@ import { useEffect } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 import { AppLayout } from '@/components/layout/app-layout';
 
-export type StreamControlPage = 'overview' | 'overlays' | 'styles';
+export type StreamControlPage = 'overview' | 'obs' | 'overlays' | 'styles';
 
 const PAGES: { page: StreamControlPage; label: string; path: string }[] = [
   { page: 'overview', label: 'Overview', path: '/stream-control/overview' },
+  { page: 'obs', label: 'OBS', path: '/stream-control/obs' },
   { page: 'overlays', label: 'Overlays', path: '/stream-control/overlays' },
   { page: 'styles', label: 'Styles', path: '/stream-control/styles' },
 ];

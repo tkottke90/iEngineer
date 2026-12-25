@@ -50,10 +50,11 @@ describe('Stream Control', () => {
     expect(nav.route).toHaveBeenCalledWith('/stream-control/overview', true);
   });
 
-  it('links Overview, Overlays and Styles in the sub-header, marking the current page', () => {
+  it('links Overview, OBS, Overlays and Styles in the sub-header, marking the current page', () => {
     act(() => render(<StreamControlLayout page="styles" />, host));
     expect(links()).toEqual([
       { text: 'Overview', href: '/stream-control/overview', current: null },
+      { text: 'OBS', href: '/stream-control/obs', current: null },
       { text: 'Overlays', href: '/stream-control/overlays', current: null },
       { text: 'Styles', href: '/stream-control/styles', current: 'page' },
     ]);

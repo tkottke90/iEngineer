@@ -16,7 +16,7 @@ describe('obs events', () => {
   };
 
   const handlers = () =>
-    new Map<string, WSHandlerFn>(createObsEvents(app as unknown as Application).collectEvents());
+    createObsEvents(app as unknown as Application).getEvents() as Map<string, WSHandlerFn>;
   const request = (user: { id: number } | undefined, details?: unknown) =>
     ({ user: async () => user, payload: { details } }) as unknown as WSRequest;
 
