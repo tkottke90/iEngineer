@@ -1,6 +1,6 @@
 # Design: OBS connection and manual switching
 
-**Status:** Draft, awaiting approval.
+**Status:** Approved, not built.
 **Scope:** `apps/tauri-client`, `apps/server`, `apps/frontend`, `packages/types`, `infra/redis`.
 **Builds on:** `contracts/camera.md` (the relay pattern), `client-redis-credentials.md`, `desktop-identity.md`.
 **Issue:** #21 (OBS control).
@@ -85,7 +85,7 @@ The contract goes in a new `contracts/obs.md`. Rust is the source of truth for t
 - An OBS service holds each client's state and runs commands. It has no database tables.
 - Its "switch" method takes a user id and a request, with no socket involved. Spec 3's triggers call it.
 - A user reaches only clients that `ClientRegistry.ownerOf` says are theirs.
-- WebSocket events `obs:current` and `obs:set`, and a push to the owner's sockets when their state changes. All need a signed-in user.
+- WebSocket events `obs:subscribe`, `obs:unsubscribe` and `obs:set`, and `obs:changed` pushes to the owner's subscribed sockets. All need a signed-in user.
 - OBS state is not part of `DashboardDTO`: it belongs to a user, and works with no live session.
 - Each request ends in exactly one outcome: `applied`, `rejected`, `invalid`, `not_connected`, `disabled`, `obs_unavailable`, `not_delivered` or `timeout` (no ack in 5 s). `timeout` means unknown; the page then shows whatever the next state reports.
 - Nothing is queued or retried. A switch that runs late on air is worse than one that fails.
