@@ -6,6 +6,7 @@ export * from './redis-events.js';
 export * from './contracts.js';
 export * from './discord.js';
 export * from './camera.js';
+export * from './obs.js';
 export * from './analysis.js';
 export * from './held-repair.js';
 export * from './dashboard.js';
