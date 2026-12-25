@@ -29,3 +29,4 @@ export * from './schedule-plan-state.js';
 export * from './schedule-suggest.js';
 export * from './schedules.js';
 export * from './session-laps.js';
+export * from './shots.js';

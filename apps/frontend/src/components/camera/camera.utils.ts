@@ -1,4 +1,5 @@
 import {
+  classLeader,
   isStreamUrl,
   type CameraCar,
   type CameraClientState,
@@ -42,11 +43,8 @@ export function quickTargets(race: RaceState | null, cameraCars: CameraCar[]): Q
   };
 
   const hero = race?.hero ?? null;
-  const field = Object.values(race?.field ?? {});
   const neighbours = race ? classNeighbours(race) : { ahead: null, behind: null };
-  const leader = hero
-    ? field.find((c) => c.carClassId === hero.carClassId && c.classPosition === 1)
-    : field.find((c) => c.position === 1);
+  const leader = race ? classLeader(race) : null;
   const trouble = race ? troubleCars(race)[0] : undefined;
 
   const targets = [
