@@ -14,6 +14,7 @@ import {
   type CameraOutcome,
   type ClientPresence,
   type SessionEvent,
+  type UiSetResult,
 } from '@iracing-engineer/types';
 
 /**
@@ -299,13 +300,6 @@ export class CameraService {
       group: v.group,
       camera: v.camera,
     };
-    const ackPromise = new Promise<CameraAck | null>((resolve) => {
-      const timer = setTimeout(() => {
-        this.pending.delete(command.id);
-        resolve(null);
-      }, this.opts.ackTimeoutMs);
-      this.pending.set(command.id, { targetClientId: presence.clientId, resolve, timer });
-    });
     this.lastCommands.set(presence.clientId, {
       id: command.id,
       outcome: 'timeout',
@@ -313,28 +307,76 @@ export class CameraService {
       ...v,
       at: Date.now(),
     });
+    const sent = await this.send(command);
+    return finish(command.id, sent.outcome, sent.reason, v);
+  }
+
+  /**
+   * Shows or hides iRacing's interface on one of the `allowed` clients. It is not a camera command a panel reports, so it
+   * leaves `lastCommand` alone.
+   */
+  async setUi(req: unknown, allowed: readonly string[]): Promise<UiSetResult> {
+    const { targetClientId, visible } = (req ?? {}) as Record<string, unknown>;
+    if (typeof targetClientId !== 'string' || typeof visible !== 'boolean') {
+      return { outcome: 'invalid', reason: 'targetClientId and visible are required' };
+    }
+    if (!allowed.includes(targetClientId)) {
+      return { outcome: 'invalid', reason: 'Not a client in your car' };
+    }
+    let presence: ClientPresence | undefined;
+    try {
+      presence = (await this.refreshPresence()).find((p) => p.clientId === targetClientId);
+    } catch (err) {
+      return { outcome: 'not_connected', reason: `Redis unavailable: ${String(err)}` };
+    }
+    if (!presence) return { outcome: 'not_connected', reason: 'The client is not connected' };
+    if (!presence.cameraSupported) return { outcome: 'unsupported', reason: null };
+    if (!presence.cameraEnabled) return { outcome: 'disabled', reason: null };
+    // An older client reports no state and would refuse the action as malformed.
+    if (presence.uiVisible === undefined) {
+      return { outcome: 'rejected', reason: 'The client does not report iRacing’s interface' };
+    }
+    const sent = await this.send({
+      v: CAMERA_PROTOCOL_VERSION,
+      id: randomUUID(),
+      targetClientId,
+      issuedAt: Date.now(),
+      action: visible ? 'show_ui' : 'hide_ui',
+    });
+    if (sent.outcome !== 'applied') this.logger.warn('iRacing UI command not applied', sent);
+    return sent;
+  }
+
+  /** Publishes one command and waits for its target's ack. */
+  private async send(command: CameraCommand): Promise<UiSetResult> {
+    const ackPromise = new Promise<CameraAck | null>((resolve) => {
+      const timer = setTimeout(() => {
+        this.pending.delete(command.id);
+        resolve(null);
+      }, this.opts.ackTimeoutMs);
+      this.pending.set(command.id, { targetClientId: command.targetClientId, resolve, timer });
+    });
 
     let receivers: number;
     try {
       receivers = await this.cmd.publish(CAMERA_COMMAND_CHANNEL, JSON.stringify(command));
     } catch (err) {
       this.settle(command.id, null);
-      return finish(command.id, 'not_delivered', `Publish failed: ${String(err)}`, v);
+      return { outcome: 'not_delivered', reason: `Publish failed: ${String(err)}` };
     }
     if (receivers === 0) {
       this.settle(command.id, null);
-      return finish(command.id, 'not_delivered', 'No client is subscribed to camera:command', v);
+      return { outcome: 'not_delivered', reason: 'No client is subscribed to camera:command' };
     }
 
     const ack = await ackPromise;
-    if (!ack)
-      return finish(
-        command.id,
-        'timeout',
-        `No acknowledgement within ${this.opts.ackTimeoutMs} ms`,
-        v,
-      );
-    return finish(command.id, ackOutcome(ack), ack.reason ?? null, v);
+    if (!ack) {
+      return {
+        outcome: 'timeout',
+        reason: `No acknowledgement within ${this.opts.ackTimeoutMs} ms`,
+      };
+    }
+    return { outcome: ackOutcome(ack), reason: ack.reason ?? null };
   }
 
   private onAck(message: string): void {

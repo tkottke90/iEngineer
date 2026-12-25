@@ -82,6 +82,8 @@ export interface CameraClientState {
   reason: string | null;
   /** Its driver is in the car; the client may refuse a command (`driving`). */
   inCar: boolean;
+  /** iRacing's on-screen interface is showing; absent while the client does not say. */
+  uiVisible?: boolean;
   /** What this client's iRacing is showing, from its own live frames. */
   current: CameraCurrent | null;
 }
@@ -94,6 +96,17 @@ export interface CameraPanelState {
   cars: CameraCar[];
   clients: CameraClientState[];
   lastCommand: CameraActionResult | null;
+}
+
+/** `camera:ui`: show or hide iRacing's on-screen interface on one client's PC. */
+export interface UiSetRequest {
+  targetClientId: string;
+  visible: boolean;
+}
+
+export interface UiSetResult {
+  outcome: CameraOutcome;
+  reason: string | null;
 }
 
 /** Outcome of a browser camera request (Docs/Specs/contracts/camera.md "Server outcomes"). */

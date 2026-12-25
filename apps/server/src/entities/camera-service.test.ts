@@ -1171,3 +1171,38 @@ describe('CameraService', () => {
     });
   });
 });
+
+describe('CameraService#setUi', () => {
+  const request = { targetClientId: 'c1', visible: false };
+  const ready = () => createRedis({ [C1_KEY]: presence({ uiVisible: true }) });
+
+  it(`should publish hide_ui with no car and take the ack's outcome ${TestTypes.UNIT}`, async () => {
+    const redis = ready();
+    const service = await startService(redis);
+    redis.cmd.publish.callsFake(async () => {
+      queueMicrotask(() => deliver(redis, 'camera:ack', ackFor(redis)));
+      return 1;
+    });
+    expect(await service.setUi(request, ALL)).to.deep.equal({ outcome: 'applied', reason: null });
+    const command = publishedCommand(redis);
+    expect(command).to.include({ action: 'hide_ui', targetClientId: 'c1' });
+    expect(command).to.not.have.any.keys('carNumber', 'group', 'camera');
+    expect(service.lastCommandOf(ALL)).to.equal(null);
+    service.stop();
+  });
+
+  it(`should publish nothing to a client that does not report its interface ${TestTypes.UNIT}`, async () => {
+    const redis = createRedis({ [C1_KEY]: presence() });
+    const service = createService(redis);
+    expect((await service.setUi(request, ALL)).outcome).to.equal('rejected');
+    assert.notCalled(redis.cmd.publish);
+  });
+
+  it(`should refuse a client outside the caller's car and a bad request ${TestTypes.UNIT}`, async () => {
+    const redis = ready();
+    const service = createService(redis);
+    expect((await service.setUi(request, ['c2'])).outcome).to.equal('invalid');
+    expect((await service.setUi({ targetClientId: 'c1' }, ALL)).outcome).to.equal('invalid');
+    assert.notCalled(redis.cmd.publish);
+  });
+});

@@ -27,6 +27,12 @@ pub enum CameraAction {
     /// iRacing `CamSwitchNum`: follow a car by its displayed number.
     #[serde(rename = "switch_num")]
     SwitchNum,
+    /// iRacing `CamSetState`: show its on-screen interface.
+    #[serde(rename = "show_ui")]
+    ShowUi,
+    /// iRacing `CamSetState`: hide its on-screen interface.
+    #[serde(rename = "hide_ui")]
+    HideUi,
 }
 
 /// `camera:command` payload, published by the hub.
@@ -43,12 +49,18 @@ pub struct CameraCommand {
     #[ts(type = "number")]
     pub issued_at: u64,
     pub action: CameraAction,
-    /// Displayed car number, 1–3 digits. Leading zeros are significant.
-    pub car_number: String,
+    /// Displayed car number, 1–3 digits. Leading zeros are significant. `switch_num` only, as are `group` and `camera`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub car_number: Option<String>,
     /// CameraInfo group number from the current session.
-    pub group: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub group: Option<u32>,
     /// Camera within the group; 0 = let iRacing pick the active camera.
-    pub camera: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub camera: Option<u32>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
@@ -98,6 +110,10 @@ pub struct ClientPresence {
     /// The driver is in the car right now (`IsOnTrack`).
     pub in_car: bool,
     pub iracing_connected: bool,
+    /// iRacing's on-screen interface is showing; absent while it has not said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub ui_visible: Option<bool>,
     #[ts(type = "number")]
     pub ts: u64,
 }
@@ -147,14 +163,17 @@ pub fn parse_command(raw: &str) -> Result<CameraCommand, Rejection> {
     if cmd.target_client_id.is_empty() || cmd.target_client_id.len() > 64 {
         return Err(reject(id_ref, "targetClientId must be 1–64 characters"));
     }
-    let n = &cmd.car_number;
+    if cmd.action != CameraAction::SwitchNum {
+        return Ok(cmd);
+    }
+    let n = cmd.car_number.as_deref().unwrap_or("");
     if n.is_empty() || n.len() > 3 || !n.chars().all(|c| c.is_ascii_digit()) {
         return Err(reject(id_ref, "carNumber must be 1–3 digits"));
     }
-    if cmd.group == 0 || cmd.group > u16::MAX as u32 {
+    if !cmd.group.is_some_and(|g| g > 0 && g <= u16::MAX as u32) {
         return Err(reject(id_ref, "group out of range"));
     }
-    if cmd.camera > u16::MAX as u32 {
+    if !cmd.camera.is_some_and(|c| c <= u16::MAX as u32) {
         return Err(reject(id_ref, "camera out of range"));
     }
     Ok(cmd)
@@ -182,8 +201,8 @@ mod tests {
     #[test]
     fn valid_command_parses() {
         let c = parse_command(&cmd(serde_json::json!({}))).unwrap();
-        assert_eq!(c.car_number, "007");
-        assert_eq!(c.group, 9);
+        assert_eq!(c.car_number.as_deref(), Some("007"));
+        assert_eq!(c.group, Some(9));
         assert_eq!(c.action, CameraAction::SwitchNum);
     }
 
@@ -205,6 +224,16 @@ mod tests {
             let err = parse_command(&cmd(overrides.clone())).unwrap_err();
             assert_eq!(err.id.as_deref(), id, "{overrides}");
             assert_eq!(err.reason, reason, "{overrides}");
+        }
+    }
+
+    #[test]
+    fn ui_commands_need_no_car() {
+        for (action, expected) in [("show_ui", CameraAction::ShowUi), ("hide_ui", CameraAction::HideUi)] {
+            let raw = cmd(serde_json::json!({
+                "action": action, "carNumber": null, "group": null, "camera": null
+            }));
+            assert_eq!(parse_command(&raw).unwrap().action, expected);
         }
     }
 

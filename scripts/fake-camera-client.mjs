@@ -40,6 +40,7 @@ const REDIS_URL =
   process.env.REDIS_URL ?? 'redis://iracing-client:iracing-client-dev@localhost:6379';
 const clientId = opt('client-id', `fake-${randomUUID()}`);
 
+let uiVisible = true;
 const cmd = new Redis(REDIS_URL);
 const sub = new Redis(REDIS_URL);
 
@@ -52,6 +53,7 @@ async function heartbeat() {
     cameraEnabled,
     inCar,
     iracingConnected: true,
+    uiVisible,
     ts: Date.now(),
   };
   await cmd.set(`iracing:client:presence:${clientId}`, JSON.stringify(presence), 'EX', 6);
@@ -82,6 +84,10 @@ sub.on('message', async (_channel, raw) => {
   console.log('[fake] camera:command', command);
   if (silent) return;
   const ack = { v: 1, id: command.id ?? '', ...answer(), clientId, ts: Date.now() };
+  if (ack.status === 'applied' && command.action?.endsWith('_ui')) {
+    uiVisible = command.action === 'show_ui';
+    await heartbeat();
+  }
   await cmd.publish('camera:ack', JSON.stringify(ack));
   console.log('[fake] camera:ack', ack.status, ack.reason ?? '');
 });

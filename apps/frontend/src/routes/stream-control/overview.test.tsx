@@ -40,7 +40,8 @@ vi.mock('@/services/race-control.service', () => ({
   useRaceState: () => feeds.race,
   useDashboard: () => feeds.dashboard,
 }));
-vi.mock('@/services/camera.service', () => ({ useCameraSwitch: () => feeds.cam }));
+const requestUi = vi.hoisted(() => vi.fn());
+vi.mock('@/services/camera.service', () => ({ useCameraSwitch: () => feeds.cam, requestUi }));
 vi.mock('@/services/user.service', async () => {
   const { signal } = await import('@preact/signals');
   return { useCurrentUser: () => signal(null), accountActions: { setPreferences: vi.fn() } };
@@ -385,5 +386,23 @@ describe('StreamOverview', () => {
     });
     renders.restore();
     expect(renders.of(AllGroups)).toBe(0);
+  });
+
+  const uiButton = () => button('iRacing UI')!;
+
+  it('disables the iRacing UI button while the client does not report its interface', () => {
+    mount();
+    expect(uiButton().disabled).toBe(true);
+  });
+
+  it('lights the iRacing UI button while the interface shows, and asks to hide it', async () => {
+    const [client] = panel().clients;
+    feeds.dashboard = signal(dashboardWith(panel({ clients: [{ ...client, uiVisible: true }] })));
+    requestUi.mockResolvedValue({ kind: 'result', result: { outcome: 'timeout', reason: null } });
+    mount();
+    expect(uiButton().getAttribute('aria-pressed')).toBe('true');
+    await act(async () => uiButton().click());
+    expect(requestUi).toHaveBeenCalledWith({ targetClientId: 'rig-windows', visible: false });
+    expect(host.textContent).toContain('No answer from');
   });
 });

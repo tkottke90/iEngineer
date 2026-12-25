@@ -135,6 +135,7 @@ function cameraPanel(
       platform: p.platform,
       ...clientAvailability(p),
       inCar: p.inCar,
+      uiVisible: p.uiVisible,
       current:
         camCarIdx !== null && camGroup !== null
           ? {

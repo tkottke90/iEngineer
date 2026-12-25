@@ -5,6 +5,7 @@ import {
   Cars,
   ClientPicker,
   FailureLine,
+  KEY,
   NowShowing,
   QuickTargets,
   Stream,
@@ -14,6 +15,7 @@ import { ShotsPanel } from '@/components/shots/shots-panel';
 import { createObsModel } from '@/models/obs.model';
 import { LiveTag } from '@/components/layout/status-tags';
 import { useDashboard, useRaceState } from '@/services/race-control.service';
+import { cn } from '@/utilities/cn';
 import { StreamControlLayout } from './stream-control';
 
 /** Stream Overview: shots and the camera controls on a full page (Docs/Specs/stream-control-overview.md, layout B). */
@@ -60,9 +62,27 @@ export function StreamOverview() {
                 <span class="text-text-muted">{cam.inCar}</span>
               </p>
               <ClientPicker clients={cam.clients} target={cam.target} onPick={cam.pickClient} />
+              {/* Lit while iRacing's own interface is on the racing PC's screen. */}
+              <button
+                type="button"
+                class={cn(KEY, 'ml-auto')}
+                aria-pressed={cam.uiVisible.value === true}
+                disabled={!cam.uiAvailable.value}
+                title={
+                  cam.uiVisible.value === null
+                    ? 'The racing PC does not report iRacing’s interface'
+                    : cam.uiVisible.value
+                      ? 'Hide iRacing’s on-screen interface'
+                      : 'Show iRacing’s on-screen interface'
+                }
+                onClick={() => void cam.toggleUi()}
+              >
+                iRacing UI
+              </button>
             </div>
             <NowShowing value={cam.showing} />
             <FailureLine text={cam.failure} />
+            <FailureLine text={cam.uiFailure} />
             <QuickTargets
               race={race}
               cars={cam.cars}

@@ -2,7 +2,7 @@ import type { CameraPanelState } from '@iracing-engineer/types';
 import { batch, signal, useComputed, useSignal, type ReadonlySignal } from '@preact/signals';
 import { useCallback, useEffect, useMemo, useRef } from 'preact/hooks';
 import { attempt, type Outcome } from '@/models/overlay-list.model';
-import { useCameraSwitch } from '@/services/camera.service';
+import { requestUi, useCameraSwitch } from '@/services/camera.service';
 import { accountActions, useCurrentUser } from '@/services/user.service';
 import { useStableComputed } from '@/utilities/signals';
 import {
@@ -135,6 +135,23 @@ export function useCameraControl({ camera, active }: CameraControlInputs) {
     return outcome;
   };
 
+  const uiVisible = useComputed(() => target.value?.uiVisible ?? null);
+  const uiPending = useSignal(false);
+  const uiFailure = useSignal<string | null>(null);
+  const toggleUi = async () => {
+    const t = target.peek();
+    if (!t || t.uiVisible === undefined || uiPending.peek()) return;
+    batch(() => {
+      uiPending.value = true;
+      uiFailure.value = null;
+    });
+    const outcome = await requestUi({ targetClientId: t.clientId, visible: !t.uiVisible });
+    batch(() => {
+      uiPending.value = false;
+      uiFailure.value = outcomeLine(outcome, name.peek());
+    });
+  };
+
   const switchCar: SwitchCar = async (control, carNumber, toGroup = group.peek() ?? undefined) => {
     const t = target.peek();
     if (!t || toGroup === undefined) return;
@@ -177,6 +194,12 @@ export function useCameraControl({ camera, active }: CameraControlInputs) {
     showing,
     failure,
     switchCar,
+    uiVisible,
+    uiFailure,
+    uiAvailable: useComputed(
+      () => Boolean(target.value?.available) && uiVisible.value !== null && !uiPending.value,
+    ),
+    toggleUi,
     pickClient: (clientId: string) => save('clientId', clientId),
     stream,
     saveStream,

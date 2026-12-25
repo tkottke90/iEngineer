@@ -131,10 +131,10 @@ describe('createCameraEvents', () => {
     restore();
   });
 
-  it(`should register exactly the current and set events ${TestTypes.ORCHESTRATION}`, () => {
+  it(`should register exactly the current, set and ui events ${TestTypes.ORCHESTRATION}`, () => {
     const events = createCameraEvents(appWith(camera)).getEvents();
 
-    expect(Array.from(events.keys())).to.deep.equal(['current', 'set']);
+    expect(Array.from(events.keys())).to.deep.equal(['current', 'set', 'ui']);
   });
 
   describe('current', () => {

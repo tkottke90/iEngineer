@@ -18,14 +18,14 @@ targetClientId: string,
  */
 issuedAt: number, action: CameraAction, 
 /**
- * Displayed car number, 1–3 digits. Leading zeros are significant.
+ * Displayed car number, 1–3 digits. Leading zeros are significant. `switch_num` only, as are `group` and `camera`.
  */
-carNumber: string, 
+carNumber?: string, 
 /**
  * CameraInfo group number from the current session.
  */
-group: number, 
+group?: number, 
 /**
  * Camera within the group; 0 = let iRacing pick the active camera.
  */
-camera: number, };
+camera?: number, };

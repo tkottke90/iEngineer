@@ -14,6 +14,7 @@ use crate::camera::commands::CAMERA_SUPPORTED;
 use crate::contracts::camera::{
     presence_key, ClientPresence, CAMERA_PROTOCOL_VERSION, PRESENCE_REFRESH_SECS, PRESENCE_TTL_SECS,
 };
+use crate::iracing::defines::IRSDK_CAMERA_UI_HIDDEN;
 use crate::iracing::types::ConnectionStatus;
 use crate::redis::supervisor::supervise_with;
 use crate::state::AppState;
@@ -24,6 +25,7 @@ pub fn presence_payload(
     iracing_connected: bool,
     camera_enabled: bool,
     in_car: bool,
+    camera_state: Option<u32>,
     ts: u64,
 ) -> ClientPresence {
     ClientPresence {
@@ -34,6 +36,9 @@ pub fn presence_payload(
         camera_enabled,
         in_car,
         iracing_connected,
+        ui_visible: camera_state
+            .filter(|_| iracing_connected)
+            .map(|s| s & IRSDK_CAMERA_UI_HIDDEN == 0),
         ts,
     }
 }
@@ -59,9 +64,17 @@ async fn start_presence(app: AppHandle, url: String) -> anyhow::Result<JoinHandl
                 let connected = !replaying
                     && matches!(*state.iracing_status.borrow(), ConnectionStatus::Connected);
                 let in_car = !replaying && state.in_car.load(Ordering::Relaxed);
+                let camera_state = state.camera_state.lock().ok().and_then(|s| *s);
                 (
                     presence_key(&client_id),
-                    presence_payload(&client_id, connected, camera_enabled, in_car, unix_ms()),
+                    presence_payload(
+                        &client_id,
+                        connected,
+                        camera_enabled,
+                        in_car,
+                        camera_state,
+                        unix_ms(),
+                    ),
                 )
             };
             let Ok(json) = serde_json::to_string(&payload) else {
@@ -94,7 +107,7 @@ mod tests {
 
     #[test]
     fn payload_reports_platform_and_support() {
-        let p = presence_payload("c1", true, true, false, 42);
+        let p = presence_payload("c1", true, true, false, Some(0x0008), 42);
         assert_eq!(p.v, 1);
         assert_eq!(p.client_id, "c1");
         assert_eq!(p.platform, std::env::consts::OS);
@@ -102,6 +115,15 @@ mod tests {
         let json = serde_json::to_string(&p).unwrap();
         assert!(json.contains(r#""cameraSupported""#) && json.contains(r#""iracingConnected":true"#));
         assert!(json.contains(r#""cameraEnabled":true"#) && json.contains(r#""inCar":false"#));
+    }
+
+    #[test]
+    fn ui_visibility_follows_the_hidden_bit_while_connected() {
+        let ui = |connected, state| presence_payload("c1", connected, true, false, state, 1).ui_visible;
+        assert_eq!(ui(true, Some(0x0001)), Some(true));
+        assert_eq!(ui(true, Some(0x0009)), Some(false));
+        assert_eq!(ui(true, None), None);
+        assert_eq!(ui(false, Some(0)), None);
     }
 
     #[test]

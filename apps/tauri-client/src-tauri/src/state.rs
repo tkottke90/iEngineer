@@ -179,6 +179,8 @@ pub struct AppState {
     /// The driver is in the car (`IsOnTrack`), written by the publisher on every
     /// tick. Camera presence and the camera guard read it.
     pub in_car: std::sync::atomic::AtomicBool,
+    /// iRacing's `CamCameraState`, written with `in_car`; `None` until it is read.
+    pub camera_state: Mutex<Option<u32>>,
     /// The `.ibt` replay in progress, if any. While it is set, the watcher and
     /// publisher read it instead of iRacing's shared memory.
     pub replay: Mutex<Option<crate::replay::ActiveReplay>>,
@@ -239,6 +241,7 @@ impl Default for AppState {
             debug: std::sync::Arc::new(Default::default()),
             publisher_status: Mutex::new(PublisherStatus::default()),
             in_car: std::sync::atomic::AtomicBool::new(false),
+            camera_state: Mutex::new(None),
             replay: Mutex::new(None),
             replay_watch_tx: replay_tx,
             _replay_watch_rx: replay_rx,

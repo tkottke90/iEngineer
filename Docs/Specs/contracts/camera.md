@@ -44,12 +44,16 @@ Redis Pub/Sub does not queue messages. A command published while no client is su
 | `id`             | 1–64 characters, unique per command (UUID)                                                                                                             |
 | `targetClientId` | 1–64 characters. The one client that acts on the command: a `ClientPresence.clientId`. A command without it is rejected by every client that reads it. |
 | `issuedAt`       | Server wall clock in Unix ms. Informational only, because the server and racing PC clocks may differ. Not used to reject commands.                     |
-| `action`         | `"switch_num"`, which is iRacing `CamSwitchNum` (follow a car by its displayed number)                                                                 |
+| `action`         | `"switch_num"`, which is iRacing `CamSwitchNum` (follow a car by its displayed number), or `"show_ui"` / `"hide_ui"` (below)                           |
 | `carNumber`      | 1–3 ASCII digits. Leading zeros are significant. Must belong to a driver in the current session.                                                       |
 | `group`          | 1–65535. Must be a `CameraInfo` group in the current session.                                                                                          |
 | `camera`         | 0–65535. `0` lets iRacing choose the active camera in the group.                                                                                       |
 
 **Validation happens twice.** The server validates shape and ranges, and the car and group against the caller's session, before publishing. The Tauri client validates again, together with the session-dependent checks below, before it sends anything to iRacing.
+
+### `show_ui` and `hide_ui`
+
+These show or hide iRacing's on-screen interface. They carry no `carNumber`, `group` or `camera`. The client sends `CamSetState` with its current `CamCameraState`, changing only the `UIHidden` bit. The opt-in and refuse-while-driving rules apply; an active session is not needed, only iRacing running.
 
 ## `camera:ack` → `CameraAck`
 
@@ -77,12 +81,14 @@ For a command too malformed to read, the ack has `id: ""` and the server ignores
   "cameraEnabled": true,
   "inCar": false,
   "iracingConnected": true,
+  "uiVisible": true,
   "ts": 1733400000000
 }
 ```
 
 - The client writes its own key with `SET … EX 6` every 2 s, while its Redis connection is up. The server lists clients with `SCAN iracing:client:presence:*` every second; a key that is missing or expired means that client is gone.
 - `cameraEnabled` is the user's opt-in. `inCar` is true while the driver is in the car (`IsOnTrack`). The server reports `inCar` but does not decide on it: the client applies its own refuse-while-driving setting.
+- `uiVisible` is whether iRacing's interface is showing (`UIHidden` clear). Absent while iRacing is not connected, and from a client too old to report it; the server sends such a client no `show_ui` or `hide_ui`.
 - `clientId` is a UUID that is generated once and stored in the client's `config.json`.
 
 ## Server outcomes

@@ -83,5 +83,13 @@ export function createCameraEvents(app: Application): WebSocketRouter {
     return { details: { ...result } };
   });
 
+  router.use('ui', async function (req) {
+    if (!(await req.user())) {
+      return { type: 'system:error:unauthorized', message: 'Sign in to control iRacing' };
+    }
+    const result = await app.camera.setUi(req.payload.details, clientsOf(app, this));
+    return { details: { ...result } };
+  });
+
   return router;
 }

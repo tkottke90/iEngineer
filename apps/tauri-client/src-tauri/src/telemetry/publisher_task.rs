@@ -143,6 +143,16 @@ fn is_on_track(fields: &[TelemetryField]) -> Option<bool> {
         })
 }
 
+fn camera_state(fields: &[TelemetryField]) -> Option<u32> {
+    fields
+        .iter()
+        .find(|f| f.name == "CamCameraState")
+        .and_then(|f| match f.value {
+            TelemetryValue::Bitfield(u) => Some(u),
+            _ => None,
+        })
+}
+
 // ── Publish scopes (contract: Docs/Specs/contracts/redis-streams.md) ─────────
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -402,6 +412,9 @@ async fn publish_tick<R: Runtime>(
         .state::<AppState>()
         .in_car
         .store(on_track == Some(true), Ordering::Relaxed);
+    if let Ok(mut state) = handle.state::<AppState>().camera_state.lock() {
+        *state = camera_state(&fields);
+    }
 
     // T020: session suppression gate
     let current_session = handle.state::<AppState>().current_session.lock().unwrap().clone();
@@ -566,6 +579,9 @@ pub async fn spawn_publisher_task<R: Runtime>(handle: AppHandle<R>) {
                     let current_status = status_rx.borrow().clone();
                     if !matches!(current_status, ConnectionStatus::Connected) {
                         handle.state::<AppState>().in_car.store(false, Ordering::Relaxed);
+                        if let Ok(mut state) = handle.state::<AppState>().camera_state.lock() {
+                            *state = None;
+                        }
                         continue 'inner;
                     }
 

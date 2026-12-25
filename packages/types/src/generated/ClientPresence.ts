@@ -15,4 +15,8 @@ cameraEnabled: boolean,
 /**
  * The driver is in the car right now (`IsOnTrack`).
  */
-inCar: boolean, iracingConnected: boolean, ts: number, };
+inCar: boolean, iracingConnected: boolean, 
+/**
+ * iRacing's on-screen interface is showing; absent while it has not said.
+ */
+uiVisible?: boolean, ts: number, };

@@ -10,7 +10,7 @@ use tokio::task::JoinHandle;
 
 use crate::camera::commands::{CameraController, CameraError, CAMERA_SUPPORTED};
 use crate::contracts::camera::{
-    parse_command, CameraAck, CameraAckStatus, CameraCommand, CAMERA_ACK_CHANNEL,
+    parse_command, CameraAck, CameraAckStatus, CameraAction, CameraCommand, CAMERA_ACK_CHANNEL,
     CAMERA_COMMAND_CHANNEL, CAMERA_PROTOCOL_VERSION, REASON_DISABLED, REASON_DRIVING,
 };
 use crate::iracing::types::{ConnectionStatus, SessionInfo};
@@ -29,6 +29,8 @@ pub struct CameraContext<'a> {
     pub camera_supported: bool,
     pub iracing_connected: bool,
     pub session: Option<&'a SessionInfo>,
+    /// iRacing's `CamCameraState`, needed to change its interface.
+    pub camera_state: Option<u32>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -43,6 +45,8 @@ pub enum Decision {
     },
     /// Valid for this session: send the broadcast.
     Switch(CameraCommand),
+    /// Show or hide iRacing's interface, from the camera state it reports now.
+    SetUi { id: String, state: u32, visible: bool },
 }
 
 fn ack(id: impl Into<String>, status: CameraAckStatus, reason: impl Into<String>) -> Decision {
@@ -85,22 +89,34 @@ pub fn decide(raw: &str, ctx: &CameraContext) -> Decision {
             "camera control is only supported on Windows",
         );
     }
+    if cmd.action != CameraAction::SwitchNum {
+        return match ctx.camera_state.filter(|_| ctx.iracing_connected) {
+            Some(state) => Decision::SetUi {
+                visible: cmd.action == CameraAction::ShowUi,
+                id: cmd.id,
+                state,
+            },
+            None => ack(cmd.id, CameraAckStatus::Rejected, "iRacing is not running"),
+        };
+    }
     let session = match (ctx.iracing_connected, ctx.session) {
         (true, Some(s)) => s,
         _ => return ack(cmd.id, CameraAckStatus::Rejected, "no active iRacing session"),
     };
-    if !session.drivers.iter().any(|d| d.car_number == cmd.car_number) {
+    let car = cmd.car_number.as_deref().unwrap_or_default();
+    let group = cmd.group.unwrap_or_default();
+    if !session.drivers.iter().any(|d| d.car_number == car) {
         return ack(
             cmd.id.clone(),
             CameraAckStatus::Rejected,
-            format!("car #{} is not in this session", cmd.car_number),
+            format!("car #{car} is not in this session"),
         );
     }
-    if !session.camera_groups.iter().any(|g| g.group_num == cmd.group) {
+    if !session.camera_groups.iter().any(|g| g.group_num == group) {
         return ack(
             cmd.id.clone(),
             CameraAckStatus::Rejected,
-            format!("camera group {} is not in this session", cmd.group),
+            format!("camera group {group} is not in this session"),
         );
     }
     Decision::Switch(cmd)
@@ -146,21 +162,25 @@ fn handle_message(app: &AppHandle, raw: &str) -> Option<CameraAck> {
             camera_supported: CAMERA_SUPPORTED,
             iracing_connected,
             session: session.as_ref(),
+            camera_state: state.camera_state.lock().ok().and_then(|s| *s),
         },
     );
 
     let (id, status, reason) = match decision {
         Decision::Ignore => return None,
         Decision::Ack { id, status, reason } => (id, status, reason),
+        Decision::SetUi { id, state, visible } => {
+            let (status, reason) = switch_outcome(CameraController.set_ui_visible(state, visible));
+            tracing::info!(%id, visible, ?status, "iRacing interface command handled");
+            (id, status, reason)
+        }
         Decision::Switch(cmd) => {
-            let result = CameraController.switch_camera(
-                &cmd.car_number,
-                cmd.group as u16,
-                cmd.camera as u16,
-            );
+            let car = cmd.car_number.as_deref().unwrap_or_default();
+            let (group, camera) = (cmd.group.unwrap_or_default(), cmd.camera.unwrap_or_default());
+            let result = CameraController.switch_camera(car, group as u16, camera as u16);
             let (status, reason) = switch_outcome(result);
             tracing::info!(
-                id = %cmd.id, car = %cmd.car_number, group = cmd.group, camera = cmd.camera,
+                id = %cmd.id, %car, group, camera,
                 ?status, "camera command handled"
             );
             (cmd.id, status, reason)
@@ -291,6 +311,7 @@ mod tests {
             in_car: false,
             camera_supported: true,
             iracing_connected: true,
+            camera_state: Some(0x0001),
             session: Some(s),
         }
     }
@@ -298,7 +319,7 @@ mod tests {
     fn status_of(d: &Decision) -> (Option<CameraAckStatus>, Option<&str>) {
         match d {
             Decision::Ack { status, reason, .. } => (Some(*status), reason.as_deref()),
-            Decision::Switch(_) | Decision::Ignore => (None, None),
+            Decision::Switch(_) | Decision::SetUi { .. } | Decision::Ignore => (None, None),
         }
     }
 
@@ -404,6 +425,7 @@ mod tests {
                 Decision::Ignore => return None,
                 Decision::Ack { id, status, reason } => (id, status, reason),
                 Decision::Switch(c) => (c.id, CameraAckStatus::Applied, None),
+                Decision::SetUi { id, .. } => (id, CameraAckStatus::Applied, None),
             };
             Some(CameraAck { v: 1, id, status, reason, client_id: ME.into(), ts: 0 })
         })
@@ -437,6 +459,20 @@ mod tests {
         let more = tokio::time::timeout(std::time::Duration::from_millis(300), stream.next()).await;
         assert!(more.is_err(), "no second ack");
         handle.abort();
+    }
+
+    #[test]
+    fn ui_command_needs_a_reported_camera_state() {
+        let s = session();
+        let raw = r#"{"v":1,"id":"u","targetClientId":"ME","issuedAt":1,"action":"hide_ui"}"#.replace("ME", ME);
+        assert_eq!(
+            decide(&raw, &ok_ctx(&s)),
+            Decision::SetUi { id: "u".into(), state: 0x0001, visible: false }
+        );
+        let ctx = CameraContext { camera_state: None, ..ok_ctx(&s) };
+        assert!(matches!(decide(&raw, &ctx), Decision::Ack { status: CameraAckStatus::Rejected, .. }));
+        let ctx = CameraContext { in_car: true, ..ok_ctx(&s) };
+        assert!(matches!(decide(&raw, &ctx), Decision::Ack { status: CameraAckStatus::Rejected, .. }));
     }
 
     #[test]
