@@ -22,13 +22,15 @@ const feeds = vi.hoisted(() => ({
   dashboard: null as unknown as Signal<LiveSnapshot<DashboardDTO>>,
   cam: null as unknown as CameraSwitch,
   obs: null as unknown,
+  shots: null as unknown,
 }));
 vi.mock('@/services/socket', async (actual) => ({
   ...(await actual<typeof import('@/services/socket')>()),
   socket: {
     scope: (await import('@preact/signals')).signal(null),
-    subscribe: (_channel: string, listener: (details: unknown) => void) => {
-      if (feeds.obs) listener(feeds.obs);
+    subscribe: (channel: string, listener: (details: unknown) => void) => {
+      const pushed = channel === 'shots' ? feeds.shots : feeds.obs;
+      if (pushed) listener(pushed);
       return () => {};
     },
     request: vi.fn(),
@@ -142,6 +144,7 @@ describe('StreamOverview', () => {
       .mockResolvedValue({ kind: 'no_reply' });
     feeds.cam = { pending: signal(null), result: signal(null), switchTo };
     feeds.obs = null;
+    feeds.shots = null;
     feeds.race = signal(ready(RACE));
     feeds.dashboard = signal(dashboardWith(panel()));
   });
@@ -212,6 +215,70 @@ describe('StreamOverview', () => {
     expect(obs()?.textContent).toContain('not connected');
     expect(obs()?.textContent).toContain('On air: —');
     expect(obsControls().map((c) => c.disabled)).toEqual([true, true, true, true]);
+  });
+
+  const shotsView = {
+    saved: [
+      {
+        id: 1,
+        name: 'Pit stop',
+        content: {
+          obs: { scene: 'Break' },
+          camera: { groupName: 'Chase', car: { role: 'us' } },
+        },
+      },
+      { id: 2, name: 'Old', content: { obs: { scene: 'Gone' }, camera: null } },
+    ],
+    savedError: null,
+    computers: { obs: null, camera: null },
+    since: null,
+    canGoBack: false,
+  };
+  const shots = () => host.querySelector('section[aria-label="Shots"]');
+  const inShots = (name: string) =>
+    [...shots()!.querySelectorAll('button')].find((b) => b.textContent?.trim() === name)!;
+
+  it('has no shots panel until OBS control is set up', () => {
+    feeds.shots = shotsView;
+    mount();
+    expect(shots()).toBeNull();
+  });
+
+  it('lines a saved shot up without sending anything, and takes it on Take', async () => {
+    const { socket } = await import('@/services/socket');
+    const request = vi.mocked(socket.request);
+    request.mockResolvedValue({
+      obs: { ok: true, reason: null },
+      camera: { ok: false, reason: 'The driver is in the car' },
+    } as never);
+    feeds.obs = obsView(true);
+    feeds.shots = shotsView;
+    mount();
+    expect(shots()?.textContent).toContain('On air: Race Cam');
+    expect(inShots('Take').disabled).toBe(true);
+    expect(inShots('↩ Back').disabled).toBe(true);
+
+    await act(async () => inShots('Pit stop').click());
+    expect(request).not.toHaveBeenCalled();
+
+    await act(async () => inShots('Take').click());
+    expect(request).toHaveBeenCalledWith(
+      'shots:take',
+      {
+        content: { obs: { scene: 'Break' }, camera: { groupName: 'Chase', car: { role: 'us' } } },
+      },
+      8000,
+    );
+    expect(shots()?.querySelector('[role="alert"]')?.textContent).toBe(
+      'Camera: The driver is in the car',
+    );
+  });
+
+  it('marks a shot whose scene OBS no longer has', () => {
+    feeds.obs = obsView(true);
+    feeds.shots = shotsView;
+    mount();
+    expect(inShots('Old ⚠').title).toBe('No scene Gone in OBS');
   });
 
   it('shows every camera group as a button, the current one pressed', () => {

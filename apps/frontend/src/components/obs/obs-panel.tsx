@@ -1,6 +1,5 @@
-import { useEffect, useMemo } from 'preact/hooks';
 import { INPUT } from '@/components/camera/camera-controls';
-import { clientName, createObsModel, obsProblem, type ObsModel } from '@/models/obs.model';
+import { clientName, obsProblem, type ObsModel } from '@/models/obs.model';
 import { cn } from '@/utilities/cn';
 
 /** What is on air and the scenes to switch to; pressing one switches at once. */
@@ -70,10 +69,7 @@ function Scenes({ model }: { model: ObsModel }) {
 }
 
 /** The user's own OBS (Docs/Specs/obs-connection.md §4). Nothing until a client of theirs has OBS control on. */
-export function ObsPanel() {
-  const model = useMemo(() => createObsModel(), []);
-  useEffect(() => model.subscribe(), [model]);
-
+export function ObsPanel({ model }: { model: ObsModel }) {
   const target = model.target.value;
   if (!target) return null;
   const configured = model.configured.value;
