@@ -26,6 +26,7 @@ import { setupLiveViewers } from './live-viewers.js';
 import { setupCamera } from './camera.js';
 import { setupObs } from './obs.js';
 import { setupShots } from './shots.js';
+import { setupTriggers } from './triggers.js';
 import { setupDashboard } from './dashboard.js';
 import { setupRetention } from './retention.js';
 import { setupRace } from './race.js';
@@ -74,6 +75,7 @@ export async function createApp() {
   setupCamera(app);
   setupObs(app);
   setupShots(app);
+  setupTriggers(app);
 
   wss.use(createEventsRouter(app));
 
@@ -148,6 +150,7 @@ export async function createApp() {
         );
 
       app.shots.start();
+      app.triggers.start();
 
       app.obs
         .start()
@@ -180,6 +183,7 @@ export async function createApp() {
       app.logger.info('Shutting down');
 
       app.camera.stop();
+      app.triggers.stop();
       app.shots.stop();
       app.obs.stop();
       await app.clientLastSeen.stop();

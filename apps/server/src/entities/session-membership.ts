@@ -144,6 +144,12 @@ export class SessionMembership {
       .map(([id]) => id);
   }
 
+  /** The session base and car a client last reported; null while it is in neither. */
+  whereIs(clientId: string): { base: string; carIdx: number } | null {
+    const state = this.#clients.get(clientId);
+    return state?.base && state.car !== null ? { base: state.base, carIdx: state.car } : null;
+  }
+
   /** Every client's session event, with the session base the router put it in (null: none, e.g. over the cap). */
   async onClientEvent(clientId: string, event: SessionEvent, base: string | null): Promise<void> {
     if (!event.active) {

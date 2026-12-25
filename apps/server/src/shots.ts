@@ -12,7 +12,9 @@ export function setupShots(app: Application) {
     obs: app.obs,
     camera: app.camera,
     logger,
+    onManual: (userId) => app.triggers?.manual(userId),
     onChange: (userId) => {
+      app.triggers?.shotsChanged(userId);
       const room = shotsRoom(userId);
       if (!app.channels?.subscriberCount(room)) return;
       shots
