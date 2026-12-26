@@ -47,6 +47,8 @@ A rule has a name, one condition, one saved shot, a mode (**Switch** or **Line u
 | Condition                  | Fires when                                                                                                                                    | Held for |
 | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
 | Pit road: enters           | The car goes onto pit road. Not by a tow.                                                                                                     | 1 s      |
+| Pit stall: enters          | The car arrives in its stall (iRacing's track surface). Not by a tow.                                                                         | 0.5 s    |
+| Pit stall: leaves          | The car leaves its stall, however it got there.                                                                                               | 0.5 s    |
 | Pit road: leaves           | The car leaves pit road, however it got there.                                                                                                | 1 s      |
 | Tow starts                 | The server's tow detection says the car is being towed.                                                                                       | none     |
 | Repairs start              | The car is on pit road with more required repair time than the rule's threshold (default 30 s). Once per stop. Optional repairs do not count. | none     |

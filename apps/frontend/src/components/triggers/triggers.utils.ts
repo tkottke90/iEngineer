@@ -8,6 +8,8 @@ import type {
 
 export const CONDITION_LABELS: Record<ConditionType, string> = {
   pit_enter: 'Pit road: enters',
+  stall_enter: 'Pit stall: enters',
+  stall_leave: 'Pit stall: leaves',
   pit_leave: 'Pit road: leaves',
   tow: 'Tow starts',
   repairs: 'Repairs start',

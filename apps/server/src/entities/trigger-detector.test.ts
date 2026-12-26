@@ -51,6 +51,19 @@ describe('TriggerDetector', () => {
     expect(run({ type: 'pit_leave' }, steps)).to.deep.equal([7]);
   });
 
+  it(`tells the stall from pit road, and never reads a tow as arriving in it ${TestTypes.UNIT}`, () => {
+    const lane = { car: car({ onPitRoad: true, trackSurface: 2 }) };
+    const stall = { car: car({ onPitRoad: true, trackSurface: 1 }) };
+    const stop = [{}, lane, lane, stall, stall, lane, lane, {}, {}];
+    expect(run({ type: 'pit_enter' }, stop)).to.deep.equal([2]);
+    expect(run({ type: 'stall_enter' }, stop)).to.deep.equal([4]);
+    expect(run({ type: 'stall_leave' }, stop)).to.deep.equal([6]);
+    expect(run({ type: 'pit_leave' }, stop)).to.deep.equal([8]);
+    const tow = [{}, towed, towedStall, towedStall, lane, lane];
+    expect(run({ type: 'stall_enter' }, tow)).to.deep.equal([]);
+    expect(run({ type: 'stall_leave' }, tow)).to.deep.equal([5]);
+  });
+
   it(`fires repairs over the threshold once per stop ${TestTypes.UNIT}`, () => {
     const condition: Condition = { type: 'repairs', seconds: 30 };
     const damaged = { ...pit, repairSeconds: 60 };

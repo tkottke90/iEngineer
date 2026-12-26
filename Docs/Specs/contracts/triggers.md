@@ -27,7 +27,7 @@ At most 30 rules; names of 1 to 40 characters.
 
 ## Conditions
 
-`pit_enter`, `pit_leave`, `tow`, `repairs` (with `seconds`), `caution`, `green`, `white`, `checkered`, `rain_start`, `rain_stop`, `wet`, `dry`. They are about the car the account's camera computer is in, and its session. Edges and hold times are in the design.
+`pit_enter`, `stall_enter`, `stall_leave`, `pit_leave`, `tow`, `repairs` (with `seconds`), `caution`, `green`, `white`, `checkered`, `rain_start`, `rain_stop`, `wet`, `dry`. They are about the car the account's camera computer is in, and its session. Edges and hold times are in the design.
 
 ## Firing
 

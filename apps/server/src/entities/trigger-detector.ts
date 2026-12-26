@@ -17,9 +17,13 @@ export interface Observation {
 }
 
 const NOT_IN_WORLD = -1;
+const IN_PIT_STALL = 1;
 /** How long a change must hold, either way, before it counts. */
 const HOLD_MS: Partial<Record<Condition['type'], number>> = {
   pit_enter: 1_000,
+  // Shorter than the pit road edges: a stop can be a few seconds, and the cameras should arrive during it.
+  stall_enter: 500,
+  stall_leave: 500,
   pit_leave: 1_000,
   caution: 1_000,
   green: 1_000,
@@ -44,6 +48,12 @@ function holds(condition: Condition, o: Observation): boolean | null {
       return !car || car.status === 'towing' || car.trackSurface === NOT_IN_WORLD
         ? null
         : car.onPitRoad;
+    case 'stall_enter':
+      return !car || car.status === 'towing' || car.trackSurface === NOT_IN_WORLD
+        ? null
+        : car.trackSurface === IN_PIT_STALL;
+    case 'stall_leave':
+      return !car || car.trackSurface === NOT_IN_WORLD ? null : car.trackSurface !== IN_PIT_STALL;
     case 'pit_leave':
       return !car || car.trackSurface === NOT_IN_WORLD ? null : !car.onPitRoad;
     case 'tow':
@@ -77,6 +87,8 @@ export function hasNoData(condition: Condition, o: Observation | null): boolean 
   if (!o) return true;
   switch (condition.type) {
     case 'pit_enter':
+    case 'stall_enter':
+    case 'stall_leave':
     case 'pit_leave':
     case 'tow':
       return !o.car;

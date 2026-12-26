@@ -8,6 +8,8 @@ export const REPAIRS_DEFAULT_SECONDS = 30;
 
 export const CONDITION_TYPES = [
   'pit_enter',
+  'stall_enter',
+  'stall_leave',
   'pit_leave',
   'tow',
   'repairs',
