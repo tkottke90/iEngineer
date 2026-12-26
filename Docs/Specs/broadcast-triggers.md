@@ -1,6 +1,6 @@
 # Design: Broadcast triggers and scene delay
 
-**Status:** Built (2026-12). Camera targets, weather values and the in-car paths are not yet tried on real iRacing.
+**Status:** Built (2026-12). Camera targets, weather values, the in-car paths and the pit stall conditions are not yet tried on real iRacing.
 **Builds on:** [obs-shots.md](./obs-shots.md), [contracts/shots.md](./contracts/shots.md), [contracts/camera.md](./contracts/camera.md).
 **Series:** 3 of 3.
 

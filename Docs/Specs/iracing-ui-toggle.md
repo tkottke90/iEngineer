@@ -1,6 +1,6 @@
 # iRacing UI toggle
 
-**Status:** Implemented (2026-12), not yet tried on Windows.
+**Status:** Implemented (2026-12) and accepted after testing.
 
 A button in the Stream Overview's camera panel shows whether iRacing's on-screen interface (timing tower, top bar, replay controls) is visible on the racing PC, and hides or shows it.
 

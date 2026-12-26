@@ -1,6 +1,6 @@
 # Design: OBS connection and manual switching
 
-**Status:** Implemented; not yet run against real OBS. Results and deviations are at the end.
+**Status:** Implemented; scene switching tried by hand on real OBS. A second PC, a `wss://` proxy and a remote client are not confirmed. Results and deviations are at the end.
 **Scope:** `apps/tauri-client`, `apps/server`, `apps/frontend`, `packages/types`, `infra/redis`.
 **Builds on:** `contracts/camera.md` (the relay pattern), `client-redis-credentials.md`, `desktop-identity.md`.
 **Issue:** #21 (OBS control).

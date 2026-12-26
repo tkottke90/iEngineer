@@ -1,6 +1,6 @@
 # Design: Shots (OBS scene and iRacing camera together)
 
-**Status:** Implemented; not yet tried in a real broadcast. Results and deviations are at the end.
+**Status:** Implemented; tried by hand, not confirmed in a real broadcast. Results and deviations are at the end.
 **Issue:** #21 (OBS control).
 **Builds on:** [obs-connection.md](./obs-connection.md), [contracts/camera.md](./contracts/camera.md), [contracts/obs.md](./contracts/obs.md).
 **Series:** 2 of 3. Spec 1 is connection and manual switching; spec 3 is delay calibration and game-data triggers.
