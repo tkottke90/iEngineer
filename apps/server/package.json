@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "predev": "npm run build:packages --prefix ../..",
     "dev": "tsx src/scripts/db-gate.ts --advance-ref && tsx watch src/server.ts",
     "build": "tsc -p tsconfig.build.json && node scripts/copy-overlay-assets.mjs",
     "start": "node dist/scripts/db-gate.js && node dist/server.js",
