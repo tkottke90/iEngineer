@@ -79,6 +79,7 @@ export function CameraDrawer({ open, onClose, race, camera }: CameraDrawerProps)
         canSwitch={cam.canSwitch}
         pressed={cam.pressed}
         onSwitch={cam.switchCar}
+        followSupported={cam.followSupported}
       />
       <RecentGroups
         prefs={cam.prefs}

@@ -7,11 +7,11 @@ This file is authoritative. When an instruction here conflicts with a user reque
 Two cooperating products in an npm-workspaces monorepo (TypeScript + Rust):
 
 - **Tauri client** (`apps/tauri-client`, racing PC): reads iRacing shared memory, shows a compact local view, publishes telemetry to Redis, and executes camera commands it receives over Redis Pub/Sub. Signed in to the server, it links its driver's iRacing account to the user.
-- **Server** (`apps/server`, homelab) and its web app (`apps/frontend`): the server consumes telemetry, runs fuel/lap/pit analysis, persists sessions to PostgreSQL, serves stream overlays (Nunjucks templates over live data) to OBS, and serves the web app: Race Control (live strategy, sending camera commands), Stream Control (the overlay editor), the Data Explorer and endurance schedules.
+- **Server** (`apps/server`, homelab) and its web app (`apps/frontend`): the server consumes telemetry, runs fuel/lap/pit analysis, persists sessions to PostgreSQL, serves stream overlays (Nunjucks templates over live data) to OBS, and serves the web app: Race Control (live strategy, sending camera commands), Stream Control (the overlay editor and the user's OBS), the Data Explorer and endurance schedules.
 
 Redis carries telemetry and camera control between them. The client's identity calls (desktop sign-in, client registration) use the server's HTTPS API, and a token never goes into a Redis payload. The browser never talks to Redis directly.
 
-The reset that produced this scope (voice, LLM, agent, OBS and Discord features removed) is described in `Docs/plans/reset-plan.md`. One part has since returned: Discord, as a general integration through bots that belong to users, which features plug into (`Docs/Specs/discord-core.md`; the endurance schedule's alerts are its first user, `Docs/Product/endurance-schedule-requirements.md`, section 16). The removed pre-reset Discord code stays removed. Docs marked **Superseded** describe the pre-reset product. Read them for history only.
+The reset that produced this scope (voice, LLM, agent, OBS and Discord features removed) is described in `Docs/plans/reset-plan.md`. Two parts have since returned. OBS control: the client relays a user's own OBS, and only that user sees or switches it (`Docs/Specs/obs-connection.md`). And Discord, as a general integration through bots that belong to users, which features plug into (`Docs/Specs/discord-core.md`; the endurance schedule's alerts are its first user, `Docs/Product/endurance-schedule-requirements.md`, section 16). The removed pre-reset Discord code stays removed. Docs marked **Superseded** describe the pre-reset product. Read them for history only.
 
 ```
 apps/tauri-client/   Tauri 2: Rust backend (src-tauri) + Preact webview
@@ -22,7 +22,7 @@ packages/ui/         Shared Preact components (the Tauri client only)
 packages/template-format/ The web app editor's formatter: template re-indenting and CSS
 packages/shared-styles/ The theme mapping and `ht-*` styles (Tailwind 4), built to `dist/` before the apps
 infra/               Docker Compose: redis, postgres, server
-scripts/             Session simulator, fake camera client, .ibt extractor, session recorder, scenario report, Windows build helpers
+scripts/             Session simulator, fake camera client, fake OBS, .ibt extractor, session recorder, scenario report, Windows build helpers
 fixtures/            Recorded telemetry for tests and the simulator (crash-telemetry/: real tow and repair runs, with labels)
 pocs/                Historical experiments (not workspaces; see pocs/README.md)
 ```
@@ -39,6 +39,9 @@ Cross-boundary behaviour is specified in `Docs/Specs/contracts/`. Read the relev
 - `overlays.md`: overlay URLs, the `/o/_data` feed, the browser runtime and its page API, the generated field reference. Design: `Docs/Specs/overlays.md`.
 - Who sees which session (`Docs/Specs/session-bindings.md`): users are bound to sessions in `user_sessions`, by their registered client or by their linked iRacing account. The history APIs, the Data Explorer and the live feeds check it. `browser-feed.md`, `metrics-api.md` and `explore-api.md` each say what a caller sees.
 - `discord.md`: users' Discord bots: the signed interactions endpoint (raw body, Ed25519, `custom_id` routing, the 3 s deferral) and the bot API. Design: `Docs/Specs/discord-core.md`.
+- `obs.md`: `obs:command` / `obs:ack` / `obs:state`, one channel each per client, and the `obs:*` socket events. Only the client's own user sees or commands it. Design: `Docs/Specs/obs-connection.md`.
+- `shots.md`: a scene and a camera taken together (`shots:*` socket events), saved shots, history and Back. No Redis channel of its own. Design: `Docs/Specs/obs-shots.md`.
+- `triggers.md`: broadcast triggers (`triggers:*` socket events): rules that take a saved shot on a game event, the master switch and the scene delay. Design: `Docs/Specs/broadcast-triggers.md`.
 - `desktop-identity.md`: desktop sign-in, `GET /api/v1/auth/desktop`, registering a client to its user (`/api/v1/clients/:clientId`) and the Redis credentials that registration issues. Design: `Docs/Specs/iracing-account-link.md`.
 
 Invariants:
@@ -59,6 +62,7 @@ Read `apps/server/AGENTS.md` before changing the server and `apps/frontend/AGENT
 - Redis-backed tasks (camera listener, presence) run under `redis/supervisor.rs`, so they reconnect with backoff and restart when the connection URL changes.
 - Rust tests that need Redis read `REDIS_URL` (`redis::test_redis_url()`, default `redis://localhost:6379`), which must be a Redis without ACL users.
 - Gate Rust changes with `cargo check --lib --target x86_64-pc-windows-gnu`, since `cfg(windows)` code is not compiled on macOS.
+- OBS control (`src-tauri/src/obs/`): `session.rs` owns the connection and is free of Tauri and Redis, so test it against the in-process fake (`fake.rs`). The password lives only in the keychain. It connects only while the switch is on and the account that turned it on (`obs_owner`) is signed in; another account signing in turns it off and deletes the password.
 - `.ibt` replay (`src-tauri/src/replay/`, design in `Docs/Specs/ibt-replay.md`): the Replay tab publishes a telemetry file through the real publisher, so the server runs on recorded data with no iRacing.
   - The watcher and publisher get their snapshots from `replay::source` (replay, else live). Do not add a second encoder for replay; it must go through `publish_tick`.
   - The file holds only the player's car. `replay/image.rs` synthesises the `CarIdx*` arrays for the player's slot (others -1) because `CarTracker` only records cars it finds there. A variable the file cannot source is omitted, never zero.
@@ -84,7 +88,8 @@ npm run setup         # .env, npm install, redis + postgres containers (Redis wi
 npm run dev:server    # the server on :3000, after applying pending migrations
 npm run dev:frontend  # the web app on Vite, proxying /api, /ws and /o to the server
 npm run sim -- --laps 10 --pit-lap 4    # synthetic session in the real wire format
-npm run sim:camera-client               # stands in for the Windows camera client
+npm run sim:camera-client               # stands in for the Windows camera client (--obs: its OBS too)
+npm run sim:obs                         # stands in for OBS's WebSocket server
 npm run stack:up      # whole stack in Docker (needs NPM_TOKEN for the private registry)
 ```
 

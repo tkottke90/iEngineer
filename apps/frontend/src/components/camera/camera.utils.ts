@@ -1,4 +1,5 @@
 import {
+  classLeader,
   isStreamUrl,
   type CameraCar,
   type CameraClientState,
@@ -7,7 +8,7 @@ import {
   type CarState,
   type RaceState,
 } from '@iracing-engineer/types';
-import type { CameraSwitchResult } from '@/services/camera.service';
+import type { CameraSwitchResult, UiResult } from '@/services/camera.service';
 import { classNeighbours, UNKNOWN } from '@/routes/race-control/driver-view.utils';
 import { browserStorage } from '@/routes/race-control/pit-plan.utils';
 import { troubleCars } from '@/routes/race-control/spotter-view.utils';
@@ -42,11 +43,8 @@ export function quickTargets(race: RaceState | null, cameraCars: CameraCar[]): Q
   };
 
   const hero = race?.hero ?? null;
-  const field = Object.values(race?.field ?? {});
   const neighbours = race ? classNeighbours(race) : { ahead: null, behind: null };
-  const leader = hero
-    ? field.find((c) => c.carClassId === hero.carClassId && c.classPosition === 1)
-    : field.find((c) => c.position === 1);
+  const leader = race ? classLeader(race) : null;
   const trouble = race ? troubleCars(race)[0] : undefined;
 
   const targets = [
@@ -124,7 +122,10 @@ export function nowShowing(current: CameraCurrent | null, cars: CameraCar[]): st
 const withReason = (text: string, reason: string | null) => (reason ? `${text}: ${reason}` : text);
 
 /** Why the last switch failed, worded for the spotter; null when it was applied (Now showing confirms it). */
-export function outcomeLine(switched: CameraSwitchResult, client: string): string | null {
+export function outcomeLine(
+  switched: CameraSwitchResult | UiResult,
+  client: string,
+): string | null {
   if (switched.kind === 'no_reply') return 'No reply from the server';
   if (switched.kind === 'not_connected') return 'Not connected to the server';
 

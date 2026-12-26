@@ -25,6 +25,9 @@ use crate::telemetry::publisher::{LIVE_STREAM, SESSION_STREAM};
 
 pub static SESSION_RATE_FIELDS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
     [
+        "Precipitation",
+        "TrackWetness",
+        "WeatherDeclaredWet",
         // Fuel
         "FuelLevel",
         "FuelLevelPct",
@@ -143,6 +146,16 @@ fn is_on_track(fields: &[TelemetryField]) -> Option<bool> {
         })
 }
 
+fn camera_state(fields: &[TelemetryField]) -> Option<u32> {
+    fields
+        .iter()
+        .find(|f| f.name == "CamCameraState")
+        .and_then(|f| match f.value {
+            TelemetryValue::Bitfield(u) => Some(u),
+            _ => None,
+        })
+}
+
 // ── Publish scopes (contract: Docs/Specs/contracts/redis-streams.md) ─────────
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -197,6 +210,9 @@ static FIELD_SCOPE: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
         "AirDensity",
         "AirPressure",
         "FogLevel",
+        "Precipitation",
+        "TrackWetness",
+        "WeatherDeclaredWet",
     ]
     .into_iter()
     .collect()
@@ -402,6 +418,9 @@ async fn publish_tick<R: Runtime>(
         .state::<AppState>()
         .in_car
         .store(on_track == Some(true), Ordering::Relaxed);
+    if let Ok(mut state) = handle.state::<AppState>().camera_state.lock() {
+        *state = camera_state(&fields);
+    }
 
     // T020: session suppression gate
     let current_session = handle.state::<AppState>().current_session.lock().unwrap().clone();
@@ -566,6 +585,9 @@ pub async fn spawn_publisher_task<R: Runtime>(handle: AppHandle<R>) {
                     let current_status = status_rx.borrow().clone();
                     if !matches!(current_status, ConnectionStatus::Connected) {
                         handle.state::<AppState>().in_car.store(false, Ordering::Relaxed);
+                        if let Ok(mut state) = handle.state::<AppState>().camera_state.lock() {
+                            *state = None;
+                        }
                         continue 'inner;
                     }
 
@@ -865,7 +887,7 @@ mod tests {
         for n in ["IsOnTrack", "PlayerCarIdx", "SessionTime", "SessionNum", "PlayerCarTowTime", "CamCarIdx", "CamGroupNumber"] {
             assert_eq!(scope_of(n), Scope::Client, "{n}");
         }
-        for n in ["CarIdxLapCompleted", "CarIdxPosition", "SessionFlags", "TrackTemp"] {
+        for n in ["CarIdxLapCompleted", "CarIdxPosition", "SessionFlags", "TrackTemp", "Precipitation", "TrackWetness", "WeatherDeclaredWet"] {
             assert_eq!(scope_of(n), Scope::Field, "{n}");
         }
         for n in ["FuelLevel", "LapCompleted", "OnPitRoad", "Speed", "SomeNewSdkVar"] {

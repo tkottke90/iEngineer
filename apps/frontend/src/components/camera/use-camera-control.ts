@@ -1,8 +1,8 @@
-import type { CameraPanelState } from '@iracing-engineer/types';
+import type { CameraPanelState, FollowTarget } from '@iracing-engineer/types';
 import { batch, signal, useComputed, useSignal, type ReadonlySignal } from '@preact/signals';
 import { useCallback, useEffect, useMemo, useRef } from 'preact/hooks';
 import { attempt, type Outcome } from '@/models/overlay-list.model';
-import { useCameraSwitch } from '@/services/camera.service';
+import { requestUi, useCameraSwitch } from '@/services/camera.service';
 import { accountActions, useCurrentUser } from '@/services/user.service';
 import { useStableComputed } from '@/utilities/signals';
 import {
@@ -21,8 +21,11 @@ import {
 /** How long iRacing gets to follow an applied switch before the controls say it did not. */
 const APPLY_CHECK_MS = 3_000;
 
-/** Switches `carNumber` to `group` (the selected group when omitted); `control` names the button pressed. */
-export type SwitchCar = (control: string, carNumber: string, group?: number) => void;
+/** A car number, or a target iRacing picks the car for. */
+export type SwitchTo = string | { follow: FollowTarget };
+
+/** Switches to `to` with camera `group` (the selected group when omitted); `control` names the button pressed. */
+export type SwitchCar = (control: string, to: SwitchTo, group?: number) => void;
 
 export interface CameraControlInputs {
   camera: ReadonlySignal<CameraPanelState | null>;
@@ -135,12 +138,34 @@ export function useCameraControl({ camera, active }: CameraControlInputs) {
     return outcome;
   };
 
-  const switchCar: SwitchCar = async (control, carNumber, toGroup = group.peek() ?? undefined) => {
+  const uiVisible = useComputed(() => target.value?.uiVisible ?? null);
+  const uiPending = useSignal(false);
+  const uiFailure = useSignal<string | null>(null);
+  const toggleUi = async () => {
+    const t = target.peek();
+    if (!t || t.uiVisible === undefined || uiPending.peek()) return;
+    batch(() => {
+      uiPending.value = true;
+      uiFailure.value = null;
+    });
+    const outcome = await requestUi({ targetClientId: t.clientId, visible: !t.uiVisible });
+    batch(() => {
+      uiPending.value = false;
+      uiFailure.value = outcomeLine(outcome, name.peek());
+    });
+  };
+
+  const switchCar: SwitchCar = async (control, to, toGroup = group.peek() ?? undefined) => {
     const t = target.peek();
     if (!t || toGroup === undefined) return;
     stopCheck();
     pressed.value = control;
-    const outcome = await switchTo({ targetClientId: t.clientId, carNumber, group: toGroup });
+    const carNumber = typeof to === 'string' ? to : null;
+    const outcome = await switchTo({
+      targetClientId: t.clientId,
+      ...(typeof to === 'string' ? { carNumber: to } : to),
+      group: toGroup,
+    });
     const applied = outcome.kind === 'result' && outcome.result.outcome === 'applied';
     const recentGroups = applied
       ? pushRecent(prefs.peek().recentGroups, toGroup, groups.peek())
@@ -148,10 +173,11 @@ export function useCameraControl({ camera, active }: CameraControlInputs) {
     batch(() => {
       pressed.value = null;
       if (recentGroups) prefs.value = { ...prefs.peek(), recentGroups };
-      if (applied) awaited.value = { carNumber, group: toGroup };
+      // A followed target's car is iRacing's choice, so there is nothing to check it against.
+      if (applied && carNumber !== null) awaited.value = { carNumber, group: toGroup };
     });
     if (recentGroups) writeCameraPref('recentGroups', recentGroups);
-    if (applied) {
+    if (applied && carNumber !== null) {
       checkTimer.current = setTimeout(() => {
         overdue.value = true;
       }, APPLY_CHECK_MS);
@@ -177,6 +203,13 @@ export function useCameraControl({ camera, active }: CameraControlInputs) {
     showing,
     failure,
     switchCar,
+    followSupported: useComputed(() => target.value?.followSupported === true),
+    uiVisible,
+    uiFailure,
+    uiAvailable: useComputed(
+      () => Boolean(target.value?.available) && uiVisible.value !== null && !uiPending.value,
+    ),
+    toggleUi,
     pickClient: (clientId: string) => save('clientId', clientId),
     stream,
     saveStream,

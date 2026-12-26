@@ -50,7 +50,8 @@ export function createCameraEvents(app: Application): WebSocketRouter {
 
   // Moving a driver's view is an action on someone else's screen, so it needs a signed-in user.
   router.use('set', async function (req) {
-    if (!(await req.user())) {
+    const user = await req.user();
+    if (!user) {
       return { type: 'system:error:unauthorized', message: 'Sign in to switch cameras' };
     }
 
@@ -68,11 +69,29 @@ export function createCameraEvents(app: Application): WebSocketRouter {
     }
     const view = app.liveViewers.viewOf(this)!;
     const sessionInfo = app.sessions.get(view.sessionKey)?.telemetry.sessionInfo ?? null;
-    return {
-      details: {
-        ...(await app.camera.switchCamera(details.data, clientsOf(app, this), sessionInfo)),
-      },
-    };
+    const allowed = clientsOf(app, this);
+    const result = await app.camera.switchCamera(details.data, allowed, sessionInfo);
+    const group = sessionInfo?.camera_groups?.find((g) => g?.group_num === result.group);
+    if (result.outcome === 'applied' && result.targetClientId && group) {
+      await app.shots?.noteCamera(
+        user.id,
+        result.targetClientId,
+        {
+          car: result.follow ? { role: result.follow } : { number: result.carNumber },
+          groupName: group.group_name,
+        },
+        allowed,
+      );
+    }
+    return { details: { ...result } };
+  });
+
+  router.use('ui', async function (req) {
+    if (!(await req.user())) {
+      return { type: 'system:error:unauthorized', message: 'Sign in to control iRacing' };
+    }
+    const result = await app.camera.setUi(req.payload.details, clientsOf(app, this));
+    return { details: { ...result } };
   });
 
   return router;

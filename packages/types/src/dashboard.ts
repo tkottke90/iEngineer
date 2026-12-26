@@ -1,3 +1,4 @@
+import type { FollowTarget } from './shots.js';
 import type { StrategySnapshot } from './analysis.js';
 import type { CameraGroup, ClientPresence } from './contracts.js';
 import type { SessionPhase } from './telemetry.js';
@@ -82,6 +83,10 @@ export interface CameraClientState {
   reason: string | null;
   /** Its driver is in the car; the client may refuse a command (`driving`). */
   inCar: boolean;
+  /** iRacing's on-screen interface is showing; absent while the client does not say. */
+  uiVisible?: boolean;
+  /** This client can follow the car iRacing picks (`FollowTarget`). */
+  followSupported?: boolean;
   /** What this client's iRacing is showing, from its own live frames. */
   current: CameraCurrent | null;
 }
@@ -94,6 +99,17 @@ export interface CameraPanelState {
   cars: CameraCar[];
   clients: CameraClientState[];
   lastCommand: CameraActionResult | null;
+}
+
+/** `camera:ui`: show or hide iRacing's on-screen interface on one client's PC. */
+export interface UiSetRequest {
+  targetClientId: string;
+  visible: boolean;
+}
+
+export interface UiSetResult {
+  outcome: CameraOutcome;
+  reason: string | null;
 }
 
 /** Outcome of a browser camera request (Docs/Specs/contracts/camera.md "Server outcomes"). */
@@ -114,7 +130,10 @@ export type CameraOutcome =
 export interface CameraSwitchRequest {
   /** The client to command. Optional only while exactly one client is connected. */
   targetClientId?: string;
-  carNumber: string;
+  /** Left out with `follow`. */
+  carNumber?: string;
+  /** Follow the car iRacing picks instead. */
+  follow?: FollowTarget;
   group: number;
   camera?: number;
 }
@@ -126,7 +145,9 @@ export interface CameraActionResult {
   targetClientId: string | null;
   outcome: CameraOutcome;
   reason: string | null;
+  /** Empty with `follow`. */
   carNumber: string;
+  follow?: FollowTarget;
   group: number;
   camera: number;
   at: number;

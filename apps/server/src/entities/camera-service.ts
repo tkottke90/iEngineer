@@ -6,14 +6,17 @@ import {
   CAMERA_COMMAND_CHANNEL,
   CAMERA_PROTOCOL_VERSION,
   CLIENT_PRESENCE_PREFIX,
+  FOLLOW_TARGETS,
   REASON_DISABLED,
   REASON_DRIVING,
   type CameraAck,
   type CameraActionResult,
   type CameraCommand,
   type CameraOutcome,
+  type FollowTarget,
   type ClientPresence,
   type SessionEvent,
+  type UiSetResult,
 } from '@iracing-engineer/types';
 
 /**
@@ -37,7 +40,12 @@ interface Pending {
   timer: ReturnType<typeof setTimeout>;
 }
 
-export type ValidatedRequest = { carNumber: string; group: number; camera: number };
+export type ValidatedRequest = {
+  carNumber: string;
+  follow?: FollowTarget;
+  group: number;
+  camera: number;
+};
 
 /** Shape/range validation, plus session checks when session info is known. */
 export function validateRequest(
@@ -48,13 +56,17 @@ export function validateRequest(
   const carNumber = typeof r.carNumber === 'string' ? r.carNumber : String(r.carNumber ?? '');
   const group = Number(r.group);
   const camera = r.camera === undefined ? 0 : Number(r.camera);
-  if (!/^\d{1,3}$/.test(carNumber)) return { ok: false, reason: 'carNumber must be 1–3 digits' };
+  const follow = FOLLOW_TARGETS.find((t) => t === r.follow);
+  if (r.follow !== undefined && !follow) return { ok: false, reason: 'unknown follow target' };
+  if (!follow && !/^\d{1,3}$/.test(carNumber))
+    return { ok: false, reason: 'carNumber must be 1–3 digits' };
   if (!Number.isInteger(group) || group < 1 || group > 65535)
     return { ok: false, reason: 'group out of range' };
   if (!Number.isInteger(camera) || camera < 0 || camera > 65535)
     return { ok: false, reason: 'camera out of range' };
   // The session event's guard checks only its v0 fields, so these lists are not known to be arrays.
   if (
+    !follow &&
     Array.isArray(session?.drivers) &&
     !session.drivers.some((d) => d?.car_number === carNumber)
   ) {
@@ -66,7 +78,10 @@ export function validateRequest(
   ) {
     return { ok: false, reason: `camera group ${group} is not in this session` };
   }
-  return { ok: true, value: { carNumber, group, camera } };
+  return {
+    ok: true,
+    value: follow ? { carNumber: '', follow, group, camera } : { carNumber, group, camera },
+  };
 }
 
 export function parsePresence(raw: string | null): ClientPresence | null {
@@ -289,23 +304,21 @@ export class CameraService {
       return finish(null, 'disabled', 'Camera control is turned off on this client', v);
     }
 
+    if (v.follow && !presence.followSupported) {
+      return finish(null, 'unsupported', 'Update the desktop client to follow that target', v);
+    }
+
     const command: CameraCommand = {
       v: CAMERA_PROTOCOL_VERSION,
       id: randomUUID(),
       targetClientId: presence.clientId,
       issuedAt: Date.now(),
-      action: 'switch_num',
-      carNumber: v.carNumber,
+      ...(v.follow
+        ? { action: 'follow' as const, follow: v.follow }
+        : { action: 'switch_num' as const, carNumber: v.carNumber }),
       group: v.group,
       camera: v.camera,
     };
-    const ackPromise = new Promise<CameraAck | null>((resolve) => {
-      const timer = setTimeout(() => {
-        this.pending.delete(command.id);
-        resolve(null);
-      }, this.opts.ackTimeoutMs);
-      this.pending.set(command.id, { targetClientId: presence.clientId, resolve, timer });
-    });
     this.lastCommands.set(presence.clientId, {
       id: command.id,
       outcome: 'timeout',
@@ -313,28 +326,76 @@ export class CameraService {
       ...v,
       at: Date.now(),
     });
+    const sent = await this.send(command);
+    return finish(command.id, sent.outcome, sent.reason, v);
+  }
+
+  /**
+   * Shows or hides iRacing's interface on one of the `allowed` clients. It is not a camera command a panel reports, so it
+   * leaves `lastCommand` alone.
+   */
+  async setUi(req: unknown, allowed: readonly string[]): Promise<UiSetResult> {
+    const { targetClientId, visible } = (req ?? {}) as Record<string, unknown>;
+    if (typeof targetClientId !== 'string' || typeof visible !== 'boolean') {
+      return { outcome: 'invalid', reason: 'targetClientId and visible are required' };
+    }
+    if (!allowed.includes(targetClientId)) {
+      return { outcome: 'invalid', reason: 'Not a client in your car' };
+    }
+    let presence: ClientPresence | undefined;
+    try {
+      presence = (await this.refreshPresence()).find((p) => p.clientId === targetClientId);
+    } catch (err) {
+      return { outcome: 'not_connected', reason: `Redis unavailable: ${String(err)}` };
+    }
+    if (!presence) return { outcome: 'not_connected', reason: 'The client is not connected' };
+    if (!presence.cameraSupported) return { outcome: 'unsupported', reason: null };
+    if (!presence.cameraEnabled) return { outcome: 'disabled', reason: null };
+    // An older client reports no state and would refuse the action as malformed.
+    if (presence.uiVisible === undefined) {
+      return { outcome: 'rejected', reason: 'The client does not report iRacing’s interface' };
+    }
+    const sent = await this.send({
+      v: CAMERA_PROTOCOL_VERSION,
+      id: randomUUID(),
+      targetClientId,
+      issuedAt: Date.now(),
+      action: visible ? 'show_ui' : 'hide_ui',
+    });
+    if (sent.outcome !== 'applied') this.logger.warn('iRacing UI command not applied', sent);
+    return sent;
+  }
+
+  /** Publishes one command and waits for its target's ack. */
+  private async send(command: CameraCommand): Promise<UiSetResult> {
+    const ackPromise = new Promise<CameraAck | null>((resolve) => {
+      const timer = setTimeout(() => {
+        this.pending.delete(command.id);
+        resolve(null);
+      }, this.opts.ackTimeoutMs);
+      this.pending.set(command.id, { targetClientId: command.targetClientId, resolve, timer });
+    });
 
     let receivers: number;
     try {
       receivers = await this.cmd.publish(CAMERA_COMMAND_CHANNEL, JSON.stringify(command));
     } catch (err) {
       this.settle(command.id, null);
-      return finish(command.id, 'not_delivered', `Publish failed: ${String(err)}`, v);
+      return { outcome: 'not_delivered', reason: `Publish failed: ${String(err)}` };
     }
     if (receivers === 0) {
       this.settle(command.id, null);
-      return finish(command.id, 'not_delivered', 'No client is subscribed to camera:command', v);
+      return { outcome: 'not_delivered', reason: 'No client is subscribed to camera:command' };
     }
 
     const ack = await ackPromise;
-    if (!ack)
-      return finish(
-        command.id,
-        'timeout',
-        `No acknowledgement within ${this.opts.ackTimeoutMs} ms`,
-        v,
-      );
-    return finish(command.id, ackOutcome(ack), ack.reason ?? null, v);
+    if (!ack) {
+      return {
+        outcome: 'timeout',
+        reason: `No acknowledgement within ${this.opts.ackTimeoutMs} ms`,
+      };
+    }
+    return { outcome: ackOutcome(ack), reason: ack.reason ?? null };
   }
 
   private onAck(message: string): void {

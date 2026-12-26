@@ -5,26 +5,32 @@ import { HTTPError } from '../errors/http.js';
 
 /**
  * What a racing client may do in Redis (Docs/Specs/client-redis-credentials.md): XADD telemetry and events, SETEX its
- * presence, read the live stream's backlog, SUBSCRIBE camera:command and PUBLISH camera:ack. Nothing under `hub:*`.
- * The shared `iracing-client` user in infra/redis/start.sh has the same rules; a test keeps the two in step.
+ * presence, read the live stream's backlog, SUBSCRIBE camera:command, PUBLISH camera:ack, and use its own three OBS
+ * channels (Docs/Specs/contracts/obs.md). Nothing under `hub:*`. The shared `iracing-client` user in
+ * infra/redis/start.sh has the same rules with `*` for the id; a test keeps the two in step.
  */
-export const CLIENT_ACL_RULES = [
-  'resetkeys',
-  'resetchannels',
-  '-@all',
-  '+ping',
-  '+auth',
-  '+hello',
-  '+client|setinfo',
-  '+client|setname',
-  '~iracing:*',
-  '+xadd',
-  '+setex',
-  '+set',
-  '+xpending',
-  '(+subscribe +unsubscribe &camera:command)',
-  '(+publish &camera:ack)',
-] as const;
+export function clientAclRules(clientId: string): string[] {
+  return [
+    'resetkeys',
+    'resetchannels',
+    '-@all',
+    '+ping',
+    '+auth',
+    '+hello',
+    '+client|setinfo',
+    '+client|setname',
+    '~iracing:*',
+    '+xadd',
+    '+setex',
+    '+set',
+    '+xpending',
+    `(+subscribe +unsubscribe &camera:command &obs:command:${clientId})`,
+    `(+publish &camera:ack &obs:state:${clientId} &obs:ack:${clientId})`,
+  ];
+}
+
+/** The id is written into ACL rules, so it must hold nothing a rule pattern reads as syntax. */
+const SAFE_CLIENT_ID = /^[A-Za-z0-9-]+$/;
 
 const PREFIX = 'client-';
 const MAX_RETRY_MS = 60_000;
@@ -81,6 +87,7 @@ export class ClientCredentials {
 
   /** Creates or replaces the client's user with this password. */
   async apply(clientId: string, password: string): Promise<void> {
+    if (!SAFE_CLIENT_ID.test(clientId)) throw new CredentialsError();
     try {
       await this.deps.redis.call(
         'ACL',
@@ -89,7 +96,7 @@ export class ClientCredentials {
         'reset',
         'on',
         `>${password}`,
-        ...CLIENT_ACL_RULES,
+        ...clientAclRules(clientId),
       );
     } catch (error) {
       this.deps.logger.warn('A client Redis user could not be set', {
@@ -146,7 +153,10 @@ export class ClientCredentials {
   async rebuild(): Promise<void> {
     try {
       await this.checkVersion();
-      const hashes = await this.deps.hashes();
+      // An id that could widen its own rules gets no user; registration only accepts UUIDs, so this is a bad row.
+      const hashes = (await this.deps.hashes()).filter(({ clientId }) =>
+        SAFE_CLIENT_ID.test(clientId),
+      );
       const restore: Command[] = hashes.map(({ clientId, hash }) => [
         'acl',
         'SETUSER',
@@ -154,7 +164,7 @@ export class ClientCredentials {
         'reset',
         'on',
         `#${hash}`,
-        ...CLIENT_ACL_RULES,
+        ...clientAclRules(clientId),
       ]);
       const results = (await this.deps.redis.pipeline([...restore, ['acl', 'USERS']]).exec()) ?? [];
       const failed = results.find(([err]) => err);

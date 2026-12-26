@@ -28,4 +28,16 @@ server_url: string,
 /**
  * Opt-in: closing the window hides it to the system tray instead of quitting. Off by default.
  */
-keep_in_tray: boolean, };
+keep_in_tray: boolean, 
+/**
+ * Opt-in: connect to the user's OBS and let them control it from the web app. Off by default.
+ */
+obs_enabled: boolean, 
+/**
+ * obs-websocket's address. Its password is in the OS keychain, not here.
+ */
+obs_url: string, 
+/**
+ * The account (token `sub`) that set OBS control up on this PC; empty when nobody has.
+ */
+obs_owner: string, };

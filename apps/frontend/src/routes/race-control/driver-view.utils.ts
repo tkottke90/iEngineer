@@ -1,3 +1,4 @@
+import { classNeighbourCars } from '@iracing-engineer/types';
 import type {
   CarState,
   FuelAnalysis,
@@ -45,17 +46,11 @@ export function classNeighbours(race: RaceState): {
   behind: Neighbour | null;
 } {
   const hero = race.hero;
-  if (!hero || hero.classPosition <= 0) return { ahead: null, behind: null };
-
-  const rivals = Object.values(race.field ?? {}).filter(
-    (car) => car.carClassId === hero.carClassId && car.carIdx !== hero.carIdx,
-  );
-  const ahead = rivals.find((car) => car.classPosition === hero.classPosition - 1);
-  const behind = rivals.find((car) => car.classPosition === hero.classPosition + 1);
+  const { ahead, behind } = classNeighbourCars(race);
 
   return {
-    ahead: ahead ? { car: ahead, gap: gapBetween(ahead, hero) } : null,
-    behind: behind ? { car: behind, gap: gapBetween(hero, behind) } : null,
+    ahead: ahead && hero ? { car: ahead, gap: gapBetween(ahead, hero) } : null,
+    behind: behind && hero ? { car: behind, gap: gapBetween(hero, behind) } : null,
   };
 }
 

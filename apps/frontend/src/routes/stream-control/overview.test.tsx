@@ -21,12 +21,27 @@ const feeds = vi.hoisted(() => ({
   race: null as unknown as Signal<LiveSnapshot<RaceState>>,
   dashboard: null as unknown as Signal<LiveSnapshot<DashboardDTO>>,
   cam: null as unknown as CameraSwitch,
+  obs: null as unknown,
+  shots: null as unknown,
+}));
+vi.mock('@/services/socket', async (actual) => ({
+  ...(await actual<typeof import('@/services/socket')>()),
+  socket: {
+    scope: (await import('@preact/signals')).signal(null),
+    subscribe: (channel: string, listener: (details: unknown) => void) => {
+      const pushed = channel === 'shots' ? feeds.shots : feeds.obs;
+      if (pushed) listener(pushed);
+      return () => {};
+    },
+    request: vi.fn(),
+  },
 }));
 vi.mock('@/services/race-control.service', () => ({
   useRaceState: () => feeds.race,
   useDashboard: () => feeds.dashboard,
 }));
-vi.mock('@/services/camera.service', () => ({ useCameraSwitch: () => feeds.cam }));
+const requestUi = vi.hoisted(() => vi.fn());
+vi.mock('@/services/camera.service', () => ({ useCameraSwitch: () => feeds.cam, requestUi }));
 vi.mock('@/services/user.service', async () => {
   const { signal } = await import('@preact/signals');
   return { useCurrentUser: () => signal(null), accountActions: { setPreferences: vi.fn() } };
@@ -129,6 +144,8 @@ describe('StreamOverview', () => {
       .fn<(r: CameraSwitchRequest) => Promise<CameraSwitchResult>>()
       .mockResolvedValue({ kind: 'no_reply' });
     feeds.cam = { pending: signal(null), result: signal(null), switchTo };
+    feeds.obs = null;
+    feeds.shots = null;
     feeds.race = signal(ready(RACE));
     feeds.dashboard = signal(dashboardWith(panel()));
   });
@@ -152,6 +169,114 @@ describe('StreamOverview', () => {
     mount();
     expect(host.querySelector('nav a[aria-current="page"]')?.textContent).toBe('Overview');
     expect(host.querySelector('header [data-state]')).not.toBeNull();
+  });
+
+  const obsView = (online: boolean, configured = true) => {
+    const lists = { scenes: ['Race Cam', 'Break'], transitions: ['Cut'] };
+    return {
+      lastResult: null,
+      clients: [
+        {
+          clientId: 'c1',
+          online,
+          state: online
+            ? {
+                status: configured ? 'connected' : 'disabled',
+                currentScene: 'Race Cam',
+                currentTransition: 'Cut',
+                transitionDurationMs: 300,
+                ...lists,
+              }
+            : null,
+          setup: configured ? { computerName: 'STREAM-PC', ...lists } : null,
+        },
+      ],
+    };
+  };
+  const shotsView = {
+    saved: [
+      {
+        id: 1,
+        name: 'Pit stop',
+        content: {
+          obs: { scene: 'Break' },
+          camera: { groupName: 'Chase', car: { role: 'us' } },
+        },
+      },
+      { id: 2, name: 'Old', content: { obs: { scene: 'Gone' }, camera: null } },
+    ],
+    savedError: null,
+    computers: { obs: null, camera: null },
+    since: null,
+    canGoBack: false,
+  };
+  const shots = () => host.querySelector('section[aria-label="Shots"]');
+  const inShots = (name: string) =>
+    [...shots()!.querySelectorAll('button')].find((b) => b.textContent?.trim() === name)!;
+
+  it('has no shots panel until OBS control is set up', () => {
+    feeds.shots = shotsView;
+    mount();
+    expect(shots()).toBeNull();
+  });
+
+  it('lines a saved shot up without sending anything, and takes it on Take', async () => {
+    const { socket } = await import('@/services/socket');
+    const request = vi.mocked(socket.request);
+    request.mockResolvedValue({
+      obs: { ok: true, reason: null },
+      camera: { ok: false, reason: 'The driver is in the car' },
+    } as never);
+    feeds.obs = obsView(true);
+    feeds.shots = shotsView;
+    mount();
+    expect(shots()?.textContent).toContain('On air: Race Cam');
+    expect(inShots('Take').disabled).toBe(true);
+    expect(inShots('↩ Back').disabled).toBe(true);
+
+    await act(async () => inShots('Pit stop').click());
+    expect(request).not.toHaveBeenCalled();
+
+    await act(async () => inShots('Take').click());
+    expect(request).toHaveBeenCalledWith(
+      'shots:take',
+      {
+        content: { obs: { scene: 'Break' }, camera: { groupName: 'Chase', car: { role: 'us' } } },
+      },
+      8000,
+    );
+    expect(shots()?.querySelector('[role="alert"]')?.textContent).toBe(
+      'Camera: The driver is in the car',
+    );
+  });
+
+  it('has no separate OBS panel, only the shots', () => {
+    feeds.obs = obsView(true);
+    feeds.shots = shotsView;
+    mount();
+    expect(host.querySelector('section[aria-label="OBS"]')).toBeNull();
+    expect(shots()).not.toBeNull();
+  });
+
+  it('says why OBS is away and disables the scene, leaving the camera', () => {
+    feeds.obs = obsView(false);
+    feeds.shots = shotsView;
+    mount();
+    expect(shots()?.textContent).toContain('not connected');
+    expect(shots()?.textContent).toContain('On air: —');
+    const select = (label: string) =>
+      [...shots()!.querySelectorAll('label')]
+        .find((l) => l.textContent?.startsWith(label))!
+        .querySelector('select')!;
+    expect(select('Scene').disabled).toBe(true);
+    expect(select('Camera').disabled).toBe(false);
+  });
+
+  it('marks a shot whose scene OBS no longer has', () => {
+    feeds.obs = obsView(true);
+    feeds.shots = shotsView;
+    mount();
+    expect(inShots('Old ⚠').title).toBe('No scene Gone in OBS');
   });
 
   it('shows every camera group as a button, the current one pressed', () => {
@@ -261,5 +386,23 @@ describe('StreamOverview', () => {
     });
     renders.restore();
     expect(renders.of(AllGroups)).toBe(0);
+  });
+
+  const uiButton = () => button('iRacing UI')!;
+
+  it('disables the iRacing UI button while the client does not report its interface', () => {
+    mount();
+    expect(uiButton().disabled).toBe(true);
+  });
+
+  it('lights the iRacing UI button while the interface shows, and asks to hide it', async () => {
+    const [client] = panel().clients;
+    feeds.dashboard = signal(dashboardWith(panel({ clients: [{ ...client, uiVisible: true }] })));
+    requestUi.mockResolvedValue({ kind: 'result', result: { outcome: 'timeout', reason: null } });
+    mount();
+    expect(uiButton().getAttribute('aria-pressed')).toBe('true');
+    await act(async () => uiButton().click());
+    expect(requestUi).toHaveBeenCalledWith({ targetClientId: 'rig-windows', visible: false });
+    expect(host.textContent).toContain('No answer from');
   });
 });
