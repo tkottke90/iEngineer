@@ -41,6 +41,7 @@ percent-encoding = "2"
 sha2 = "0.10"
 base64 = "0.22"
 getrandom = "0.3"
+tokio-tungstenite = { version = "0.30.0", features = ["native-tls"] }
 
 # Native file picker for the replay import. The dialog plugin is built on rfd but
 # pulls a newer tauri than this lockfile; rfd alone does not.

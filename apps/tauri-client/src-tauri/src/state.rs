@@ -30,6 +30,19 @@ pub struct AppConfig {
     /// Opt-in: closing the window hides it to the system tray instead of quitting. Off by default.
     #[serde(default)]
     pub keep_in_tray: bool,
+    /// Opt-in: connect to the user's OBS and let them control it from the web app. Off by default.
+    #[serde(default)]
+    pub obs_enabled: bool,
+    /// obs-websocket's address. Its password is in the OS keychain, not here.
+    #[serde(default = "default_obs_url")]
+    pub obs_url: String,
+    /// The account (token `sub`) that set OBS control up on this PC; empty when nobody has.
+    #[serde(default)]
+    pub obs_owner: String,
+}
+
+fn default_obs_url() -> String {
+    crate::obs::DEFAULT_URL.into()
 }
 
 fn default_true() -> bool {
@@ -44,6 +57,9 @@ impl Default for AppConfig {
             camera_refuse_while_driving: true,
             server_url: String::new(),
             keep_in_tray: false,
+            obs_enabled: false,
+            obs_url: default_obs_url(),
+            obs_owner: String::new(),
         }
     }
 }
@@ -163,6 +179,8 @@ pub struct AppState {
     /// The driver is in the car (`IsOnTrack`), written by the publisher on every
     /// tick. Camera presence and the camera guard read it.
     pub in_car: std::sync::atomic::AtomicBool,
+    /// iRacing's `CamCameraState`, written with `in_car`; `None` until it is read.
+    pub camera_state: Mutex<Option<u32>>,
     /// The `.ibt` replay in progress, if any. While it is set, the watcher and
     /// publisher read it instead of iRacing's shared memory.
     pub replay: Mutex<Option<crate::replay::ActiveReplay>>,
@@ -176,6 +194,8 @@ pub struct AppState {
     pub account: crate::account::AccountRuntime,
     /// Update checks and installs: the status the update banner shows.
     pub updates: crate::updates::UpdateRuntime,
+    /// OBS control: what the connection reports.
+    pub obs: crate::obs::ObsRuntime,
 }
 
 impl AppState {
@@ -221,12 +241,14 @@ impl Default for AppState {
             debug: std::sync::Arc::new(Default::default()),
             publisher_status: Mutex::new(PublisherStatus::default()),
             in_car: std::sync::atomic::AtomicBool::new(false),
+            camera_state: Mutex::new(None),
             replay: Mutex::new(None),
             replay_watch_tx: replay_tx,
             _replay_watch_rx: replay_rx,
             replay_outcome: Mutex::new(None),
             account: Default::default(),
             updates: Default::default(),
+            obs: Default::default(),
         }
     }
 }
@@ -239,6 +261,8 @@ mod tests {
     fn camera_control_is_off_unless_the_user_turned_it_on() {
         let old: AppConfig = serde_json::from_str(r#"{"redis_url":"redis://x:1","client_id":"c"}"#).unwrap();
         assert!(!old.camera_control_enabled);
+        assert!(!old.obs_enabled, "an older config turns nothing on");
+        assert_eq!(old.obs_url, crate::obs::DEFAULT_URL);
         assert!(old.camera_refuse_while_driving);
         assert!(!AppConfig::default().camera_control_enabled);
     }
@@ -258,6 +282,9 @@ mod tests {
             camera_refuse_while_driving: false,
             server_url: "https://iengineer.example".into(),
             keep_in_tray: true,
+            obs_enabled: true,
+            obs_url: "wss://obs.example".into(),
+            obs_owner: "jane".into(),
         };
         let json = serde_json::to_string(&config).unwrap();
         let back: AppConfig = serde_json::from_str(&json).unwrap();
@@ -340,6 +367,7 @@ mod tests {
             camera_refuse_while_driving: true,
             server_url: String::new(),
             keep_in_tray: false,
+            ..AppConfig::default()
         };
         config.save_to(&dir).expect("save should succeed");
         assert_eq!(AppConfig::load_from(&dir), config);

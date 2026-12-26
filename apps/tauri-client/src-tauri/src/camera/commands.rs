@@ -5,7 +5,11 @@
 //! `wParam = MAKELONG(msg, var1)` and `lParam = MAKELONG(var2, var3)`, matching
 //! the official SDK (`irsdk_broadcastMsg`) and pyirsdk.
 
-use crate::iracing::defines::IRSDK_BROADCAST_CAM_SWITCH_NUM;
+use crate::iracing::defines::{
+    IRSDK_BROADCAST_CAM_SET_STATE, IRSDK_BROADCAST_CAM_SWITCH_NUM, IRSDK_BROADCAST_CAM_SWITCH_POS,
+    IRSDK_CAMERA_UI_HIDDEN, IRSDK_CS_FOCUS_AT_EXCITING, IRSDK_CS_FOCUS_AT_INCIDENT,
+};
+use crate::contracts::camera::CameraTarget;
 
 /// True when this build can switch cameras.
 pub const CAMERA_SUPPORTED: bool = cfg!(target_os = "windows");
@@ -62,6 +66,24 @@ pub fn pack_broadcast(msg: u32, var1: u16, var2: u16, var3: u16) -> (usize, isiz
     (wparam, lparam)
 }
 
+/// `CamCameraState` with only the hidden-interface bit changed.
+pub fn with_ui_visible(state: u32, visible: bool) -> u16 {
+    let next = if visible {
+        state & !IRSDK_CAMERA_UI_HIDDEN
+    } else {
+        state | IRSDK_CAMERA_UI_HIDDEN
+    };
+    next as u16
+}
+
+/// The `irsdk_csMode` for a target, as the unsigned word the broadcast carries.
+pub fn focus_mode(target: CameraTarget) -> u16 {
+    (match target {
+        CameraTarget::Exciting => IRSDK_CS_FOCUS_AT_EXCITING,
+        CameraTarget::Incident => IRSDK_CS_FOCUS_AT_INCIDENT,
+    }) as u16
+}
+
 pub struct CameraController;
 
 impl CameraController {
@@ -71,6 +93,20 @@ impl CameraController {
         let padded = pad_car_number(car_number).ok_or(CameraError::InvalidCarNumber)?;
         let (wparam, lparam) =
             pack_broadcast(IRSDK_BROADCAST_CAM_SWITCH_NUM, padded, group, camera);
+        send_broadcast(wparam, lparam)
+    }
+
+    /// Let iRacing follow the car it picks for `target`, using camera `group`/`camera`.
+    pub fn follow(&self, target: CameraTarget, group: u16, camera: u16) -> Result<(), CameraError> {
+        let (wparam, lparam) =
+            pack_broadcast(IRSDK_BROADCAST_CAM_SWITCH_POS, focus_mode(target), group, camera);
+        send_broadcast(wparam, lparam)
+    }
+
+    /// Show or hide iRacing's interface, given the camera state it reports now.
+    pub fn set_ui_visible(&self, state: u32, visible: bool) -> Result<(), CameraError> {
+        let (wparam, lparam) =
+            pack_broadcast(IRSDK_BROADCAST_CAM_SET_STATE, with_ui_visible(state, visible), 0, 0);
         send_broadcast(wparam, lparam)
     }
 }
@@ -126,6 +162,21 @@ mod tests {
         for input in ["", "1234", "1a", "-1", " 1"] {
             assert_eq!(pad_car_number(input), None, "{input:?}");
         }
+    }
+
+    #[test]
+    fn follow_targets_are_negative_positions() {
+        assert_eq!(focus_mode(CameraTarget::Exciting), 0xFFFF);
+        assert_eq!(focus_mode(CameraTarget::Incident), 0xFFFD);
+        let (w, l) = pack_broadcast(IRSDK_BROADCAST_CAM_SWITCH_POS, 0xFFFD, 9, 0);
+        assert_eq!((w, l), (0xFFFD_0000, 9));
+    }
+
+    #[test]
+    fn ui_bit_changes_alone() {
+        assert_eq!(with_ui_visible(0x0005, false), 0x000D);
+        assert_eq!(with_ui_visible(0x000D, true), 0x0005);
+        assert_eq!(with_ui_visible(0x000D, false), 0x000D);
     }
 
     #[test]

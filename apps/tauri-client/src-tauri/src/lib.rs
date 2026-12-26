@@ -4,6 +4,7 @@ mod commands;
 mod contracts;
 mod iracing;
 mod logging;
+mod obs;
 mod redis;
 mod replay;
 mod shell;
@@ -34,6 +35,10 @@ pub fn run() {
             set_camera_control_enabled,
             set_camera_refuse_while_driving,
             set_keep_in_tray,
+            obs_status,
+            set_obs_enabled,
+            set_obs_url,
+            set_obs_password,
             autostart_status,
             set_autostart,
             check_redis,
@@ -108,6 +113,8 @@ pub fn run() {
             tauri::async_runtime::spawn(camera::listener::spawn_camera_listener(
                 app.handle().clone(),
             ));
+            // OBS control: the connection and its Redis relay.
+            tauri::async_runtime::spawn(obs::spawn(app.handle().clone()));
             Ok(())
         })
         .run(tauri::generate_context!())

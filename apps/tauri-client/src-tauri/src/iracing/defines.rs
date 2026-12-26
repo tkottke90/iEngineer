@@ -44,6 +44,11 @@ pub const IRSDK_DOUBLE: i32 = 5;
 pub const IRSDK_BROADCAST_CAM_SWITCH_POS: u32 = 0;
 pub const IRSDK_BROADCAST_CAM_SWITCH_NUM: u32 = 1;
 pub const IRSDK_BROADCAST_CAM_SET_STATE: u32 = 2;
+/// `irsdk_csMode` values: passed as the car position, they let iRacing pick the car.
+pub const IRSDK_CS_FOCUS_AT_INCIDENT: i16 = -3;
+pub const IRSDK_CS_FOCUS_AT_EXCITING: i16 = -1;
+/// `irsdk_CameraState` bit in `CamCameraState`.
+pub const IRSDK_CAMERA_UI_HIDDEN: u32 = 0x0008;
 pub const IRSDK_BROADCAST_REPLAY_SET_PLAY_SPEED: u32 = 3;
 pub const IRSDK_BROADCAST_REPLAY_SET_PLAY_POSITION: u32 = 4;
 pub const IRSDK_BROADCAST_REPLAY_SEARCH: u32 = 5;

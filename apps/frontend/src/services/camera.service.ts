@@ -1,4 +1,9 @@
-import type { CameraActionResult, CameraSwitchRequest } from '@iracing-engineer/types';
+import type {
+  CameraActionResult,
+  CameraSwitchRequest,
+  UiSetRequest,
+  UiSetResult,
+} from '@iracing-engineer/types';
 import { batch, signal, type ReadonlySignal } from '@preact/signals';
 import { useMemo } from 'preact/hooks';
 import { socket, type SocketClient } from './socket';
@@ -28,6 +33,26 @@ export async function requestSwitch(
       : { kind: 'no_reply' };
   }
 }
+
+/** Asks the server to show or hide iRacing's interface (`camera:ui`); never throws. */
+export async function requestUi(
+  request: UiSetRequest,
+  client: Requester = socket,
+): Promise<UiResult> {
+  try {
+    return { kind: 'result', result: await client.request<UiSetResult>('camera:ui', request) };
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : '';
+    return reason === 'not_connected' || reason === 'closed'
+      ? { kind: 'not_connected' }
+      : { kind: 'no_reply' };
+  }
+}
+
+export type UiResult =
+  | { kind: 'result'; result: UiSetResult }
+  | { kind: 'no_reply' }
+  | { kind: 'not_connected' };
 
 export interface CameraSwitch {
   /** The switch in flight, null when none. */

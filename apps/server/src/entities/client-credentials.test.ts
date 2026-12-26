@@ -7,7 +7,7 @@ import { assert, restore, stub, useFakeTimers, type SinonStub } from 'sinon';
 import type { NamespacedLogger } from '@tkottke90/logger';
 import { TestTypes } from '../../test/helpers/test-types.js';
 import {
-  CLIENT_ACL_RULES,
+  clientAclRules,
   ClientCredentials,
   CredentialsError,
   issue,
@@ -30,7 +30,7 @@ describe('client Redis rules', () => {
   it(`should match the shared iracing-client user in infra/redis/start.sh ${TestTypes.UNIT}`, () => {
     const line = /^user iracing-client on >\S+ (.+)$/m.exec(readFileSync(START_SH, 'utf8'));
     expect(line, 'the iracing-client line in start.sh').to.not.equal(null);
-    expect(line![1].trim()).to.equal(CLIENT_ACL_RULES.join(' '));
+    expect(line![1].trim()).to.equal(clientAclRules('*').join(' '));
   });
 
   it(`should name a client's user after its id ${TestTypes.UNIT}`, () => {
@@ -91,7 +91,7 @@ describe('ClientCredentials', () => {
         'reset',
         'on',
         '>pw',
-        ...CLIENT_ACL_RULES,
+        ...clientAclRules(CLIENT),
       );
     });
 
@@ -132,8 +132,8 @@ describe('ClientCredentials', () => {
     it(`should restore every registered client's user from its hash ${TestTypes.EXTERNAL}`, async () => {
       await credentials.rebuild();
       expect(pipeline.firstCall.args[0]).to.deep.equal([
-        ['acl', 'SETUSER', 'client-a', 'reset', 'on', '#h-a', ...CLIENT_ACL_RULES],
-        ['acl', 'SETUSER', 'client-b', 'reset', 'on', '#h-b', ...CLIENT_ACL_RULES],
+        ['acl', 'SETUSER', 'client-a', 'reset', 'on', '#h-a', ...clientAclRules('a')],
+        ['acl', 'SETUSER', 'client-b', 'reset', 'on', '#h-b', ...clientAclRules('b')],
         ['acl', 'USERS'],
       ]);
     });

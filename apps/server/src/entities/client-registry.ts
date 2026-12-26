@@ -34,6 +34,11 @@ export class ClientRegistry {
     return this.#owners.get(clientId) ?? null;
   }
 
+  /** The clients registered to the user. */
+  clientsOf(userId: number): string[] {
+    return [...this.#owners].flatMap(([clientId, owner]) => (owner === userId ? [clientId] : []));
+  }
+
   /** Replaces memory with what PostgreSQL holds. */
   async load(): Promise<void> {
     const rows = await this.dao.findAll();

@@ -78,6 +78,50 @@ pub async fn set_keep_in_tray(app: tauri::AppHandle, enabled: bool) -> Result<()
     update_config(&app, |c| c.keep_in_tray = enabled)
 }
 
+/// The signed-in account, which OBS settings are tied to.
+fn obs_account(app: &tauri::AppHandle) -> Result<String, String> {
+    app.state::<AppState>()
+        .account
+        .subject()
+        .ok_or_else(|| "Sign in first: OBS control belongs to your account".to_string())
+}
+
+#[tauri::command]
+pub async fn obs_status(app: tauri::AppHandle) -> Result<crate::obs::ObsClientStatus, String> {
+    Ok(crate::obs::client_status(&app))
+}
+
+#[tauri::command]
+pub async fn set_obs_enabled(app: tauri::AppHandle, enabled: bool) -> Result<(), String> {
+    let owner = if enabled { Some(obs_account(&app)?) } else { None };
+    update_config(&app, |c| {
+        c.obs_enabled = enabled;
+        if let Some(owner) = owner {
+            c.obs_owner = owner;
+        }
+    })?;
+    app.state::<AppState>().obs.settings_changed();
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn set_obs_url(app: tauri::AppHandle, url: String) -> Result<(), String> {
+    let url = crate::obs::normalize_url(&url)?;
+    update_config(&app, |c| c.obs_url = url)?;
+    app.state::<AppState>().obs.settings_changed();
+    Ok(())
+}
+
+/// Write only: the password is never read back into the webview. An empty one removes it.
+#[tauri::command]
+pub async fn set_obs_password(app: tauri::AppHandle, password: String) -> Result<(), String> {
+    let owner = obs_account(&app)?;
+    crate::obs::secret::set(&password)?;
+    update_config(&app, |c| c.obs_owner = owner)?;
+    app.state::<AppState>().obs.settings_changed();
+    Ok(())
+}
+
 /// Whether the app is in the OS startup list. Read from the OS each time, never stored in the config, so it cannot
 /// disagree with the Startup Apps list.
 #[tauri::command]

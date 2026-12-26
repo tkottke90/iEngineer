@@ -116,6 +116,9 @@ export function toSessionFrame(raw: RawFrame, receivedAt = Date.now()): SessionF
     carIdxOnPitRoad: boolArray(raw.CarIdxOnPitRoad),
     carIdxTireCompound: numArray(raw.CarIdxTireCompound),
     carIdxFastRepairsUsed: numArray(raw.CarIdxFastRepairsUsed),
+    precipitation: num(raw.Precipitation),
+    trackWetness: num(raw.TrackWetness),
+    declaredWet: raw.WeatherDeclaredWet === undefined ? null : bool(raw.WeatherDeclaredWet),
   };
 }
 

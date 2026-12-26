@@ -25,6 +25,7 @@
     "stack:down": "docker compose --env-file .env -f infra/docker-compose.yml -f infra/docker-compose.build.yml down",
     "sim": "node scripts/simulate-session.mjs",
     "sim:camera-client": "node scripts/fake-camera-client.mjs",
+    "sim:obs": "node scripts/fake-obs.mjs",
     "ibt:extract": "node scripts/ibt-extract.mjs",
     "rec:session": "node scripts/record-session-events.mjs",
     "scenario:report": "node scripts/scenario-report.mjs",

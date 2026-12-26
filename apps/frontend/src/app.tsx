@@ -17,6 +17,7 @@ import { JoinPage } from '@/routes/schedule/join-page';
 import { ScheduleListPage } from '@/routes/schedule/list-page';
 import { GeneratePage } from '@/routes/schedule/generate-page';
 import { SetupPage } from '@/routes/schedule/setup-page';
+import { StreamBroadcast } from '@/routes/stream-control/broadcast';
 import { StreamOverview } from '@/routes/stream-control/overview';
 import { OverlayEditorPage } from '@/routes/stream-control/overlay-editor/overlay-editor';
 import { StreamOverlays } from '@/routes/stream-control/overlays';
@@ -44,6 +45,7 @@ export function App() {
         <Route path="/data-explorer/reference" component={ReferencePage} />
         <Route path="/stream-control" component={StreamControlRedirect} />
         <Route path="/stream-control/overview" component={StreamOverview} />
+        <Route path="/stream-control/broadcast" component={StreamBroadcast} />
         <Route path="/stream-control/overlays" component={StreamOverlays} />
         <Route path="/stream-control/overlays/:owner/:slug" component={OverlayEditorPage} />
         <Route path="/stream-control/styles" component={StreamStyles} />

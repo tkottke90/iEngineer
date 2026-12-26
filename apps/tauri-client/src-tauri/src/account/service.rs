@@ -68,6 +68,8 @@ pub struct AccountService<I, S> {
     pub store: S,
     /// The Redis credentials the last registration issued; kept out of `AccountStatus`, which is logged and emitted.
     issued: std::sync::Mutex<Option<RedisCredentials>>,
+    /// The account the last successful registration was for (the token's `sub`).
+    subject: std::sync::Mutex<Option<String>>,
 }
 
 fn failure(error: CallError) -> AccountStatus {
@@ -90,6 +92,7 @@ impl<I, S> AccountService<I, S> {
             identity,
             store,
             issued: std::sync::Mutex::new(None),
+            subject: std::sync::Mutex::new(None),
         }
     }
 
@@ -97,6 +100,24 @@ impl<I, S> AccountService<I, S> {
     pub fn take_issued(&self) -> Option<RedisCredentials> {
         self.issued.lock().ok().and_then(|mut i| i.take())
     }
+}
+
+impl<I, S> AccountService<I, S> {
+    /// Whose sign-in the last successful registration used.
+    pub fn subject(&self) -> Option<String> {
+        self.subject.lock().ok().and_then(|s| s.clone())
+    }
+}
+
+/// The `sub` claim of an access token. Not verified here: the server does that; this only tells accounts apart.
+pub fn subject_of(access_token: &str) -> Option<String> {
+    use base64::Engine;
+    let payload = access_token.split('.').nth(1)?;
+    let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .decode(payload.trim_end_matches('='))
+        .ok()?;
+    let claims: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+    claims.get("sub")?.as_str().filter(|s| !s.is_empty()).map(str::to_string)
 }
 
 impl<I: Identity, S: TokenStore> AccountService<I, S> {
@@ -139,6 +160,9 @@ impl<I: Identity, S: TokenStore> AccountService<I, S> {
         {
             Ok(registration) => {
                 let redis_target = registration.redis.as_ref().map(target_of);
+                if let Ok(mut subject) = self.subject.lock() {
+                    *subject = subject_of(access_token);
+                }
                 if let Ok(mut issued) = self.issued.lock() {
                     *issued = registration.redis;
                 }
@@ -283,6 +307,15 @@ impl<I: Identity, S: TokenStore> AccountService<I, S> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_subject_is_read_from_the_access_token() {
+        // {"sub":"jane"}
+        assert_eq!(subject_of("h.eyJzdWIiOiJqYW5lIn0.s"), Some("jane".into()));
+        for bad in ["", "opaque", "h.!!!.s", "h.e30.s"] {
+            assert_eq!(subject_of(bad), None, "{bad}");
+        }
+    }
     use crate::account::identity::Registration;
     use std::collections::HashMap;
     use std::sync::Mutex;

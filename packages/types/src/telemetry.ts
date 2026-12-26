@@ -46,6 +46,10 @@ export interface LiveFrame {
 
 /** Decoded `iracing:telemetry:session` entry (15 Hz). */
 export interface SessionFrame {
+  /** Rain falling now (0 to 1), the track's wetness level and race control's declaration; absent from older clients. */
+  precipitation?: number | null;
+  trackWetness?: number | null;
+  declaredWet?: boolean | null;
   ts: number;
   /** Publishing client (`_client`); null from a client that predates it. */
   clientId: string | null;

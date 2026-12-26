@@ -5,6 +5,7 @@ import { DebugPanel } from './DebugPanel.js';
 import { AccountSection, validateServerUrl } from './AccountSection.js';
 import { Plate } from '../components/Plate.js';
 import { WindowSection } from './WindowSection.js';
+import { ObsSection } from './ObsSection.js';
 import type { AppConfig } from '../generated/AppConfig.js';
 
 export type SetupTabId = 'connection' | 'debug';
@@ -73,6 +74,7 @@ export function Setup({ initialTab }: SetupProps = {}) {
           )}
         </div>
       </Plate>
+      <ObsSection config={formState} />
       <WindowSection config={formState} />
     </div>
   );
