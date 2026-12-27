@@ -14,6 +14,7 @@ import {
 import { createUploadMiddleware } from '../../handlers/overlay-upload.js';
 import { createAppRouter } from '../../handlers/app.js';
 import { createUsersRouter } from '../../handlers/users.js';
+import { createAgentTokensRouter } from '../../handlers/agent-tokens.js';
 import { requireUser } from '../../middleware/auth.js';
 import { createClientsRouter } from '../../handlers/clients.js';
 import { createSchedulesRouter } from '../../handlers/schedules.js';
@@ -55,6 +56,8 @@ v1_Router.use('/discord/interactions', createDiscordInteractionsRouter());
 v1_Router.use('/discord', createDiscordRouter({ requireUser }));
 // Everyone who has signed in, for sharing overlays and styles: signed-in users only.
 v1_Router.use('/users', createUsersRouter({ requireUser }));
+// The tokens a user's LLM agents use (Docs/Specs/mcp-server.md): browser sign-in only, never a token.
+v1_Router.use('/agent-tokens', createAgentTokensRouter({ requireUser }));
 // App-wide settings the browser needs, such as the public address for overlay URLs: signed-in users only.
 v1_Router.use('/app', createAppRouter({ requireUser }));
 // The Windows client's installers, streamed from the server's own Release: signed-in users only

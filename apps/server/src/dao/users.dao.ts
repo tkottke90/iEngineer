@@ -110,6 +110,18 @@ export class UserDao extends BaseDao<UsersCollection> {
     });
   }
 
+  /** Records a signed-in browser request. Raw SQL so `updatedAt`, which the API shows, stays put. */
+  async noteWebUse(id: number, at: Date): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      await tx.execute(
+        tx.raw
+          .sql`UPDATE users SET last_web_use = ${at.toISOString()}::timestamptz WHERE id = ${id}`
+          .affectedCount()
+          .build(),
+      );
+    });
+  }
+
   /** Replaces the user's groups snapshot; resolves to the updated user, or null when there is no such user. */
   setGroups(id: number, groups: readonly string[]): Promise<User | null> {
     return this.update(id, { groups: [...groups] });

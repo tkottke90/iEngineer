@@ -8,6 +8,8 @@ Five stages, each its own pull request, each passing the gates in `AGENTS.md`. N
 
 ## Stage 1: tokens
 
+Built. Do not release until stage 2 is in: the Agents page points at an endpoint that does not exist yet.
+
 1. **Migration.** An `mcp_tokens` table (user, name, hash, scopes, created, expires, last used), deleted with its user, and `users.last_web_use`. Edit `src/prisma/contract.prisma`, `npm run contract:emit`, `npx prisma migration plan`. Additive.
 2. **Token service** (`src/entities/mcp/tokens.ts`, `src/dao/mcp-tokens.dao.ts`): make, list, revoke, verify. Store the SHA-256 only. Verify refuses expired, revoked and users with no web use for 30 days.
    - Tests: the value is never stored or logged; each refusal; the 10-token limit.

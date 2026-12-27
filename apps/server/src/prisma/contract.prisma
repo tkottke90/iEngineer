@@ -469,7 +469,11 @@ model Users {
   chosenName  String?                @map("chosen_name")
   // Only the preferences the user changed; read against the defaults in packages/types/src/preferences.ts.
   preferences Json(storage: jsonb)   @default(json`{}`)
+  // The last signed-in request from a browser, written at most hourly: agent tokens stop without it
+  // (Docs/Specs/mcp-server.md).
+  lastWebUse  DateTime(precision: 6)? @map("last_web_use")
 
+  mcpTokens           McpTokens[]
   overlays            Overlays[]
   overlayStyles       OverlayStyles[]
   overlayViewers      OverlayViewers[]
@@ -495,6 +499,22 @@ model Users {
   updatedAt   DateTime(precision: 6) @default(now()) @map("updated_at") @onUpdate(now())
 
   @@map("users")
+}
+
+// A user's token for their LLM agent (Docs/Specs/mcp-server.md). Only the SHA-256 of the value is kept.
+model McpTokens {
+  id         Int                     @id(map: "mcp_tokens_pkey") @default(autoincrement())
+  userId     Int                     @map("user_id")
+  name       String
+  tokenHash  String                  @unique(map: "mcp_tokens_hash_key") @map("token_hash")
+  scopes     String[]
+  createdAt  DateTime(precision: 6)  @default(now()) @map("created_at")
+  expiresAt  DateTime(precision: 6)  @map("expires_at")
+  lastUsedAt DateTime(precision: 6)? @map("last_used_at")
+  user       Users                   @relation(fields: [userId], references: [id], onDelete: Cascade, map: "mcp_tokens_user_id_fkey", index: false)
+
+  @@index([userId], map: "mcp_tokens_user_id_idx")
+  @@map("mcp_tokens")
 }
 
 // An endurance race schedule (Docs/Specs/schedule-core.md §1). Rules are null when off (their default value).

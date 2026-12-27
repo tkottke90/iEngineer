@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'97c76512c8eb8fa0e51671fbb792d0db7589e64661d9f72e9742f115fac20610'>;
+  StorageHashBase<'faa1a14429119be4efb1dbb25c97d0ec78063f218beb8c10aa80c89fa1fda536'>;
 export type ExecutionHash =
   ExecutionHashBase<'18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d'>;
 export type ProfileHash =
@@ -443,6 +443,18 @@ export namespace Models {
     validForPace: FieldOutputTypes['public']['Laps']['validForPace'];
     readonly [RelationKeys]?: never;
   };
+  export type public_McpTokens = {
+    createdAt: FieldOutputTypes['public']['McpTokens']['createdAt'];
+    expiresAt: FieldOutputTypes['public']['McpTokens']['expiresAt'];
+    id: FieldOutputTypes['public']['McpTokens']['id'];
+    lastUsedAt: FieldOutputTypes['public']['McpTokens']['lastUsedAt'];
+    name: FieldOutputTypes['public']['McpTokens']['name'];
+    scopes: FieldOutputTypes['public']['McpTokens']['scopes'];
+    tokenHash: FieldOutputTypes['public']['McpTokens']['tokenHash'];
+    userId: FieldOutputTypes['public']['McpTokens']['userId'];
+    user: public_Users;
+    readonly [RelationKeys]?: 'user';
+  };
   export type public_Metrics = {
     builtin: FieldOutputTypes['public']['Metrics']['builtin'];
     createdAt: FieldOutputTypes['public']['Metrics']['createdAt'];
@@ -837,6 +849,7 @@ export namespace Models {
     iracingPendingName: FieldOutputTypes['public']['Users']['iracingPendingName'];
     iracingPendingReason: FieldOutputTypes['public']['Users']['iracingPendingReason'];
     iracing_id: FieldOutputTypes['public']['Users']['iracing_id'];
+    lastWebUse: FieldOutputTypes['public']['Users']['lastWebUse'];
     preferences: FieldOutputTypes['public']['Users']['preferences'];
     publicId: FieldOutputTypes['public']['Users']['publicId'];
     sub: FieldOutputTypes['public']['Users']['sub'];
@@ -844,6 +857,7 @@ export namespace Models {
     clients: public_Clients[];
     discordBot: public_DiscordBots | null;
     discordSessionNotices: public_DiscordSessionNotices[];
+    mcpTokens: public_McpTokens[];
     metrics: public_Metrics[];
     overlayKeys: public_OverlayKeys[];
     overlayStyleViewers: public_OverlayStyleViewers[];
@@ -865,6 +879,7 @@ export namespace Models {
       | 'clients'
       | 'discordBot'
       | 'discordSessionNotices'
+      | 'mcpTokens'
       | 'metrics'
       | 'overlayKeys'
       | 'overlayStyleViewers'
@@ -897,6 +912,7 @@ export declare const models: {
     DiscordSessionNotices: Models.public_DiscordSessionNotices;
     FuelSettings: Models.public_FuelSettings;
     Laps: Models.public_Laps;
+    McpTokens: Models.public_McpTokens;
     Metrics: Models.public_Metrics;
     Migrations: Models.public_Migrations;
     OverlayFiles: Models.public_OverlayFiles;
@@ -1811,6 +1827,92 @@ type ContractBase = Omit<
               uniques: readonly [];
               indexes: readonly [];
               foreignKeys: readonly [];
+            };
+            readonly mcp_tokens: {
+              columns: {
+                readonly created_at: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                  readonly typeParams: { readonly precision: 6 };
+                  readonly many: false;
+                };
+                readonly expires_at: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: false;
+                  readonly typeParams: { readonly precision: 6 };
+                  readonly many: false;
+                };
+                readonly id: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'function';
+                    readonly expression: 'autoincrement()';
+                  };
+                  readonly many: false;
+                };
+                readonly last_used_at: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: true;
+                  readonly typeParams: { readonly precision: 6 };
+                  readonly many: false;
+                };
+                readonly name: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly scopes: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: { readonly elementNullable: false };
+                };
+                readonly token_hash: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly user_id: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+              };
+              primaryKey: { readonly columns: readonly ['id']; readonly name: 'mcp_tokens_pkey' };
+              uniques: readonly [
+                { readonly columns: readonly ['token_hash']; readonly name: 'mcp_tokens_hash_key' },
+              ];
+              indexes: readonly [
+                {
+                  readonly name: 'mcp_tokens_user_id_idx';
+                  readonly columns: readonly ['user_id'];
+                  readonly unique: false;
+                },
+              ];
+              foreignKeys: readonly [
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'mcp_tokens';
+                    readonly columns: readonly ['user_id'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'users';
+                    readonly columns: readonly ['id'];
+                  };
+                  readonly name: 'mcp_tokens_user_id_fkey';
+                },
+              ];
             };
             readonly metrics: {
               columns: {
@@ -4514,6 +4616,13 @@ type ContractBase = Omit<
                   readonly nullable: true;
                   readonly many: false;
                 };
+                readonly last_web_use: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: true;
+                  readonly typeParams: { readonly precision: 6 };
+                  readonly many: false;
+                };
                 readonly preferences: {
                   readonly dataType: 'pg/jsonb';
                   readonly codecId: 'pg/jsonb@1';
@@ -4603,6 +4712,10 @@ type ContractBase = Omit<
       readonly model: 'FuelSettings';
     };
     readonly laps: { readonly namespace: 'public' & NamespaceId; readonly model: 'Laps' };
+    readonly mcp_tokens: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'McpTokens';
+    };
     readonly metrics: { readonly namespace: 'public' & NamespaceId; readonly model: 'Metrics' };
     readonly overlay_files: {
       readonly namespace: 'public' & NamespaceId;
@@ -5437,6 +5550,83 @@ type ContractBase = Omit<
                 readonly sessionKey: { readonly column: 'session_key' };
                 readonly validForFuel: { readonly column: 'valid_for_fuel' };
                 readonly validForPace: { readonly column: 'valid_for_pace' };
+              };
+            };
+          };
+          readonly McpTokens: {
+            readonly fields: {
+              readonly createdAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 6 };
+                };
+              };
+              readonly expiresAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 6 };
+                };
+              };
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly lastUsedAt: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 6 };
+                };
+              };
+              readonly name: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly scopes: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+                readonly many: { readonly elementNullable: false };
+              };
+              readonly tokenHash: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly userId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+            };
+            readonly relations: {
+              readonly user: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'Users';
+                };
+                readonly cardinality: 'N:1';
+                readonly nullable: false;
+                readonly on: {
+                  readonly localFields: readonly ['userId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+            };
+            readonly storage: {
+              readonly table: 'mcp_tokens';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly createdAt: { readonly column: 'created_at' };
+                readonly expiresAt: { readonly column: 'expires_at' };
+                readonly id: { readonly column: 'id' };
+                readonly lastUsedAt: { readonly column: 'last_used_at' };
+                readonly name: { readonly column: 'name' };
+                readonly scopes: { readonly column: 'scopes' };
+                readonly tokenHash: { readonly column: 'token_hash' };
+                readonly userId: { readonly column: 'user_id' };
               };
             };
           };
@@ -7753,6 +7943,14 @@ type ContractBase = Omit<
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
+              readonly lastWebUse: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 6 };
+                };
+              };
               readonly preferences: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/jsonb@1' };
@@ -7802,6 +8000,17 @@ type ContractBase = Omit<
                 readonly to: {
                   readonly namespace: 'public' & NamespaceId;
                   readonly model: 'DiscordSessionNotices';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['userId'];
+                };
+              };
+              readonly mcpTokens: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'McpTokens';
                 };
                 readonly cardinality: '1:N';
                 readonly on: {
@@ -8011,6 +8220,7 @@ type ContractBase = Omit<
                 readonly iracingPendingName: { readonly column: 'iracing_pending_name' };
                 readonly iracingPendingReason: { readonly column: 'iracing_pending_reason' };
                 readonly iracing_id: { readonly column: 'iracing_id' };
+                readonly lastWebUse: { readonly column: 'last_web_use' };
                 readonly preferences: { readonly column: 'preferences' };
                 readonly publicId: { readonly column: 'public_id' };
                 readonly sub: { readonly column: 'sub' };
