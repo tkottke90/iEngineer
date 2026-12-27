@@ -153,10 +153,15 @@ export class SessionProcessor {
         cycleStart,
       );
 
-    // Cars that appear in telemetry but not in the session's driver list.
+    // Cars that appear in telemetry but not in the session's driver list. The arrays have a slot for every possible car,
+    // so only one in the world or with a position is real; the pace car and spectators are never listed.
+    const notCars = new Set(
+      (info?.drivers ?? []).filter((d) => d.is_pace_car || d.is_spectator).map((d) => d.car_idx),
+    );
     const numCars = Math.max(lapCompleted.length, positions.length, onPitRoads.length);
     for (let i = 0; i < numCars; i++) {
-      if (!snapshot.field[i]) {
+      const real = (trackSurfaces[i] ?? -1) >= 0 || (positions[i] ?? 0) > 0;
+      if (!snapshot.field[i] && real && !notCars.has(i)) {
         this.race.updateCarState(
           i,
           emptyCarState(i, {
