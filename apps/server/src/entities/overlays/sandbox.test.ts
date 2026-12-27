@@ -1,6 +1,6 @@
 import { expect } from 'chai';
 import { TestTypes } from '../../../test/helpers/test-types.js';
-import { RENDER_LIMITS, RenderWorker } from './render-worker-host.js';
+import { RENDER_LIMITS, RenderProcess } from './render-process-host.js';
 import { OverlayRenderer, sourceFrom } from './render.js';
 import { sampleContext } from './sample.js';
 
@@ -109,7 +109,7 @@ describe('template sandbox', () => {
 
 describe('render limits', () => {
   const limits = { ...RENDER_LIMITS, timeoutMs: 500, maxHeapMb: 32 };
-  const renderer = new OverlayRenderer(new RenderWorker(limits));
+  const renderer = new OverlayRenderer(new RenderProcess(limits));
   const failureOf = (template: string) =>
     renderer.render(sourceOf({ 'index.njk': template }), ctx).then(
       () => 'rendered',
@@ -137,6 +137,17 @@ describe('render limits', () => {
     });
   }
 
+  it(`should survive one allocation too large for V8 ${TestTypes.ORCHESTRATION}`, async function () {
+    this.timeout(20_000);
+    const roomy = new OverlayRenderer(new RenderProcess({ ...limits, timeoutMs: 10_000 }));
+    const bomb = sourceOf({ 'index.njk': '{% set a = "x".repeat(200000000).split("") %}' });
+
+    const error = await roomy.render(bomb, ctx).catch((err: Error) => err);
+
+    expect(error).to.be.an('error').with.property('message', 'the template used too much memory');
+    expect(await roomy.render(sourceOf({ 'index.njk': 'ok' }), ctx)).to.equal('ok');
+  });
+
   it(`should keep the event loop free while a template runs ${TestTypes.ORCHESTRATION}`, async function () {
     this.timeout(20_000);
     let ticks = 0;
@@ -150,7 +161,7 @@ describe('render limits', () => {
 
   it(`should refuse a page over the size limit ${TestTypes.ORCHESTRATION}`, async function () {
     this.timeout(20_000);
-    const small = new OverlayRenderer(new RenderWorker({ ...RENDER_LIMITS, maxOutputChars: 10 }));
+    const small = new OverlayRenderer(new RenderProcess({ ...RENDER_LIMITS, maxOutputChars: 10 }));
 
     const error = await small
       .render(sourceOf({ 'index.njk': '{{ "x".repeat(11) }}' }), ctx)
@@ -161,7 +172,7 @@ describe('render limits', () => {
 
   it(`should refuse jobs past the queue limit ${TestTypes.ORCHESTRATION}`, async function () {
     this.timeout(20_000);
-    const one = new OverlayRenderer(new RenderWorker({ ...RENDER_LIMITS, maxPending: 1 }));
+    const one = new OverlayRenderer(new RenderProcess({ ...RENDER_LIMITS, maxPending: 1 }));
     const source = sourceOf({ 'index.njk': 'ok' });
 
     const results = await Promise.allSettled([one.render(source, ctx), one.render(source, ctx)]);

@@ -3,7 +3,7 @@ import type { RenderErrorInfo } from '@iracing-engineer/types';
 import { registerFilters } from './browser/filters.js';
 import { hardenEnvironment } from './sandbox.js';
 
-// What the server thread (precompile) and the render worker (render) share.
+// What the server (precompile) and the render process (render) share.
 
 /** A sandboxed environment over an overlay's templates. */
 export function createEnvironment(templates: Map<string, string>): nunjucks.Environment {

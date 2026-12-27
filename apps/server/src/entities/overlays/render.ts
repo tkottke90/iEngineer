@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import type { OverlayContext, RenderErrorInfo } from '@iracing-engineer/types';
 import { createEnvironment, parseNunjucksError, remember } from './environment.js';
 import { ENTRY_TEMPLATE, isTemplate } from './files.js';
-import { renderWorker, type RenderWorker } from './render-worker-host.js';
+import { renderProcess, type RenderProcess } from './render-process-host.js';
 
 // Shared with the frontend's overlay editor.
 export type { RenderErrorInfo };
@@ -76,13 +76,13 @@ export function sourceFrom(
 
 /**
  * Renders overlay templates and precompiles them for the browser runtime. Templates are users' text: `sandbox.ts` keeps
- * them to the plain-data context, and rendering runs in a worker thread with a time and memory limit
- * (`render-worker-host.ts`). Precompiling runs none of the template, so it stays here, cached by the source key.
+ * them to the plain-data context, and rendering runs in a child process with a time and memory limit
+ * (`render-process-host.ts`). Precompiling runs none of the template, so it stays here, cached by the source key.
  */
 export class OverlayRenderer {
   private precompiled = new Map<string, string>();
 
-  constructor(private readonly worker: RenderWorker = renderWorker) {}
+  constructor(private readonly child: RenderProcess = renderProcess) {}
 
   /** Render the entry template. */
   async render(
@@ -98,7 +98,7 @@ export class OverlayRenderer {
         column: null,
       });
     }
-    const reply = await this.worker.run({
+    const reply = await this.child.run({
       source,
       context: { ...context, ie_chart: opts.chart },
     });

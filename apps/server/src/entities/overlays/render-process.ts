@@ -1,13 +1,12 @@
-import { parentPort, workerData } from 'node:worker_threads';
 import type nunjucks from 'nunjucks';
 import { createEnvironment, parseNunjucksError, remember } from './environment.js';
 import { ENTRY_TEMPLATE } from './files.js';
-import type { RenderJob, RenderReply, WorkerData } from './render-worker-host.js';
+import type { ChildMessage, RenderJob, RenderReply } from './render-process-host.js';
 
-// The thread templates run in. It does one job at a time, and the host kills it when a job overruns.
+// The child process templates run in. It does one job at a time, and the host kills it when a job overruns.
 
-const port = parentPort!;
-const { maxOutputChars } = workerData as WorkerData;
+const send = (message: ChildMessage) => process.send!(message);
+const maxOutputChars = Number(process.argv[2]);
 const environments = new Map<string, nunjucks.Environment>();
 
 const failed = (message: string): RenderReply => ({
@@ -23,8 +22,8 @@ function environmentFor({ key, templates }: RenderJob['source']): nunjucks.Envir
   return env;
 }
 
-port.on('message', ({ source, context }: RenderJob) => {
-  const reply = (result: RenderReply) => port.postMessage(result);
+process.on('message', ({ source, context }: RenderJob) => {
+  const reply = (result: RenderReply) => send({ type: 'reply', reply: result });
   try {
     // The callback form: with the sync one, errors in included templates are thrown from Nunjucks' own task queue.
     environmentFor(source).render(ENTRY_TEMPLATE, context, (err, html) => {
@@ -37,4 +36,6 @@ port.on('message', ({ source, context }: RenderJob) => {
   }
 });
 
-port.postMessage('ready');
+// The server is gone.
+process.on('disconnect', () => process.exit());
+send({ type: 'ready' });
