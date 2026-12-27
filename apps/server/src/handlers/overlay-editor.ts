@@ -17,6 +17,7 @@ import {
   type PreviewResult,
   type StyleEditorData,
   renderPreview,
+  requireAttachableStyle,
 } from '../entities/overlays/editor-api.js';
 import type { PreviewInput } from '../entities/overlays/previews.js';
 import { pathFrom, serveData, serveFile } from './overlays.js';
@@ -63,6 +64,7 @@ const SaveBody = z.object({
   force: z.boolean().optional(),
 });
 const RenameBody = z.object({ to: z.string() });
+const RestoreBody = z.object({ path: z.string().optional() });
 const ViewersBody = z.object({
   userIds: z.array(z.number().int()),
   groups: z.array(z.string().min(1)),
@@ -155,6 +157,23 @@ function fileRoutes(router: Router, kind: Kind, ops: FileOps, upload: RequestHan
   router.get('/:owner/:slug/raw/*path', can(kind, 'viewer'), (req, res) => {
     const store = storeOf(req);
     serveFile(req, res, (p) => ops.file(store, itemPath(req), p), pathFrom(req.params.path));
+  });
+
+  // What an agent changed, and putting back what was last saved (Docs/Specs/mcp-server.md, Saves and restore).
+  router.get('/:owner/:slug/backups', can(kind, 'owner'), async (req, res) => {
+    res.json({ changes: await storeOf(req).agentChanges(kind, itemPath(req)) });
+  });
+
+  router.post('/:owner/:slug/restore', can(kind, 'owner'), async (req, res) => {
+    const store = storeOf(req);
+    const { path } = parseBody(RestoreBody, req);
+    const item = itemPath(req);
+    const restored = await store.restore(kind, item, path);
+    res.json({
+      restored,
+      files: ops.list(store, item),
+      changes: await store.agentChanges(kind, item),
+    });
   });
 
   // Checked before the upload is parsed, so a refused upload is never read.
@@ -288,14 +307,7 @@ export function createOverlayEditorRouter({ requireUser, upload }: EditorRouterD
     const store = storeOf(req);
     const path = itemPath(req);
     const patch = parseBody(SettingsBody, req);
-    // Attaching a style needs access to it; keeping the attached one does not.
-    const style = patch.stylePath;
-    if (style && style !== store.require(path).meta.stylePath) {
-      const grants = store.getStyle(style)?.grants;
-      if (!grants || !accessOf(callerOf(req), grants)) {
-        throw new OverlayError('invalid', `Style "${style}" does not exist`);
-      }
-    }
+    requireAttachableStyle(store, callerOf(req), path, patch.stylePath);
     const meta = await store.updateSettings(path, patch);
     res.json(owned(store, meta.path, req));
   });

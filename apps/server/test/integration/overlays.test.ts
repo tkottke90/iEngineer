@@ -498,4 +498,51 @@ describe('OverlayStore (PostgreSQL)', function () {
       ).to.equal(loadDriverTagSeed());
     });
   });
+
+  it('keeps the last version a person saved through agent writes, until restore or a person saves', async () => {
+    await store.create({ slug: 'agent', name: 'Agent', owner: ME });
+    const read = (file: string) => store.require(P('agent')).files.get(file);
+    const agent = (file: string, text: string) =>
+      store.saveFile(P('agent'), file, Buffer.from(text), read(file)?.etag ?? null, 'agent');
+    const changes = async () =>
+      (await store.agentChanges('overlay', P('agent'))).map((c) => [c.path, c.created]);
+
+    const mine = read('index.njk')!.content.toString();
+    await agent('index.njk', 'one');
+    await agent('index.njk', 'two');
+    await agent('extra.css', 'a {}');
+    expect(await changes()).to.deep.equal([
+      ['extra.css', true],
+      ['index.njk', false],
+    ]);
+
+    expect(await store.restore('overlay', P('agent'))).to.have.members(['extra.css', 'index.njk']);
+    expect(read('index.njk')!.content.toString()).to.equal(mine);
+    expect(read('extra.css')).to.equal(undefined);
+    expect(await changes()).to.deep.equal([]);
+    await rejects(store.restore('overlay', P('agent'), 'index.njk'), 'not_found');
+
+    // A person's save, rename or delete settles the file.
+    await agent('index.njk', 'three');
+    await agent('style.css', 'b {}');
+    await agent('extra.css', 'c {}');
+    await store.saveFile(P('agent'), 'index.njk', Buffer.from('by hand'));
+    await store.renameFile(P('agent'), 'extra.css', 'moved.css');
+    await store.deleteFile(P('agent'), 'style.css');
+    expect(await changes()).to.deep.equal([]);
+  });
+
+  it('restores one style file and drops backups with the item', async () => {
+    await store.createStyle({ slug: 'look', name: 'Look', owner: ME });
+    const before = store.requireStyle(P('look')).files.get('style.css')!;
+    await store.saveStyleFile(P('look'), 'style.css', Buffer.from('x {}'), before.etag, 'agent');
+
+    expect(await store.restore('style', P('look'), 'style.css')).to.deep.equal(['style.css']);
+    expect(store.requireStyle(P('look')).files.get('style.css')!.etag).to.equal(before.etag);
+
+    await store.saveStyleFile(P('look'), 'style.css', Buffer.from('y {}'), before.etag, 'agent');
+    await store.deleteStyle(P('look'));
+    const left = await pool.query('SELECT count(*)::int AS n FROM overlay_style_file_backups');
+    expect(left.rows[0].n).to.equal(0);
+  });
 });

@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'faa1a14429119be4efb1dbb25c97d0ec78063f218beb8c10aa80c89fa1fda536'>;
+  StorageHashBase<'07df64839f556cfa793798ac4f2d082b3c04774b247b6d2c4ab6ad64201f1404'>;
 export type ExecutionHash =
   ExecutionHashBase<'18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d'>;
 export type ProfileHash =
@@ -473,6 +473,14 @@ export namespace Models {
     filename: FieldOutputTypes['public']['Migrations']['filename'];
     readonly [RelationKeys]?: never;
   };
+  export type public_OverlayFileBackups = {
+    content: FieldOutputTypes['public']['OverlayFileBackups']['content'];
+    createdAt: FieldOutputTypes['public']['OverlayFileBackups']['createdAt'];
+    overlayId: FieldOutputTypes['public']['OverlayFileBackups']['overlayId'];
+    path: FieldOutputTypes['public']['OverlayFileBackups']['path'];
+    overlay: public_Overlays;
+    readonly [RelationKeys]?: 'overlay';
+  };
   export type public_OverlayFiles = {
     content: FieldOutputTypes['public']['OverlayFiles']['content'];
     contentType: FieldOutputTypes['public']['OverlayFiles']['contentType'];
@@ -493,6 +501,14 @@ export namespace Models {
     overlay: public_Overlays;
     user: public_Users;
     readonly [RelationKeys]?: 'overlay' | 'user';
+  };
+  export type public_OverlayStyleFileBackups = {
+    content: FieldOutputTypes['public']['OverlayStyleFileBackups']['content'];
+    createdAt: FieldOutputTypes['public']['OverlayStyleFileBackups']['createdAt'];
+    path: FieldOutputTypes['public']['OverlayStyleFileBackups']['path'];
+    styleId: FieldOutputTypes['public']['OverlayStyleFileBackups']['styleId'];
+    style: public_OverlayStyles;
+    readonly [RelationKeys]?: 'style';
   };
   export type public_OverlayStyleFiles = {
     content: FieldOutputTypes['public']['OverlayStyleFiles']['content'];
@@ -521,11 +537,13 @@ export namespace Models {
     ownerId: FieldOutputTypes['public']['OverlayStyles']['ownerId'];
     slug: FieldOutputTypes['public']['OverlayStyles']['slug'];
     updatedAt: FieldOutputTypes['public']['OverlayStyles']['updatedAt'];
+    fileBackups: public_OverlayStyleFileBackups[];
     overlayStyleFiles: public_OverlayStyleFiles[];
     overlays: public_Overlays[];
     owner: public_Users | null;
     viewers: public_OverlayStyleViewers[];
-    readonly [RelationKeys]?: 'overlayStyleFiles' | 'overlays' | 'owner' | 'viewers';
+    readonly [RelationKeys]?:
+      'fileBackups' | 'overlayStyleFiles' | 'overlays' | 'owner' | 'viewers';
   };
   export type public_OverlayViewers = {
     groupName: FieldOutputTypes['public']['OverlayViewers']['groupName'];
@@ -548,12 +566,14 @@ export namespace Models {
     styleId: FieldOutputTypes['public']['Overlays']['styleId'];
     updatedAt: FieldOutputTypes['public']['Overlays']['updatedAt'];
     width: FieldOutputTypes['public']['Overlays']['width'];
+    fileBackups: public_OverlayFileBackups[];
     keys: public_OverlayKeys[];
     overlayFiles: public_OverlayFiles[];
     owner: public_Users | null;
     style: public_OverlayStyles | null;
     viewers: public_OverlayViewers[];
-    readonly [RelationKeys]?: 'keys' | 'overlayFiles' | 'owner' | 'style' | 'viewers';
+    readonly [RelationKeys]?:
+      'fileBackups' | 'keys' | 'overlayFiles' | 'owner' | 'style' | 'viewers';
   };
   export type public_PitStops = {
     carIdx: FieldOutputTypes['public']['PitStops']['carIdx'];
@@ -915,8 +935,10 @@ export declare const models: {
     McpTokens: Models.public_McpTokens;
     Metrics: Models.public_Metrics;
     Migrations: Models.public_Migrations;
+    OverlayFileBackups: Models.public_OverlayFileBackups;
     OverlayFiles: Models.public_OverlayFiles;
     OverlayKeys: Models.public_OverlayKeys;
+    OverlayStyleFileBackups: Models.public_OverlayStyleFileBackups;
     OverlayStyleFiles: Models.public_OverlayStyleFiles;
     OverlayStyleViewers: Models.public_OverlayStyleViewers;
     OverlayStyles: Models.public_OverlayStyles;
@@ -2033,6 +2055,57 @@ type ContractBase = Omit<
                 },
               ];
             };
+            readonly overlay_file_backups: {
+              columns: {
+                readonly content: {
+                  readonly dataType: 'pg/bytea';
+                  readonly codecId: 'pg/bytea@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly created_at: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                  readonly typeParams: { readonly precision: 6 };
+                  readonly many: false;
+                };
+                readonly overlay_id: {
+                  readonly dataType: 'pg/int8';
+                  readonly codecId: 'pg/int8@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly path: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+              };
+              primaryKey: {
+                readonly columns: readonly ['overlay_id', 'path'];
+                readonly name: 'overlay_file_backups_pkey';
+              };
+              uniques: readonly [];
+              indexes: readonly [];
+              foreignKeys: readonly [
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'overlay_file_backups';
+                    readonly columns: readonly ['overlay_id'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'overlays';
+                    readonly columns: readonly ['id'];
+                  };
+                  readonly name: 'overlay_file_backups_overlay_id_fkey';
+                },
+              ];
+            };
             readonly overlay_files: {
               columns: {
                 readonly content: {
@@ -2189,6 +2262,57 @@ type ContractBase = Omit<
                     readonly columns: readonly ['id'];
                   };
                   readonly name: 'overlay_keys_user_id_fkey';
+                },
+              ];
+            };
+            readonly overlay_style_file_backups: {
+              columns: {
+                readonly content: {
+                  readonly dataType: 'pg/bytea';
+                  readonly codecId: 'pg/bytea@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly created_at: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                  readonly typeParams: { readonly precision: 6 };
+                  readonly many: false;
+                };
+                readonly path: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly style_id: {
+                  readonly dataType: 'pg/int8';
+                  readonly codecId: 'pg/int8@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+              };
+              primaryKey: {
+                readonly columns: readonly ['style_id', 'path'];
+                readonly name: 'overlay_style_file_backups_pkey';
+              };
+              uniques: readonly [];
+              indexes: readonly [];
+              foreignKeys: readonly [
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'overlay_style_file_backups';
+                    readonly columns: readonly ['style_id'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'overlay_styles';
+                    readonly columns: readonly ['id'];
+                  };
+                  readonly name: 'overlay_style_file_backups_style_id_fkey';
                 },
               ];
             };
@@ -4717,6 +4841,10 @@ type ContractBase = Omit<
       readonly model: 'McpTokens';
     };
     readonly metrics: { readonly namespace: 'public' & NamespaceId; readonly model: 'Metrics' };
+    readonly overlay_file_backups: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'OverlayFileBackups';
+    };
     readonly overlay_files: {
       readonly namespace: 'public' & NamespaceId;
       readonly model: 'OverlayFiles';
@@ -4724,6 +4852,10 @@ type ContractBase = Omit<
     readonly overlay_keys: {
       readonly namespace: 'public' & NamespaceId;
       readonly model: 'OverlayKeys';
+    };
+    readonly overlay_style_file_backups: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'OverlayStyleFileBackups';
     };
     readonly overlay_style_files: {
       readonly namespace: 'public' & NamespaceId;
@@ -5732,6 +5864,54 @@ type ContractBase = Omit<
               };
             };
           };
+          readonly OverlayFileBackups: {
+            readonly fields: {
+              readonly content: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bytea@1' };
+              };
+              readonly createdAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 6 };
+                };
+              };
+              readonly overlayId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int8@1' };
+              };
+              readonly path: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+            };
+            readonly relations: {
+              readonly overlay: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'Overlays';
+                };
+                readonly cardinality: 'N:1';
+                readonly nullable: false;
+                readonly on: {
+                  readonly localFields: readonly ['overlayId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+            };
+            readonly storage: {
+              readonly table: 'overlay_file_backups';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly content: { readonly column: 'content' };
+                readonly createdAt: { readonly column: 'created_at' };
+                readonly overlayId: { readonly column: 'overlay_id' };
+                readonly path: { readonly column: 'path' };
+              };
+            };
+          };
           readonly OverlayFiles: {
             readonly fields: {
               readonly content: {
@@ -5857,6 +6037,54 @@ type ContractBase = Omit<
                 readonly key: { readonly column: 'key' };
                 readonly overlayId: { readonly column: 'overlay_id' };
                 readonly userId: { readonly column: 'user_id' };
+              };
+            };
+          };
+          readonly OverlayStyleFileBackups: {
+            readonly fields: {
+              readonly content: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bytea@1' };
+              };
+              readonly createdAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 6 };
+                };
+              };
+              readonly path: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly styleId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int8@1' };
+              };
+            };
+            readonly relations: {
+              readonly style: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'OverlayStyles';
+                };
+                readonly cardinality: 'N:1';
+                readonly nullable: false;
+                readonly on: {
+                  readonly localFields: readonly ['styleId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+            };
+            readonly storage: {
+              readonly table: 'overlay_style_file_backups';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly content: { readonly column: 'content' };
+                readonly createdAt: { readonly column: 'created_at' };
+                readonly path: { readonly column: 'path' };
+                readonly styleId: { readonly column: 'style_id' };
               };
             };
           };
@@ -6015,6 +6243,17 @@ type ContractBase = Omit<
               };
             };
             readonly relations: {
+              readonly fileBackups: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'OverlayStyleFileBackups';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['styleId'];
+                };
+              };
               readonly overlayStyleFiles: {
                 readonly to: {
                   readonly namespace: 'public' & NamespaceId;
@@ -6186,6 +6425,17 @@ type ContractBase = Omit<
               };
             };
             readonly relations: {
+              readonly fileBackups: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'OverlayFileBackups';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['overlayId'];
+                };
+              };
               readonly keys: {
                 readonly to: {
                   readonly namespace: 'public' & NamespaceId;

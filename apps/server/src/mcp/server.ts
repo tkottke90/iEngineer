@@ -16,6 +16,7 @@ import type { OverlayStore } from '../entities/overlays/store.js';
 import { HTTPError } from '../errors/http.js';
 import { SERVER_VERSION } from '../version.js';
 import { RateLimit } from './rate-limit.js';
+import { registerWriteTools } from './write-tools.js';
 import { referenceText, TOPIC_SUMMARIES, topicsFor, type ReferenceTopic } from './reference.js';
 
 export interface McpDeps {
@@ -222,6 +223,10 @@ export function createMcpServerFactory(deps: McpDeps) {
           };
         }),
     );
+
+    if (agent.scopes.includes('overlays:write')) {
+      registerWriteTools(server, { userId: agent.userId, store: deps.store, callerOf, find, run });
+    }
 
     return server;
   };

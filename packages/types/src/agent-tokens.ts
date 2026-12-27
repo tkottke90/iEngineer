@@ -39,3 +39,19 @@ export interface AgentTokenCreated {
   token: AgentToken;
   value: string;
 }
+
+/** A file an agent changed that the owner can still put back. */
+export interface AgentChange {
+  path: string;
+  /** The agent created the file: restoring removes it. */
+  created: boolean;
+  /** When the agent first changed it, ISO 8601. */
+  at: string;
+}
+
+/** The answer of a restore: what was put back, the item's files and what can still be restored. */
+export interface Restored<File> {
+  restored: string[];
+  files: File[];
+  changes: AgentChange[];
+}

@@ -16,10 +16,20 @@ export interface StoredFile {
 export interface FileTable {
   table: 'overlay_files' | 'overlay_style_files';
   owner: 'overlay_id' | 'style_id';
+  /** Where the version a person last saved is kept while an agent's changes stand. */
+  backups: 'overlay_file_backups' | 'overlay_style_file_backups';
 }
 
-export const OVERLAY_FILES: FileTable = { table: 'overlay_files', owner: 'overlay_id' };
-export const STYLE_FILES: FileTable = { table: 'overlay_style_files', owner: 'style_id' };
+export const OVERLAY_FILES: FileTable = {
+  table: 'overlay_files',
+  owner: 'overlay_id',
+  backups: 'overlay_file_backups',
+};
+export const STYLE_FILES: FileTable = {
+  table: 'overlay_style_files',
+  owner: 'style_id',
+  backups: 'overlay_style_file_backups',
+};
 
 type Row = Record<string, unknown>;
 
@@ -106,4 +116,32 @@ export function dbError(err: unknown): OverlayError {
     'unavailable',
     `Overlay storage unavailable: ${String((err as Error)?.message ?? err)}`,
   );
+}
+
+/** Before an agent's write: keep what is there, unless an earlier write already kept a person's version. */
+export async function keepBackup(
+  c: PoolClient,
+  t: FileTable,
+  ownerId: number,
+  path: string,
+): Promise<void> {
+  await c.query(
+    `INSERT INTO ${t.backups} (${t.owner}, path, content)
+     VALUES ($1, $2, (SELECT content FROM ${t.table} WHERE ${t.owner} = $1 AND path = $2))
+     ON CONFLICT (${t.owner}, path) DO NOTHING`,
+    [ownerId, path],
+  );
+}
+
+/** A person saved, renamed or deleted the file: their choice stands, and there is nothing to put back. */
+export async function dropBackups(
+  c: PoolClient,
+  t: FileTable,
+  ownerId: number,
+  paths: string[],
+): Promise<void> {
+  await c.query(`DELETE FROM ${t.backups} WHERE ${t.owner} = $1 AND path = ANY($2::text[])`, [
+    ownerId,
+    paths,
+  ]);
 }

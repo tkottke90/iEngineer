@@ -17,6 +17,8 @@ import {
   setOverlayViewers,
   updateSettings,
   uploadFiles,
+  getAgentChanges,
+  restoreFiles,
   type SettingsPatch,
 } from '@/services/overlays.service';
 import { BundleEditor, type BundleKind } from './bundle-editor.model';
@@ -40,6 +42,8 @@ export interface EditorApi {
   renameFile: typeof renameFile;
   deleteFile: typeof deleteFile;
   uploadFiles: typeof uploadFiles;
+  getAgentChanges: typeof getAgentChanges;
+  restoreFiles: typeof restoreFiles;
   updateSettings: typeof updateSettings;
   setOverlayViewers: typeof setOverlayViewers;
 }
@@ -49,6 +53,8 @@ const SERVICE: EditorApi = {
   saveFile,
   renameFile,
   deleteFile,
+  getAgentChanges,
+  restoreFiles,
   uploadFiles,
   updateSettings,
   setOverlayViewers,
@@ -117,6 +123,8 @@ export function overlayKind(
     renameFile: (path, from, to) => api.renameFile(path, from, to),
     deleteFile: (path, file) => api.deleteFile(path, file),
     uploadFiles: (path, files) => api.uploadFiles(path, files),
+    agentChanges: (path) => api.getAgentChanges(path),
+    restore: (path, file) => api.restoreFiles(path, file),
     updateSettings: (path, patch) => api.updateSettings(path, patch),
     setViewers: (path, viewers) => api.setOverlayViewers(path, viewers),
     draftOf,

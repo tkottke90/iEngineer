@@ -65,6 +65,8 @@ function api(over: Partial<EditorApi> = {}): EditorApi {
     renameFile: vi.fn(),
     deleteFile: vi.fn(),
     uploadFiles: vi.fn().mockResolvedValue({ saved: [] }),
+    getAgentChanges: vi.fn().mockResolvedValue([]),
+    restoreFiles: vi.fn(),
     updateSettings: vi
       .fn()
       .mockImplementation(async (_slug: string, patch: Partial<OverlayMeta>) => meta(patch)),
@@ -84,7 +86,53 @@ async function loaded(over: Partial<EditorApi> = {}) {
   return { editor, stub };
 }
 
+const CHANGES = [
+  { path: 'index.njk', created: false, at: '2026-12-01T00:00:00.000Z' },
+  { path: 'style.css', created: true, at: '2026-12-01T00:00:00.000Z' },
+];
+
 describe('OverlayEditor', () => {
+  describe('agent changes', () => {
+    it('lists them on load and drops one the person saves', async () => {
+      const { editor } = await loaded({ getAgentChanges: vi.fn().mockResolvedValue(CHANGES) });
+      expect(editor.agentChanges.value).toEqual(CHANGES);
+
+      editor.edit('index.njk', 'mine');
+      await editor.save();
+
+      expect(editor.agentChanges.value.map((c) => c.path)).toEqual(['style.css']);
+    });
+
+    it('takes the restored files and discards their unsaved drafts', async () => {
+      const { editor, stub } = await loaded({
+        getAgentChanges: vi.fn().mockResolvedValue(CHANGES),
+        restoreFiles: vi.fn().mockResolvedValue({
+          restored: ['index.njk', 'style.css'],
+          files: [file('index.njk', 'before')],
+          changes: [],
+        }),
+      });
+      editor.edit('index.njk', 'unsaved');
+      editor.open('style.css');
+
+      expect(await editor.restore()).toEqual({ ok: true, value: ['index.njk', 'style.css'] });
+
+      expect(stub.restoreFiles).toHaveBeenCalledWith(mine('board'), undefined);
+      expect(editor.content('index.njk')).toBe('before');
+      expect(editor.unsavedCount.value).toBe(0);
+      expect(editor.active.value).toBe('index.njk');
+      expect(editor.agentChanges.value).toEqual([]);
+    });
+
+    it('still opens when the list cannot be read', async () => {
+      const { editor } = await loaded({
+        getAgentChanges: vi.fn().mockRejectedValue(new Error('down')),
+      });
+      expect(editor.status.value).toBe('ready');
+      expect(editor.agentChanges.value).toEqual([]);
+    });
+  });
+
   describe('load', () => {
     it('holds the settings, files and styles, with the entry open', async () => {
       const { editor } = await loaded();

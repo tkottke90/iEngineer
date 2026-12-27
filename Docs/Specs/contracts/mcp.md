@@ -31,6 +31,7 @@ A token's server has only its scopes' tools: the rest are neither listed nor cal
 | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | any                                 | `get_reference(topic)`: `fields`, `concepts`, `explorer`                                                                         |
 | `overlays:read` or `overlays:write` | the `authoring` topic, `list_items`, `get_item(kind, path)`, `read_file(kind, path, file)`, `preview(overlay, buffers?, style?)` |
+| `overlays:write`                    | `create_item(kind, slug, name, width?, height?)`, `duplicate_item(kind, path, slug, name)`, `write_file(kind, path, file, content, expectedEtag)`, `edit_file(kind, path, file, edits, expectedEtag)`, `update_settings(kind, path, …)` |
 | `live:read`                         | none yet                                                                                                                         |
 
 The reference topics are also resources, `iengineer://reference/<topic>`.
@@ -42,5 +43,9 @@ A tool answers one text block: JSON, or Markdown for `get_reference`. A failure 
 - Access is the editor's (`overlays.md`): owner and viewers, with the user's groups from their last web request. No access is "not found".
 - `get_item` returns settings, access and the file list, never viewers or contents. `read_file` returns text files only, with the `etag`.
 - `preview` renders with sample data and belongs to no user, so it never shows a live session. It answers `{ url, data: "sample", error }`; `url` needs no sign-in and lasts 10 minutes. 20 a minute a token.
-- No tool reads or resets an OBS URL key, shares or deletes.
+- No tool reads or resets an OBS URL key, shares, deletes or uploads.
+- Writes change only the user's own items, under the editor's limits and file rules; text files only. A save is on air at once.
+- `write_file` needs the file's `etag` (`null` for a new file) and `edit_file` the current one; there is no force. `edit_file` replaces passages that each occur exactly once, and saves nothing otherwise.
+- `update_settings` changes the name, and an overlay's size, `pollMs`, `live` and `stylePath` (a style the user can see). Never the slug. These changes are not kept for restore.
+- Before an agent first changes a file, the server keeps the version there (none, for a new file). Later agent writes keep that copy. A person saving, uploading, renaming or deleting the file drops it. The owner restores from the web editor (`overlays.md`, Editor API); no tool restores.
 - Each call logs the token's id, the tool and the outcome, never the token.

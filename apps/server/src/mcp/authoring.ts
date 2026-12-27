@@ -72,6 +72,11 @@ With \`live\` off the page renders once, when OBS loads it.
 Call \`preview\` with your unsaved files before anything is saved. It renders with sample data and reports template errors
 with file, line and message. Read an existing overlay with \`get_item\` and \`read_file\` to see how it is written.
 
+Saving (\`write_file\`, \`edit_file\`) needs the write scope and goes on air at once, so preview first. Pass the etag from
+\`read_file\`; a conflict means someone else saved, so read again. To experiment on an overlay that is in use, work on a
+\`duplicate_item\` copy. The owner can put back the version they last saved in the web editor. Settings changes cannot be
+restored.
+
 ## Example \`index.njk\`
 
 \`\`\`html

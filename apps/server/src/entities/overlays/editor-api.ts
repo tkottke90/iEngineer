@@ -12,7 +12,7 @@ import type {
   StyleOption,
 } from '@iracing-engineer/types';
 import { accessOf, type Caller } from './access.js';
-import { ENTRY_TEMPLATE, STYLE_ENTRY, kindOf } from './files.js';
+import { ENTRY_TEMPLATE, STYLE_ENTRY, kindOf, OverlayError } from './files.js';
 import { servedFromPreview, type PreviewInput, type PreviewStore } from './previews.js';
 import { isRenderError, type OverlayRenderer, type RenderErrorInfo } from './render.js';
 import { sampleContext } from './sample.js';
@@ -187,6 +187,19 @@ export function styleListItems(store: OverlayStore, caller: Caller): StyleListIt
       },
     ];
   });
+}
+
+/** Attaching a style needs access to it; keeping the attached one does not. */
+export function requireAttachableStyle(
+  store: OverlayStore,
+  caller: Caller,
+  overlayPath: string,
+  stylePath: string | null | undefined,
+): void {
+  if (!stylePath || stylePath === store.require(overlayPath).meta.stylePath) return;
+  const grants = store.getStyle(stylePath)?.grants;
+  if (!grants || !accessOf(caller, grants))
+    throw new OverlayError('invalid', `Style "${stylePath}" does not exist`);
 }
 
 export interface PreviewDeps {

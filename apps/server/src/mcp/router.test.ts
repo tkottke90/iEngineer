@@ -8,6 +8,7 @@ import express from 'express';
 import { TestTypes } from '../../test/helpers/test-types.js';
 import { PreviewStore } from '../entities/overlays/previews.js';
 import { OverlayRenderer } from '../entities/overlays/render.js';
+import { OverlayError } from '../entities/overlays/files.js';
 import type { OverlayStore } from '../entities/overlays/store.js';
 import { createMcpRouter } from './router.js';
 
@@ -46,7 +47,34 @@ const overlays = [
 ];
 const byPath = new Map(overlays.map((o) => [o.meta.path, o]));
 
+/** Every write the tools ask of the store, as [method, ...arguments]. */
+const writes: unknown[][] = [];
+const record =
+  (method: string) =>
+  async (...args: unknown[]) => {
+    writes.push([method, ...args]);
+    return { path: 'me/new', etag: 'next' };
+  };
+const saveFile =
+  (method: string) =>
+  async (path: string, file: string, content: Buffer, etag: string | null, by: string) => {
+    if ((byPath.get(path)?.files.get(file)?.etag ?? null) !== etag) {
+      throw new OverlayError('conflict', 'changed elsewhere');
+    }
+    writes.push([method, path, file, content.toString(), by]);
+    return { path: file, etag: 'next' };
+  };
+
 const store = {
+  saveFile: saveFile('saveFile'),
+  saveStyleFile: saveFile('saveStyleFile'),
+  userOf: (id: number) => ({ id, publicId: 'me', displayName: 'Me', groups: [] }),
+  create: record('create'),
+  createStyle: record('createStyle'),
+  duplicate: record('duplicate'),
+  duplicateStyle: record('duplicateStyle'),
+  updateSettings: record('updateSettings'),
+  updateStyle: record('updateStyle'),
   get: (path: string) => byPath.get(path),
   require: (path: string) => byPath.get(path)!,
   getStyle: () => undefined,
@@ -99,6 +127,7 @@ describe('MCP endpoint', () => {
     tokenId++;
     enabled = true;
     logged.length = 0;
+    writes.length = 0;
   });
 
   afterEach(async () => {
@@ -156,21 +185,112 @@ describe('MCP endpoint', () => {
     );
   });
 
-  it(`should offer the read tools to read and write tokens ${TestTypes.ORCHESTRATION}`, async () => {
-    for (const scope of ['overlays:read', 'overlays:write'] as const) {
+  it(`should offer each scope its own tools ${TestTypes.ORCHESTRATION}`, async () => {
+    const read = ['get_reference', 'list_items', 'get_item', 'read_file', 'preview'];
+    const write = ['create_item', 'duplicate_item', 'write_file', 'edit_file', 'update_settings'];
+    for (const [scope, expected] of [
+      ['overlays:read', read],
+      ['overlays:write', [...read, ...write]],
+    ] as const) {
       scopes = [scope];
       const client = await connect();
 
-      expect(await toolNames(client)).to.deep.equal([
-        'get_reference',
-        'list_items',
-        'get_item',
-        'read_file',
-        'preview',
-      ]);
+      expect(await toolNames(client)).to.deep.equal(expected);
       const { resources } = await client.listResources();
       expect(resources.map((r) => r.uri)).to.include('iengineer://reference/authoring');
     }
+    scopes = ['overlays:read'];
+    const reader = await connect();
+    const refused = await call(reader, 'write_file', {
+      kind: 'overlay',
+      path: 'me/mine',
+      file: 'index.njk',
+      content: 'x',
+      expectedEtag: 'etag-index.njk',
+    });
+    expect(refused.isError).to.equal(true);
+    expect(writes).to.deep.equal([]);
+  });
+
+  const target = { kind: 'overlay', path: 'me/mine', file: 'index.njk' };
+
+  it(`should write and edit its user's own files as the agent ${TestTypes.ORCHESTRATION}`, async () => {
+    scopes = ['overlays:write'];
+    const client = await connect();
+
+    await call(client, 'write_file', { ...target, content: 'new', expectedEtag: 'etag-index.njk' });
+    await call(client, 'edit_file', {
+      ...target,
+      expectedEtag: 'etag-index.njk',
+      // A `$` pattern stays as typed.
+      edits: [{ old: 'player.name', new: "player.number $& $'" }],
+    });
+
+    expect(writes).to.deep.equal([
+      ['saveFile', 'me/mine', 'index.njk', 'new', 'agent'],
+      ['saveFile', 'me/mine', 'index.njk', "<body>{{ player.number $& $' }}</body>", 'agent'],
+    ]);
+  });
+
+  it(`should save nothing for a stale etag, an ambiguous edit, a binary file or another's item ${TestTypes.ORCHESTRATION}`, async () => {
+    scopes = ['overlays:write'];
+    const client = await connect();
+    const write = { ...target, content: 'x', expectedEtag: 'etag-index.njk' };
+    const edit = (old: string, expectedEtag = 'etag-index.njk') => ({
+      ...target,
+      expectedEtag,
+      edits: [{ old, new: 'x' }],
+    });
+
+    for (const [tool, args, message] of [
+      ['write_file', { ...write, expectedEtag: 'old' }, 'changed elsewhere'],
+      ['write_file', { ...write, file: 'logo.png' }, 'Only text files'],
+      ['edit_file', edit('player', 'old'), 'Read it again'],
+      ['edit_file', edit('body'), 'exactly once'],
+      ['edit_file', edit('nowhere'), 'exactly once'],
+      ['write_file', { ...write, path: 'o/shared' }, 'owner can change it'],
+      ['write_file', { ...write, path: 'o/private' }, 'not found'],
+      ['update_settings', { kind: 'overlay', path: 'o/shared', name: 'x' }, 'owner can change it'],
+    ] as const) {
+      const result = await call(client, tool, args);
+      expect(result.isError, message).to.equal(true);
+      expect(result.text).to.contain(message);
+    }
+    expect(writes).to.deep.equal([]);
+  });
+
+  it(`should create and copy items as its user and change only the settings given ${TestTypes.ORCHESTRATION}`, async () => {
+    scopes = ['overlays:write'];
+    const client = await connect();
+
+    await call(client, 'create_item', { kind: 'overlay', slug: 'new', name: 'New' });
+    await call(client, 'duplicate_item', {
+      kind: 'overlay',
+      path: 'o/shared',
+      slug: 'copy',
+      name: 'Copy',
+    });
+    await call(client, 'update_settings', {
+      kind: 'overlay',
+      path: 'me/mine',
+      width: null,
+      pollMs: 1000,
+      slug: 'ignored',
+    });
+    const hidden = await call(client, 'duplicate_item', {
+      kind: 'overlay',
+      path: 'o/private',
+      slug: 'copy',
+      name: 'Copy',
+    });
+
+    const me = { id: ME, publicId: 'me', displayName: 'Me', groups: [] };
+    expect(writes).to.deep.equal([
+      ['create', { slug: 'new', name: 'New', width: null, height: null, owner: me }],
+      ['duplicate', 'o/shared', 'copy', 'Copy', me],
+      ['updateSettings', 'me/mine', { width: null, pollMs: 1000 }],
+    ]);
+    expect(hidden.text).to.contain('not found');
   });
 
   it(`should show a user's own and shared overlays and no one else's ${TestTypes.ORCHESTRATION}`, async () => {

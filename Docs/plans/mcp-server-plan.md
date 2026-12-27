@@ -20,7 +20,7 @@ Built.
 
 ## Stage 2: endpoint, reference and read tools
 
-Built. The Agents page already offers the write and live permissions; their tools arrive in stages 3 and 4.
+Built. The Agents page already offers the write and live permissions; their tools arrived in stage 3 (write) and arrive in stage 4 (live).
 
 1. **Check the SDK first.** Read the current `@modelcontextprotocol/sdk` (1.32 at planning) documentation for stateless Streamable HTTP and `Origin` checks, then pin it.
 2. **Endpoint** (`src/mcp/`, mounted in `createApp()` after overlays): `POST /mcp`, bearer only, off without auth. Add `mcp` to `CLIENT_ROUTES` in both `src/spa.ts` and `apps/frontend/src/app.tsx`, and to the Vite proxy.
@@ -33,6 +33,8 @@ Built. The Agents page already offers the write and live permissions; their tool
    - Tests: the design's scope matrix; another user's overlay is not found; a preview never carries live data.
 
 ## Stage 3: write tools and restore
+
+Built.
 
 1. **Migration:** `overlay_file_backups` and the same for styles (file, content or "was new", when). Additive.
 2. **Store:** an agent save writes the backup first, in the same transaction, only if none exists. A person's save, upload, rename or delete of the file drops it.

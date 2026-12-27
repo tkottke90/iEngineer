@@ -156,7 +156,7 @@ Overlays and styles are named by path, `<owner public id>/<slug>` (`Docs/Specs/o
 Each overlay and style has one owner and may be shared with users and OIDC groups as viewers (`Docs/Specs/overlay-ownership.md`). The caller's role comes from their user id and their token's current `groups`:
 
 - **Viewer** (the owner too): `GET /:owner/:slug`, `GET …/files`, `GET …/raw/<path>`, `POST …/preview`, `POST …/duplicate` (the copy belongs to the caller, with no viewers), `PUT …/url` and `POST …/url/reset` (the caller's own URL).
-- **Owner only**: `PATCH /:owner/:slug`, `DELETE /:owner/:slug`, the file `PUT`, `PATCH`, `DELETE` and upload, `PUT …/viewers`. A viewer gets `403 forbidden`; an upload is refused before it is parsed.
+- **Owner only**: `PATCH /:owner/:slug`, `DELETE /:owner/:slug`, the file `PUT`, `PATCH`, `DELETE` and upload, `PUT …/viewers`, `GET …/backups`, `POST …/restore`. A viewer gets `403 forbidden`; an upload is refused before it is parsed.
 - **No access**: `404 not_found`, the same answer as an unknown path. `GET /` lists only what the caller owns or views.
 - Every meta (`OverlayMeta`, `StyleMeta`) and list item carries `owner: { id, displayName } | null` and the caller's `access: 'owner' | 'viewer'`; the owner's meta also carries `viewers: { users: [{ id, displayName }], groups }`.
 - Attaching a style (`PATCH { stylePath }`) needs viewer access to it (else `400 invalid`, as for a missing style); keeping the attached one does not. The overlay editor's `styles` are the styles the caller can view, plus the attached one (`access: null` when the caller cannot view it). A style's `overlays` (preview targets) and a list item's `usedBy` hold only overlays the caller can see; a refused style delete names those and counts the rest.
@@ -184,6 +184,8 @@ Each overlay and style has one owner and may be shared with users and OIDC group
 | `POST /:owner/:slug/url/reset` |  | the same, with a new key: the caller's old URL stops working |
 | `GET /:owner/:slug/raw/<path>` |  | the saved file's bytes and content type (never a template), for the editor's own views |
 | `PUT /:owner/:slug/viewers` | `{ userIds: number[], groups: string[] }` | `200 OverlayMeta` with `viewers`; replaces the set. `400 invalid` for an unknown user, the owner's own id, or an added group the owner is not in (a group already shared may stay) |
+
+`GET /:owner/:slug/backups` answers `{ changes: [{ path, created, at }] }`, the files an agent changed (`mcp.md`). `POST /:owner/:slug/restore` takes `{ path? }` (one file, else all), puts back the version a person last saved, removes a file the agent created, and answers `{ restored: string[], files, changes }`; `404 not_found` when the named file has nothing to restore.
 
 `/api/v1/styles` has the same routes for styles (without `/url`, `/_data` and `/metrics`): `GET /` answers `{ styles: StyleListItem[] }`, `POST /` takes `{ slug, name }`, `GET /:owner/:slug` answers `{ meta, files, overlays: PreviewTarget[] }` (overlays using the style first, each with its `path`), `PATCH /:owner/:slug` takes `{ slug?, name? }`, `GET …/raw/<path>` serves a saved file, and `POST /:owner/:slug/preview` takes `{ overlay: <overlay path>, buffers, previewId? }` and renders the style's unsaved buffers on that overlay. Style files are CSS and assets only, and a style in use cannot be deleted (`409 in_use`).
 

@@ -56,12 +56,20 @@
       "model": "Metrics",
       "namespace": "public"
     },
+    "overlay_file_backups": {
+      "model": "OverlayFileBackups",
+      "namespace": "public"
+    },
     "overlay_files": {
       "model": "OverlayFiles",
       "namespace": "public"
     },
     "overlay_keys": {
       "model": "OverlayKeys",
+      "namespace": "public"
+    },
+    "overlay_style_file_backups": {
+      "model": "OverlayStyleFileBackups",
       "namespace": "public"
     },
     "overlay_style_files": {
@@ -1718,6 +1726,77 @@
               "table": "_migrations"
             }
           },
+          "OverlayFileBackups": {
+            "fields": {
+              "content": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/bytea@1",
+                  "kind": "scalar"
+                }
+              },
+              "createdAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 6
+                  }
+                }
+              },
+              "overlayId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int8@1",
+                  "kind": "scalar"
+                }
+              },
+              "path": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {
+              "overlay": {
+                "cardinality": "N:1",
+                "nullable": false,
+                "on": {
+                  "localFields": [
+                    "overlayId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "Overlays",
+                  "namespace": "public"
+                }
+              }
+            },
+            "storage": {
+              "fields": {
+                "content": {
+                  "column": "content"
+                },
+                "createdAt": {
+                  "column": "created_at"
+                },
+                "overlayId": {
+                  "column": "overlay_id"
+                },
+                "path": {
+                  "column": "path"
+                }
+              },
+              "namespaceId": "public",
+              "table": "overlay_file_backups"
+            }
+          },
           "OverlayFiles": {
             "fields": {
               "content": {
@@ -1914,6 +1993,77 @@
               },
               "namespaceId": "public",
               "table": "overlay_keys"
+            }
+          },
+          "OverlayStyleFileBackups": {
+            "fields": {
+              "content": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/bytea@1",
+                  "kind": "scalar"
+                }
+              },
+              "createdAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 6
+                  }
+                }
+              },
+              "path": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "styleId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int8@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {
+              "style": {
+                "cardinality": "N:1",
+                "nullable": false,
+                "on": {
+                  "localFields": [
+                    "styleId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "OverlayStyles",
+                  "namespace": "public"
+                }
+              }
+            },
+            "storage": {
+              "fields": {
+                "content": {
+                  "column": "content"
+                },
+                "createdAt": {
+                  "column": "created_at"
+                },
+                "path": {
+                  "column": "path"
+                },
+                "styleId": {
+                  "column": "style_id"
+                }
+              },
+              "namespaceId": "public",
+              "table": "overlay_style_file_backups"
             }
           },
           "OverlayStyleFiles": {
@@ -2153,6 +2303,21 @@
               }
             },
             "relations": {
+              "fileBackups": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "styleId"
+                  ]
+                },
+                "to": {
+                  "model": "OverlayStyleFileBackups",
+                  "namespace": "public"
+                }
+              },
               "overlayStyleFiles": {
                 "cardinality": "1:N",
                 "on": {
@@ -2411,6 +2576,21 @@
               }
             },
             "relations": {
+              "fileBackups": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "overlayId"
+                  ]
+                },
+                "to": {
+                  "model": "OverlayFileBackups",
+                  "namespace": "public"
+                }
+              },
               "keys": {
                 "cardinality": "1:N",
                 "on": {
@@ -6855,6 +7035,69 @@
               },
               "uniques": []
             },
+            "overlay_file_backups": {
+              "columns": {
+                "content": {
+                  "codecId": "pg/bytea@1",
+                  "dataType": "pg/bytea",
+                  "nullable": true
+                },
+                "created_at": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 6
+                  }
+                },
+                "overlay_id": {
+                  "codecId": "pg/int8@1",
+                  "dataType": "pg/int8",
+                  "nullable": false
+                },
+                "path": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                }
+              },
+              "foreignKeys": [
+                {
+                  "index": {
+                    "primaryKey": true
+                  },
+                  "name": "overlay_file_backups_overlay_id_fkey",
+                  "onDelete": "cascade",
+                  "source": {
+                    "columns": [
+                      "overlay_id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "overlay_file_backups"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "overlays"
+                  }
+                }
+              ],
+              "indexes": [],
+              "primaryKey": {
+                "columns": [
+                  "overlay_id",
+                  "path"
+                ],
+                "name": "overlay_file_backups_pkey"
+              },
+              "uniques": []
+            },
             "overlay_files": {
               "checks": [
                 {
@@ -7061,6 +7304,69 @@
                   "name": "overlay_keys_overlay_user_key"
                 }
               ]
+            },
+            "overlay_style_file_backups": {
+              "columns": {
+                "content": {
+                  "codecId": "pg/bytea@1",
+                  "dataType": "pg/bytea",
+                  "nullable": true
+                },
+                "created_at": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 6
+                  }
+                },
+                "path": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "style_id": {
+                  "codecId": "pg/int8@1",
+                  "dataType": "pg/int8",
+                  "nullable": false
+                }
+              },
+              "foreignKeys": [
+                {
+                  "index": {
+                    "primaryKey": true
+                  },
+                  "name": "overlay_style_file_backups_style_id_fkey",
+                  "onDelete": "cascade",
+                  "source": {
+                    "columns": [
+                      "style_id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "overlay_style_file_backups"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "overlay_styles"
+                  }
+                }
+              ],
+              "indexes": [],
+              "primaryKey": {
+                "columns": [
+                  "style_id",
+                  "path"
+                ],
+                "name": "overlay_style_file_backups_pkey"
+              },
+              "uniques": []
             },
             "overlay_style_files": {
               "checks": [
@@ -9960,7 +10266,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "faa1a14429119be4efb1dbb25c97d0ec78063f218beb8c10aa80c89fa1fda536"
+    "storageHash": "07df64839f556cfa793798ac4f2d082b3c04774b247b6d2c4ab6ad64201f1404"
   },
   "execution": {
     "executionHash": "18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d",

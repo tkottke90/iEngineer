@@ -3,6 +3,8 @@ import type {
   StyleEditorData,
   StyleListItem,
   StyleMeta,
+  AgentChange,
+  Restored,
 } from '@iracing-engineer/types';
 import { apiUpload } from './api';
 import {
@@ -118,4 +120,21 @@ export function uploadStyleFiles(
   for (const file of files) form.append('file', file, file.name);
   if (dir) form.append('dir', dir);
   return upload(`${stylePath(slug)}/files`, form);
+}
+
+/** The files an agent changed that can still be restored (the owner only). */
+export async function getStyleAgentChanges(
+  slug: string,
+  send: Requester = request,
+): Promise<AgentChange[]> {
+  return (await send<{ changes: AgentChange[] }>('GET', `${stylePath(slug)}/backups`)).changes;
+}
+
+/** Puts back what was last saved by hand: one file, or every file an agent changed. */
+export function restoreStyleFiles(
+  slug: string,
+  path?: string,
+  send: Requester = request,
+): Promise<Restored<EditorFile>> {
+  return send<Restored<EditorFile>>('POST', `${stylePath(slug)}/restore`, path ? { path } : {});
 }

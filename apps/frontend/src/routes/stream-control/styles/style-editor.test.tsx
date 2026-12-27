@@ -21,6 +21,8 @@ vi.mock('@/services/styles.service', () => ({
   renameStyleFile: vi.fn(),
   deleteStyleFile: vi.fn(),
   uploadStyleFiles: vi.fn(),
+  getStyleAgentChanges: vi.fn(async () => []),
+  restoreStyleFiles: vi.fn(),
   setStyleViewers: vi.fn(),
   styleFileUrl: (path: string, file: string) => `/api/v1/styles/${path}/raw/${file}`,
 }));
@@ -176,6 +178,27 @@ describe('StyleEditorPage', () => {
       el.dispatchEvent(new Event('input', { bubbles: true }));
     });
   };
+
+  it('offers to restore what an agent changed, and does so after asking', async () => {
+    api.getStyleAgentChanges.mockResolvedValue([
+      { path: 'style.css', created: false, at: '2026-12-01T00:00:00.000Z' },
+    ]);
+    api.restoreStyleFiles.mockResolvedValue({
+      restored: ['style.css'],
+      files: [file('style.css', 'body { color: red }')],
+      changes: [],
+    });
+    await mount();
+    const panel = () => host.querySelector('section[aria-label="Agent changes"]');
+
+    await press(panel()?.querySelector<HTMLButtonElement>('[aria-label="Restore style.css"]'));
+    expect(api.restoreStyleFiles).not.toHaveBeenCalled();
+    await press(button(dialog()!, 'Restore'));
+
+    expect(api.restoreStyleFiles).toHaveBeenCalledWith(mine('hex'), 'style.css');
+    expect(code().value).toBe('body { color: red }');
+    expect(panel()).toBeNull();
+  });
 
   describe('loading', () => {
     it('shows the style name as the back link to the list', async () => {

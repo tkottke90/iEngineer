@@ -1,4 +1,4 @@
-import type { EditorFile, Ownership } from '@iracing-engineer/types';
+import type { EditorFile, Ownership, AgentChange, Restored } from '@iracing-engineer/types';
 import { batch, computed, signal, type ReadonlySignal, type Signal } from '@preact/signals';
 import { ApiError } from '@/services/api';
 import type { FileSave, ViewerSet } from '@/services/overlays.service';
@@ -37,6 +37,8 @@ export interface BundleKind<Meta, Draft, Patch, Data extends BundleData<Meta>> {
   deleteFile(path: string, file: string): Promise<EditorFile[]>;
   uploadFiles(path: string, files: File[]): Promise<unknown>;
   updateSettings(path: string, patch: Patch): Promise<Meta>;
+  agentChanges(path: string): Promise<AgentChange[]>;
+  restore(path: string, file?: string): Promise<Restored<EditorFile>>;
   setViewers(path: string, viewers: ViewerSet): Promise<Meta>;
   draftOf(meta: Meta): Draft;
   /** The draft's fields that differ from the saved settings. */
@@ -60,6 +62,9 @@ export interface FileBundle {
   readonly drafts: ReadonlySignal<Record<string, string>>;
   /** Shared with the caller as a viewer: files open, nothing changes (Docs/Specs/overlay-ownership.md §3). */
   readonly readOnly: ReadonlySignal<boolean>;
+  /** Files an agent changed that the owner can restore (Docs/Specs/mcp-server.md, Saves and restore). */
+  readonly agentChanges: ReadonlySignal<AgentChange[]>;
+  restore(path?: string): Promise<Outcome<string[]>>;
   file(path: string): EditorFile | undefined;
   content(path: string): string;
   buffers(): Record<string, string>;
@@ -105,6 +110,7 @@ export class BundleEditor<
   readonly #drafts = signal<Record<string, string>>({});
   readonly #newPaths = signal<ReadonlySet<string>>(new Set());
   readonly #active: Signal<string>;
+  readonly #agentChanges = signal<AgentChange[]>([]);
 
   /** Paths with unsaved content: new files, and files whose draft differs from what was saved. */
   readonly unsavedFiles: ReadonlySignal<string[]> = computed(() => {
@@ -164,6 +170,9 @@ export class BundleEditor<
   get files(): ReadonlySignal<EditorFile[]> {
     return this.#files;
   }
+  get agentChanges(): ReadonlySignal<AgentChange[]> {
+    return this.#agentChanges;
+  }
   get active(): ReadonlySignal<string> {
     return this.#active;
   }
@@ -180,12 +189,50 @@ export class BundleEditor<
     this.#status.value = 'loading';
     try {
       this.#accept(await this.kind.load(this.#path));
+      await this.#loadAgentChanges();
     } catch (error) {
       batch(() => {
         this.#status.value =
           error instanceof ApiError && error.status === 404 ? 'missing' : 'error';
         this.#error.value = overlayError(error, this.kind.noun);
       });
+    }
+  }
+
+  /** The editor works without this list, so failing to read it only hides Restore. */
+  async #loadAgentChanges(): Promise<void> {
+    this.#agentChanges.value = [];
+    if (this.readOnly.peek()) return;
+    try {
+      this.#agentChanges.value = await this.kind.agentChanges(this.#path);
+    } catch {
+      return;
+    }
+  }
+
+  /** The person saved, renamed or deleted these: the server holds nothing to restore for them. */
+  #settled(...paths: string[]): void {
+    this.#agentChanges.value = this.#agentChanges.peek().filter((c) => !paths.includes(c.path));
+  }
+
+  /** Puts back one file an agent changed, or all of them; their unsaved drafts go (the page asked first). */
+  async restore(path?: string): Promise<Outcome<string[]>> {
+    try {
+      const answer = await this.kind.restore(this.#path, path);
+      const gone = new Set(answer.restored);
+      batch(() => {
+        const fresh = new Set([...this.#newPaths.peek()].filter((p) => !gone.has(p)));
+        this.#newPaths.value = fresh;
+        this.#files.value = this.#withNewFiles(answer.files);
+        const drafts = { ...this.#drafts.peek() };
+        for (const p of gone) delete drafts[p];
+        this.#drafts.value = drafts;
+        this.#agentChanges.value = answer.changes;
+        if (!this.file(this.#active.peek())) this.#active.value = this.kind.entry;
+      });
+      return { ok: true, value: answer.restored };
+    } catch (error) {
+      return { ok: false, message: overlayError(error, this.kind.noun) };
     }
   }
 
@@ -323,6 +370,7 @@ export class BundleEditor<
   /** A file the server took: its saved version replaces the old one and the draft goes. */
   #settle(path: string, saved: EditorFile): void {
     batch(() => {
+      this.#settled(path);
       this.#files.value = this.#files.peek().map((f) => (f.path === path ? saved : f));
       const drafts = { ...this.#drafts.peek() };
       delete drafts[path];
@@ -351,6 +399,7 @@ export class BundleEditor<
       }
     }
     batch(() => {
+      this.#settled(from, to);
       this.#files.value = files;
       const drafts = { ...this.#drafts.peek() };
       if (from in drafts) {
@@ -380,6 +429,7 @@ export class BundleEditor<
       }
     }
     batch(() => {
+      this.#settled(path);
       this.#files.value = files;
       const drafts = { ...this.#drafts.peek() };
       delete drafts[path];
@@ -400,6 +450,7 @@ export class BundleEditor<
       const data = await this.kind.load(this.#path);
       const uploaded = new Set(files.map((f) => f.name));
       batch(() => {
+        this.#settled(...uploaded);
         const fresh = new Set([...this.#newPaths.peek()].filter((p) => !uploaded.has(p)));
         this.#newPaths.value = fresh;
         this.#files.value = this.#withNewFiles(data.files);
