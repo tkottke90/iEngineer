@@ -58,9 +58,7 @@ export class SessionEventProcessor {
       lapsRemaining: sameSession ? existing.lapsRemaining : null,
       timeRemaining: sameSession ? existing.timeRemaining : null,
       flags: sameSession ? existing.flags : 0,
-      weather: sameSession
-        ? existing.weather
-        : { tempCelsius: 0, humidity: 0, windSpeedMs: 0, skies: 'Clear' },
+      weather: sameSession ? existing.weather : null,
       sessionStartWallClock: sameSession ? existing.sessionStartWallClock : event.ts,
       playerCarIdx,
     });

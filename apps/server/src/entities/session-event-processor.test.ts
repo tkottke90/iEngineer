@@ -151,7 +151,7 @@ describe('SessionEventProcessor', () => {
       lapsRemaining: null,
       timeRemaining: null,
       flags: 0,
-      weather: { tempCelsius: 0, humidity: 0, windSpeedMs: 0, skies: 'Clear' },
+      weather: null,
       sessionStartWallClock: 1719619200000,
       playerCarIdx: 3,
     });

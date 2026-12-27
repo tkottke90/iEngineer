@@ -48,7 +48,8 @@ export interface SessionState {
   lapsRemaining: number | null;
   timeRemaining: number | null;
   flags: number;
-  weather: WeatherState;
+  /** Null until the field client's telemetry reports it. */
+  weather: WeatherState | null;
   sessionStartWallClock: number;
   /** The player's CarIdx (hero), null when spectating / no session. */
   playerCarIdx: number | null;

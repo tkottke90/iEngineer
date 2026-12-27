@@ -78,6 +78,10 @@ export function toLiveFrame(raw: RawFrame, receivedAt = Date.now()): LiveFrame {
     playerCarTowTime: num(raw.PlayerCarTowTime),
     carIdxLapDistPct: numArray(raw.CarIdxLapDistPct),
     carIdxTrackSurface: numArray(raw.CarIdxTrackSurface),
+    airTemp: num(raw.AirTemp),
+    relativeHumidity: num(raw.RelativeHumidity),
+    windVel: num(raw.WindVel),
+    skies: num(raw.Skies),
   };
 }
 
