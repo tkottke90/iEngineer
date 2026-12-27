@@ -1,5 +1,6 @@
 import { expect } from 'chai';
 import { TestTypes } from '../../../test/helpers/test-types.js';
+import { RENDER_LIMITS, RenderWorker } from './render-worker-host.js';
 import { OverlayRenderer, sourceFrom } from './render.js';
 import { sampleContext } from './sample.js';
 
@@ -103,5 +104,68 @@ describe('template sandbox', () => {
     const out = await render(template, { 'p.njk': '{% macro greet() %}hi{% endmacro %}' });
 
     expect(out).to.equal('a,b 2 ABC 1.50 1 x11 oe*2 01 hihi true true 1.2 1+2=3');
+  });
+});
+
+describe('render limits', () => {
+  const limits = { ...RENDER_LIMITS, timeoutMs: 500, maxHeapMb: 32 };
+  const renderer = new OverlayRenderer(new RenderWorker(limits));
+  const failureOf = (template: string) =>
+    renderer.render(sourceOf({ 'index.njk': template }), ctx).then(
+      () => 'rendered',
+      (err: Error) => err.message,
+    );
+
+  const RUNAWAYS: Record<string, [string, RegExp]> = {
+    'nested loops': [
+      '{% for i in range(100000) %}{% for j in range(100000) %}{% endfor %}{% endfor %}',
+      /too long/,
+    ],
+    'a huge range': ['{% for i in range(1000000000) %}{% endfor %}', /too long|too much memory/],
+    'too much data': [
+      '{% set a = [] %}{% for i in range(1000) %}{% set a = a.concat(range(100000)) %}{% endfor %}',
+      /too long|too much memory/,
+    ],
+  };
+
+  for (const [what, [template, message]] of Object.entries(RUNAWAYS)) {
+    it(`should stop ${what} and render the next page ${TestTypes.ORCHESTRATION}`, async function () {
+      this.timeout(20_000);
+
+      expect(await failureOf(template)).to.match(message);
+      expect(await renderer.render(sourceOf({ 'index.njk': 'ok' }), ctx)).to.equal('ok');
+    });
+  }
+
+  it(`should keep the event loop free while a template runs ${TestTypes.ORCHESTRATION}`, async function () {
+    this.timeout(20_000);
+    let ticks = 0;
+    const timer = setInterval(() => ticks++, 20);
+
+    await failureOf(RUNAWAYS['nested loops'][0]);
+    clearInterval(timer);
+
+    expect(ticks).to.be.greaterThan(10);
+  });
+
+  it(`should refuse a page over the size limit ${TestTypes.ORCHESTRATION}`, async function () {
+    this.timeout(20_000);
+    const small = new OverlayRenderer(new RenderWorker({ ...RENDER_LIMITS, maxOutputChars: 10 }));
+
+    const error = await small
+      .render(sourceOf({ 'index.njk': '{{ "x".repeat(11) }}' }), ctx)
+      .catch((err: Error) => err);
+
+    expect(error).to.be.an('error').with.property('message', 'the page is too large');
+  });
+
+  it(`should refuse jobs past the queue limit ${TestTypes.ORCHESTRATION}`, async function () {
+    this.timeout(20_000);
+    const one = new OverlayRenderer(new RenderWorker({ ...RENDER_LIMITS, maxPending: 1 }));
+    const source = sourceOf({ 'index.njk': 'ok' });
+
+    const results = await Promise.allSettled([one.render(source, ctx), one.render(source, ctx)]);
+
+    expect(results.map((r) => r.status)).to.deep.equal(['fulfilled', 'rejected']);
   });
 });

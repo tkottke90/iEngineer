@@ -197,7 +197,7 @@ Each overlay and style has one owner and may be shared with users and OIDC group
 
 ## What a template may reach
 
-A template reads the data it is given: an object's own keys, and the methods of strings, numbers and arrays. Inherited members (`constructor`, `__proto__`, `toString` on an object) are empty. Variable, macro, import and test names must be plain identifiers (`invalid name`).
+A template reads the data it is given: an object's own keys, and the methods of strings, numbers and arrays. Inherited members (`constructor`, `__proto__`, `toString` on an object) are empty. Variable, macro, import and test names must be plain identifiers (`invalid name`). On the server a render has 1 s, a 128 MB heap and a 5 MB page; past that it is a render error.
 
 ## Template filters
 

@@ -38,7 +38,7 @@ The feature has failed if any of these happen:
 
 Nunjucks is not a sandbox: a template could run JavaScript on the server, through inherited members or through names pasted into the compiled code. MCP would have handed that to tokens and to LLMs. Fixed ahead of this work (`apps/server/src/entities/overlays/sandbox.ts`, `overlays.md` §10); this design depends on it staying.
 
-Still open: nothing limits how long or how much a template renders, so a token with preview can stall the server.
+Server renders also run in a worker thread with time and memory limits (`overlays.md` §10), so a looping template fails alone; one huge allocation can still abort the server (`overlays.md` §10). Renders queue behind one another, so the agent's previews need a rate limit of their own.
 
 ## Open: scripts in overlays can act as the user
 
