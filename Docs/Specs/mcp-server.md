@@ -36,9 +36,9 @@ The feature has failed if any of these happen:
 
 ## Prerequisite: templates must not run server code
 
-**This must be fixed before any of this ships.** Overlay templates are rendered with unsandboxed Nunjucks, and a template can run JavaScript on the server: `{{ range.constructor("return process.version")() }}` works with the version in use (3.2.4). It reaches the process's environment and everything the server can. Any signed-in user can do this today through the editor's preview. MCP would hand the same to tokens and to LLMs, which breaks goal 4.
+Nunjucks is not a sandbox: a template could run JavaScript on the server, through inherited members or through names pasted into the compiled code. MCP would have handed that to tokens and to LLMs. Fixed ahead of this work (`apps/server/src/entities/overlays/sandbox.ts`, `overlays.md` §10); this design depends on it staying.
 
-The fix is its own change, ahead of this work: block template access to `constructor`, `prototype` and `__proto__` (or replace the renderer), with tests for the known escapes. `overlays.md` §10 and the comment in `render.ts` say templates cannot reach server objects; both are wrong until then.
+Still open: nothing limits how long or how much a template renders, so a token with preview can stall the server.
 
 ## Open: scripts in overlays can act as the user
 
@@ -46,11 +46,11 @@ Overlay and preview pages are served from the server's own origin, and their CSP
 
 ## Approaches
 
-| | What it is | Trade-off |
-| --- | --- | --- |
+|                | What it is                                         | Trade-off                                                                                                            |
+| -------------- | -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | **A (chosen)** | MCP endpoint in the server, with scoped API tokens | Least to build and easy to revoke. A long-lived secret sits in a config file, and OAuth-only clients cannot connect. |
-| B | The same endpoint with OAuth login | Nothing to paste. Needs an authorization server: the server is only an OIDC client today. |
-| C | A separate local MCP program calling the REST API | Users must install it, claude.ai cannot use it, and the API would still need token auth. |
+| B              | The same endpoint with OAuth login                 | Nothing to paste. Needs an authorization server: the server is only an OIDC client today.                            |
+| C              | A separate local MCP program calling the REST API  | Users must install it, claude.ai cannot use it, and the API would still need token auth.                             |
 
 A was picked by the owner. A client secret used to fetch tokens (client credentials) was dropped: Claude's connectors do not support it.
 
@@ -74,11 +74,11 @@ A was picked by the owner. A client secret used to fetch tokens (client credenti
 
 ## Scopes
 
-| Scope | Allows | Default |
-| --- | --- | --- |
-| `overlays:read` | Read and preview overlays and styles the user can see | on |
-| `overlays:write` | Create and change the user's own overlays and styles. Includes read. | off |
-| `live:read` | The user's live session and its events | off |
+| Scope            | Allows                                                               | Default |
+| ---------------- | -------------------------------------------------------------------- | ------- |
+| `overlays:read`  | Read and preview overlays and styles the user can see                | on      |
+| `overlays:write` | Create and change the user's own overlays and styles. Includes read. | off     |
+| `live:read`      | The user's live session and its events                               | off     |
 
 `tools/list` returns only the tools of the token's scopes, and `tools/call` checks the scope again.
 
@@ -92,20 +92,20 @@ A was picked by the owner. A client secret used to fetch tokens (client credenti
 
 Names are indicative.
 
-| Scope | Tool | Does |
-| --- | --- | --- |
-| any | `get_reference(topic)` | See Reference |
-| read | `list_items` | Overlays and styles, with the user's access to each |
-| read | `get_item` | Settings and the file list |
-| read | `read_file` | One text file, with its etag. Binary files are not returned. |
-| read | `preview` | Renders unsaved buffers with sample data; returns template errors (file, line, message) and the preview address |
-| write | `create_item` | A new overlay or style |
-| write | `duplicate_item` | A copy to work on, safe from the live one |
-| write | `write_file` | A whole text file, with `expectedEtag` |
-| write | `edit_file` | Text replacements, with `expectedEtag` (**call**: saves tokens) |
-| write | `update_settings` | Name, size, poll rate, live, attached style. Not the slug. |
-| live | `get_live(sections)` | See Live data |
-| live | `wait_for_events(cursor, types?, seconds)` | See Events |
+| Scope | Tool                                       | Does                                                                                                            |
+| ----- | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| any   | `get_reference(topic)`                     | See Reference                                                                                                   |
+| read  | `list_items`                               | Overlays and styles, with the user's access to each                                                             |
+| read  | `get_item`                                 | Settings and the file list                                                                                      |
+| read  | `read_file`                                | One text file, with its etag. Binary files are not returned.                                                    |
+| read  | `preview`                                  | Renders unsaved buffers with sample data; returns template errors (file, line, message) and the preview address |
+| write | `create_item`                              | A new overlay or style                                                                                          |
+| write | `duplicate_item`                           | A copy to work on, safe from the live one                                                                       |
+| write | `write_file`                               | A whole text file, with `expectedEtag`                                                                          |
+| write | `edit_file`                                | Text replacements, with `expectedEtag` (**call**: saves tokens)                                                 |
+| write | `update_settings`                          | Name, size, poll rate, live, attached style. Not the slug.                                                      |
+| live  | `get_live(sections)`                       | See Live data                                                                                                   |
+| live  | `wait_for_events(cursor, types?, seconds)` | See Events                                                                                                      |
 
 - An agent cannot force a save. A stale `expectedEtag` is a conflict, and the agent reads again.
 - Text files only; no uploads (**call**).
@@ -150,13 +150,13 @@ The write tool descriptions tell the agent that saving goes on air and to previe
 
 `get_reference` serves what a user reads at `/data-explorer/reference`, from the same catalogue in `packages/types`, so they cannot differ. Also as MCP resources.
 
-| Topic | Content | Offered with |
-| --- | --- | --- |
-| fields | Overlay fields, their meanings and units | any scope |
-| concepts | The rules behind the numbers (no data vs 0, car data, stints…) | any scope |
-| explorer | Sources and fields behind metrics | any scope |
-| authoring | Template syntax, filters, charts, the page API, styles, a worked example | read |
-| live | The live sections and event types | live |
+| Topic     | Content                                                                  | Offered with |
+| --------- | ------------------------------------------------------------------------ | ------------ |
+| fields    | Overlay fields, their meanings and units                                 | any scope    |
+| concepts  | The rules behind the numbers (no data vs 0, car data, stints…)           | any scope    |
+| explorer  | Sources and fields behind metrics                                        | any scope    |
+| authoring | Template syntax, filters, charts, the page API, styles, a worked example | read         |
+| live      | The live sections and event types                                        | live         |
 
 **authoring** is new writing (**call**). The field list alone does not teach anyone to write an overlay. It is checked against the code where possible (filter and chart names).
 

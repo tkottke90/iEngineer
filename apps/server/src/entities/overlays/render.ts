@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import type { OverlayContext, RenderErrorInfo } from '@iracing-engineer/types';
 import { registerFilters } from './browser/filters.js';
 import { ENTRY_TEMPLATE, isTemplate } from './files.js';
+import { hardenEnvironment } from './sandbox.js';
 
 // Shared with the frontend's overlay editor.
 export type { RenderErrorInfo };
@@ -100,7 +101,7 @@ export function parseNunjucksError(err: unknown): RenderErrorInfo {
  * Renders overlay templates on the server and precompiles them for the
  * browser runtime. Environments and precompiled output are cached by the
  * source key, so repeated renders of an unchanged overlay don't recompile.
- * Autoescape on, no globals: templates see only the plain-data context.
+ * Autoescape on. Templates are users' text: `sandbox.ts` keeps them to the plain-data context.
  */
 export class OverlayRenderer {
   private envs = new Map<string, nunjucks.Environment>();
@@ -169,11 +170,13 @@ export class OverlayRenderer {
         return { src, path: name, noCache: false };
       },
     };
-    const env = registerFilters(
-      new nunjucks.Environment([loader as unknown as nunjucks.ILoader], {
-        autoescape: true,
-        throwOnUndefined: false,
-      }),
+    const env = hardenEnvironment(
+      registerFilters(
+        new nunjucks.Environment([loader as unknown as nunjucks.ILoader], {
+          autoescape: true,
+          throwOnUndefined: false,
+        }),
+      ),
     );
     this.remember(this.envs, source.key, env);
     return env;

@@ -195,6 +195,10 @@ Each overlay and style has one owner and may be shared with users and OIDC group
 - **Errors.** `{ message, details: { code } }`, with the status from the code: `invalid` 400, `forbidden` 403, `not_found` 404, `exists`, `conflict` and `in_use` 409, `limit` 413, `unavailable` 503 (storage not loaded yet). A body of the wrong type is `400 invalid` naming the field.
 - **Body size.** JSON bodies on these routes may be up to 10 MB.
 
+## What a template may reach
+
+A template reads the data it is given: an object's own keys, and the methods of strings, numbers and arrays. Inherited members (`constructor`, `__proto__`, `toString` on an object) are empty. Variable, macro, import and test names must be plain identifiers (`invalid name`).
+
 ## Template filters
 
 `apps/server/src/entities/overlays/browser/filters.js` is one ESM module registered on the server and served to the browser as `/o/_filters.js`, so both render the same. Display helpers only (no enum translation). Missing or invalid input renders as `—`.
