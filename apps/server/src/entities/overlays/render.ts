@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import type { OverlayContext, RenderErrorInfo } from '@iracing-engineer/types';
 import { createEnvironment, parseNunjucksError, remember } from './environment.js';
 import { ENTRY_TEMPLATE, isTemplate } from './files.js';
-import { renderProcess, type RenderProcess } from './render-process-host.js';
+import { renderPool, type RenderPool } from './render-process-host.js';
 
 // Shared with the frontend's overlay editor.
 export type { RenderErrorInfo };
@@ -82,7 +82,7 @@ export function sourceFrom(
 export class OverlayRenderer {
   private precompiled = new Map<string, string>();
 
-  constructor(private readonly child: RenderProcess = renderProcess) {}
+  constructor(private readonly pool: RenderPool = renderPool) {}
 
   /** Render the entry template. */
   async render(
@@ -98,7 +98,7 @@ export class OverlayRenderer {
         column: null,
       });
     }
-    const reply = await this.child.run({
+    const reply = await this.pool.run({
       source,
       context: { ...context, ie_chart: opts.chart },
     });

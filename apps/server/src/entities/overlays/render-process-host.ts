@@ -1,4 +1,5 @@
 import { fork, type ChildProcess } from 'node:child_process';
+import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import type { RenderErrorInfo } from '@iracing-engineer/types';
 import { ENTRY_TEMPLATE } from './files.js';
@@ -15,8 +16,12 @@ export interface RenderLimits {
   /** The child's JavaScript heap. */
   maxHeapMb: number;
   maxOutputChars: number;
+  /** Renders that run at once, each in its own child. */
+  processes: number;
   /** Jobs running or waiting; more are refused. */
   maxPending: number;
+  /** The same for one template, so reloading a slow one cannot fill the queue. */
+  maxPendingPerTemplate: number;
 }
 
 /** What the child sends. Anything else on the channel (a dev loader's own messages) is ignored. */
@@ -26,7 +31,9 @@ export const RENDER_LIMITS: RenderLimits = {
   timeoutMs: 1_000,
   maxHeapMb: 128,
   maxOutputChars: 5 * 1024 * 1024,
+  processes: Math.min(4, Math.max(2, availableParallelism() - 1)),
   maxPending: 50,
+  maxPendingPerTemplate: 10,
 };
 
 // Run from source (tsx) the child is the .ts file; built, the .js one.
@@ -42,26 +49,19 @@ const failure = (message: string): RenderReply => ({
 });
 
 /**
- * Runs template renders in one child process, one at a time. A template that loops costs its own render and not the
- * server's event loop, and one that eats memory takes down the child and not the server: V8 aborts the whole process on
- * one huge allocation, which a worker thread would share with the server. A child that overruns is killed; the next job
- * starts another. The child gets none of the server's environment, where its secrets are.
+ * One child process rendering one job at a time. A template that loops costs its own render and not the server's event
+ * loop, and one that eats memory takes down the child and not the server: V8 aborts the whole process on one huge
+ * allocation, which a worker thread would share with the server. A child that overruns is killed; the next job starts
+ * another. The child gets none of the server's environment, where its secrets are.
  */
-export class RenderProcess {
+class RenderChild {
   private child: Promise<ChildProcess> | null = null;
-  private queue: Promise<unknown> = Promise.resolve();
-  private pending = 0;
 
-  constructor(private readonly limits: RenderLimits = RENDER_LIMITS) {}
+  constructor(private readonly limits: RenderLimits) {}
 
-  run(job: RenderJob): Promise<RenderReply> {
-    if (this.pending >= this.limits.maxPending) {
-      return Promise.resolve(failure('the server is busy rendering; try again'));
-    }
-    this.pending++;
-    const result = this.queue.then(() => this.dispatch(job)).finally(() => this.pending--);
-    this.queue = result.catch(() => undefined);
-    return result;
+  /** Whether a process is up, or on its way. */
+  get started(): boolean {
+    return this.child !== null;
   }
 
   private start(): Promise<ChildProcess> {
@@ -95,7 +95,7 @@ export class RenderProcess {
     return this.child;
   }
 
-  private async dispatch(job: RenderJob): Promise<RenderReply> {
+  async render(job: RenderJob): Promise<RenderReply> {
     const child = await this.start();
     // An idle child must not keep the server alive; a busy one must.
     child.ref();
@@ -131,5 +131,69 @@ export class RenderProcess {
   }
 }
 
-/** The server's one render process. */
-export const renderProcess = new RenderProcess();
+interface Waiting {
+  job: RenderJob;
+  resolve: (reply: RenderReply) => void;
+  reject: (err: unknown) => void;
+}
+
+/**
+ * Shares renders out over a few children. A template renders in one child at a time, so a slow one holds one child
+ * however often it is asked for, and other templates go past it.
+ */
+export class RenderPool {
+  private readonly idle: RenderChild[];
+  private readonly waiting: Waiting[] = [];
+  private readonly rendering = new Set<string>();
+  /** Jobs running or waiting, by template. */
+  private readonly pending = new Map<string, number>();
+  private total = 0;
+
+  constructor(private readonly limits: RenderLimits = RENDER_LIMITS) {
+    this.idle = Array.from({ length: limits.processes }, () => new RenderChild(limits));
+  }
+
+  run(job: RenderJob): Promise<RenderReply> {
+    const { key } = job.source;
+    const ofTemplate = this.pending.get(key) ?? 0;
+    if (this.total >= this.limits.maxPending || ofTemplate >= this.limits.maxPendingPerTemplate) {
+      return Promise.resolve(failure('the server is busy rendering; try again'));
+    }
+    this.total++;
+    this.pending.set(key, ofTemplate + 1);
+    return new Promise((resolve, reject) => {
+      this.waiting.push({ job, resolve, reject });
+      this.assign();
+    });
+  }
+
+  /** Hands waiting jobs to idle children, oldest first, passing over templates already rendering. */
+  private assign(): void {
+    while (this.idle.length > 0) {
+      const next = this.waiting.findIndex((w) => !this.rendering.has(w.job.source.key));
+      if (next === -1) return;
+      const [{ job, resolve, reject }] = this.waiting.splice(next, 1);
+      // A process already up before one that has to be started.
+      const up = this.idle.findIndex((child) => child.started);
+      const [child] = this.idle.splice(Math.max(up, 0), 1);
+      this.rendering.add(job.source.key);
+      void child
+        .render(job)
+        .then(resolve, reject)
+        .finally(() => this.release(job.source.key, child));
+    }
+  }
+
+  private release(key: string, child: RenderChild): void {
+    this.idle.push(child);
+    this.rendering.delete(key);
+    this.total--;
+    const left = this.pending.get(key)! - 1;
+    if (left > 0) this.pending.set(key, left);
+    else this.pending.delete(key);
+    this.assign();
+  }
+}
+
+/** The server's one pool of render processes. */
+export const renderPool = new RenderPool();

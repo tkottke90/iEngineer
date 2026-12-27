@@ -1,6 +1,6 @@
 import { expect } from 'chai';
 import { TestTypes } from '../../../test/helpers/test-types.js';
-import { RENDER_LIMITS, RenderProcess } from './render-process-host.js';
+import { RENDER_LIMITS, RenderPool } from './render-process-host.js';
 import { OverlayRenderer, sourceFrom } from './render.js';
 import { sampleContext } from './sample.js';
 
@@ -109,7 +109,7 @@ describe('template sandbox', () => {
 
 describe('render limits', () => {
   const limits = { ...RENDER_LIMITS, timeoutMs: 500, maxHeapMb: 32 };
-  const renderer = new OverlayRenderer(new RenderProcess(limits));
+  const renderer = new OverlayRenderer(new RenderPool(limits));
   const failureOf = (template: string) =>
     renderer.render(sourceOf({ 'index.njk': template }), ctx).then(
       () => 'rendered',
@@ -139,7 +139,7 @@ describe('render limits', () => {
 
   it(`should survive one allocation too large for V8 ${TestTypes.ORCHESTRATION}`, async function () {
     this.timeout(20_000);
-    const roomy = new OverlayRenderer(new RenderProcess({ ...limits, timeoutMs: 10_000 }));
+    const roomy = new OverlayRenderer(new RenderPool({ ...limits, timeoutMs: 10_000 }));
     const bomb = sourceOf({ 'index.njk': '{% set a = "x".repeat(200000000).split("") %}' });
 
     const error = await roomy.render(bomb, ctx).catch((err: Error) => err);
@@ -161,7 +161,7 @@ describe('render limits', () => {
 
   it(`should refuse a page over the size limit ${TestTypes.ORCHESTRATION}`, async function () {
     this.timeout(20_000);
-    const small = new OverlayRenderer(new RenderProcess({ ...RENDER_LIMITS, maxOutputChars: 10 }));
+    const small = new OverlayRenderer(new RenderPool({ ...RENDER_LIMITS, maxOutputChars: 10 }));
 
     const error = await small
       .render(sourceOf({ 'index.njk': '{{ "x".repeat(11) }}' }), ctx)
@@ -172,11 +172,42 @@ describe('render limits', () => {
 
   it(`should refuse jobs past the queue limit ${TestTypes.ORCHESTRATION}`, async function () {
     this.timeout(20_000);
-    const one = new OverlayRenderer(new RenderProcess({ ...RENDER_LIMITS, maxPending: 1 }));
+    const one = new OverlayRenderer(new RenderPool({ ...RENDER_LIMITS, maxPending: 1 }));
     const source = sourceOf({ 'index.njk': 'ok' });
 
     const results = await Promise.allSettled([one.render(source, ctx), one.render(source, ctx)]);
 
     expect(results.map((r) => r.status)).to.deep.equal(['fulfilled', 'rejected']);
+  });
+
+  it(`should render other templates past a slow one, however often it is asked for ${TestTypes.ORCHESTRATION}`, async function () {
+    this.timeout(20_000);
+    const two = new OverlayRenderer(new RenderPool({ ...limits, processes: 2, timeoutMs: 3_000 }));
+    const slow = sourceOf({ 'index.njk': RUNAWAYS['nested loops'][0] });
+    const done: string[] = [];
+    const track = (name: string, render: Promise<string>) =>
+      render.catch(() => '').then(() => done.push(name));
+
+    await Promise.all([
+      track('slow', two.render(slow, ctx)),
+      track('slow again', two.render(slow, ctx)),
+      track('other', two.render(sourceOf({ 'index.njk': 'ok' }), ctx)),
+    ]);
+
+    expect(done).to.deep.equal(['other', 'slow', 'slow again']);
+  });
+
+  it(`should limit how many renders of one template wait ${TestTypes.ORCHESTRATION}`, async function () {
+    this.timeout(20_000);
+    const one = new OverlayRenderer(new RenderPool({ ...RENDER_LIMITS, maxPendingPerTemplate: 1 }));
+    const source = sourceOf({ 'index.njk': 'ok' });
+
+    const results = await Promise.allSettled([
+      one.render(source, ctx),
+      one.render(source, ctx),
+      one.render(sourceOf({ 'index.njk': 'another' }), ctx),
+    ]);
+
+    expect(results.map((r) => r.status)).to.deep.equal(['fulfilled', 'rejected', 'fulfilled']);
   });
 });
