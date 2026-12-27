@@ -27,12 +27,12 @@ Each refusal is a JSON-RPC error body.
 
 A token's server has only its scopes' tools: the rest are neither listed nor callable.
 
-| Scope                               | Tools                                                                                                                            |
-| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| any                                 | `get_reference(topic)`: `fields`, `concepts`, `explorer`                                                                         |
-| `overlays:read` or `overlays:write` | the `authoring` topic, `list_items`, `get_item(kind, path)`, `read_file(kind, path, file)`, `preview(overlay, buffers?, style?)` |
+| Scope                               | Tools                                                                                                                                                                                                                                   |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| any                                 | `get_reference(topic)`: `fields`, `concepts`, `explorer`                                                                                                                                                                                |
+| `overlays:read` or `overlays:write` | the `authoring` topic, `list_items`, `get_item(kind, path)`, `read_file(kind, path, file)`, `preview(overlay, buffers?, style?)`                                                                                                        |
 | `overlays:write`                    | `create_item(kind, slug, name, width?, height?)`, `duplicate_item(kind, path, slug, name)`, `write_file(kind, path, file, content, expectedEtag)`, `edit_file(kind, path, file, edits, expectedEtag)`, `update_settings(kind, path, …)` |
-| `live:read`                         | none yet                                                                                                                         |
+| `live:read`                         | none yet                                                                                                                                                                                                                                |
 
 The reference topics are also resources, `iengineer://reference/<topic>`.
 
