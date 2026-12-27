@@ -267,7 +267,7 @@ describe('SessionProcessor', () => {
       assert.notCalled(events.writeRaceState);
     });
 
-    it(`should add a placeholder car for each telemetry slot missing from the field ${TestTypes.ORCHESTRATION}`, async () => {
+    it(`should add a placeholder for a classified car missing from the field ${TestTypes.ORCHESTRATION}`, async () => {
       await proc.onSessionFrame(twoCars(), null);
 
       expect(race.getSnapshot().field[0]).to.deep.include({
@@ -277,6 +277,24 @@ describe('SessionProcessor', () => {
         teamName: '',
         carClassId: 0,
       });
+    });
+
+    it(`should add no car for an empty slot, the pace car or a spectator ${TestTypes.ORCHESTRATION}`, async () => {
+      const info = {
+        drivers: [
+          { car_idx: 1, is_pace_car: true },
+          { car_idx: 2, is_spectator: true },
+        ],
+      } as unknown as SessionEvent;
+      const live = { carIdxTrackSurface: [-1, 3, 3, 3, -1], carIdxLapDistPct: [] };
+
+      await proc.onSessionFrame(
+        sessionFrame({ ts: 1, carIdxPosition: [0, 0, 0, 0, 0] }),
+        live as unknown as LiveFrame,
+        info,
+      );
+
+      expect(Object.keys(race.getSnapshot().field)).to.deep.equal(['3']);
     });
 
     it(`should keep the seeded identity of a known car ${TestTypes.ORCHESTRATION}`, async () => {
