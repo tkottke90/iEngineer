@@ -1,6 +1,6 @@
 # Design: MCP server for user agents
 
-**Status:** Proposed (2026-12-27).
+**Status:** Approved (2026-12-27). Plan: `Docs/plans/mcp-server-plan.md`.
 **Scope:** `apps/server` (the MCP endpoint, tokens, one migration), `apps/frontend` (a Preferences page, a restore control in the two editors), `packages/types` (catalogue additions).
 
 Points marked **(call)** were settled by the designer, not asked for. Check those.
