@@ -42,6 +42,11 @@ export interface LiveFrame {
   playerCarTowTime: number | null;
   carIdxLapDistPct: number[];
   carIdxTrackSurface: number[];
+  /** The weather (Field scope): air °C, humidity 0 to 1, wind m/s and iRacing's sky code (0 to 3). */
+  airTemp?: number | null;
+  relativeHumidity?: number | null;
+  windVel?: number | null;
+  skies?: number | null;
 }
 
 /** Decoded `iracing:telemetry:session` entry (15 Hz). */
