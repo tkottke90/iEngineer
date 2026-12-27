@@ -801,7 +801,22 @@ describe('bundleRev', () => {
   });
 });
 
+describe('served files', () => {
+  it(`should sandbox a file opened by itself, so an SVG cannot use the sign-in ${TestTypes.ORCHESTRATION}`, async () => {
+    const b = bundle(true, { 'logo.svg': '<svg xmlns="http://www.w3.org/2000/svg"/>' });
+
+    const res = await get(router({ b }), `${BASE}/logo.svg`);
+
+    expect(res.headers['content-security-policy']).to.equal('sandbox allow-scripts');
+  });
+});
+
 describe('overlayCsp', () => {
+  it(`should give overlay pages an origin of their own ${TestTypes.UNIT}`, () => {
+    expect(overlayCsp().split('; ')).to.include('sandbox allow-scripts');
+    expect(overlayCsp()).not.to.include('allow-same-origin');
+  });
+
   it(`should add sources to an existing directive ${TestTypes.UNIT}`, () => {
     expect(overlayCsp('connect-src https://api.example.com')).to.contain(
       "connect-src 'self' https://api.example.com",
@@ -814,7 +829,7 @@ describe('overlayCsp', () => {
 
   it(`should return the base policy without extra sources ${TestTypes.UNIT}`, () => {
     expect(overlayCsp()).to.equal(
-      "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https:; font-src 'self' https: data:; img-src 'self' https: data:; connect-src 'self'",
+      "sandbox allow-scripts; default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https:; font-src 'self' https: data:; img-src 'self' https: data:; connect-src 'self'",
     );
   });
 });

@@ -40,9 +40,9 @@ Nunjucks is not a sandbox: a template could run JavaScript on the server, throug
 
 Server renders also run in a child process with time and memory limits (`overlays.md` §10), so a bad template fails alone. A few processes are shared by everyone, so the agent's previews need a rate limit of their own.
 
-## Open: scripts in overlays can act as the user
+## Prerequisite: overlay scripts must not act as the user
 
-Overlay and preview pages are served from the server's own origin, and their CSP allows inline scripts that call that origin. A script in a page the user opens can use their sign-in to call the API: delete or share items, read URL keys, or make a new token. A preview needs only `overlays:read`. A shared overlay has the same problem today. Awaiting the owner's decision.
+Overlay and preview pages are served from the server's own origin, so a script in one could use the sign-in of whoever opened it. Fixed ahead of this work: every overlay page and served file is sandboxed (`overlays.md` §10). This design depends on it staying.
 
 ## Approaches
 
@@ -163,7 +163,7 @@ The write tool descriptions tell the agent that saving goes on air and to previe
 ## Security
 
 - **Text from strangers.** Driver and team names come from other iRacing users and can carry instructions aimed at an LLM. With `live:read` and `overlays:write` on one token, that could steer an agent into changing an overlay, including its scripts. Scripts in an overlay run on the server's own origin. **(call)** Allow the combination, warn when the token is made, and label these strings as data in tool descriptions.
-- A leaked token gives its scopes until it expires or is revoked. No tool deletes, shares or reads overlay URL keys. That limit holds only once the two sections above are resolved.
+- A leaked token gives its scopes until it expires or is revoked. No tool deletes, shares or reads overlay URL keys. That limit depends on the two prerequisites above.
 - A claude.ai connector needs the server reachable over public HTTPS.
 
 ## Testing

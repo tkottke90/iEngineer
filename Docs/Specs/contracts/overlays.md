@@ -49,7 +49,7 @@ Groups come from a snapshot written when the user signs in and refreshed by each
 - Deleting the overlay.
 - Leaving an OIDC group: takes effect at the user's next sign-in or request.
 
-**Headers.** Every `/o/` response carries `Access-Control-Allow-Origin: *`. Rendered pages and error pages carry the overlay CSP and `Referrer-Policy: no-referrer`, so external resources a template loads never receive the key; files, scripts and the feed carry neither. The CSP allows `'self'` plus inline scripts and styles, `https:` styles, fonts and images, and `data:` fonts and images. The `overlays.cspExtra` config value appends sources (`"connect-src https://api.example.com; img-src https://cdn.example.com"`).
+**Headers.** Every `/o/` response carries `Access-Control-Allow-Origin: *`. Rendered pages and error pages carry the overlay CSP and `Referrer-Policy: no-referrer`, so external resources a template loads never receive the key. Served files (and the editor's `raw/` route) carry `Content-Security-Policy: sandbox allow-scripts`; the feed and the runtime scripts carry neither. The CSP sandboxes the page (`sandbox allow-scripts`): it has an opaque origin, so its scripts have no cookies, `localStorage`, `sessionStorage` or IndexedDB, cannot open windows or submit forms, and cannot use the sign-in of whoever opens it. It allows `'self'` plus inline scripts and styles, `https:` styles, fonts and images, and `data:` fonts and images. The `overlays.cspExtra` config value appends sources (`"connect-src https://api.example.com; img-src https://cdn.example.com"`).
 
 **Errors.**
 

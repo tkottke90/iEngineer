@@ -257,9 +257,10 @@ hono-preact pages (unauthenticated, §10):
 ## 10. Security
 
 - **No editor auth.** The editor, upload endpoint and metric definition API are unauthenticated and LAN-only until RBAC lands (`Docs/plans/remove-editor-auth-design.md`). Do not expose the hub beyond a trusted network: overlay writers run template code on it.
-- **Overlay pages are operator-authored code** served from the hub's origin. CSP on `/o/*`:
+- **Overlay pages are users' code.** `sandbox allow-scripts` gives each page an opaque origin, so a script in it cannot use the sign-in of whoever opens it. Served files carry the same directive, since an SVG opened by itself runs scripts. CSP on `/o/*` pages:
 
   ```
+  sandbox allow-scripts;
   default-src 'self';
   script-src 'self' 'unsafe-inline';
   style-src 'self' 'unsafe-inline' https:;
