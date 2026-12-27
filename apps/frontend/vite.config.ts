@@ -27,6 +27,8 @@ export default defineConfig(({ mode }) => {
         '/ws': { target: apiTarget, changeOrigin: true, ws: true },
         // Overlays for OBS (and the editor's previews): a copied URL uses the page's origin.
         '/o': { target: apiTarget, changeOrigin: true },
+        // The agents' MCP endpoint.
+        '/mcp': { target: apiTarget },
       },
     },
     build: { outDir: 'dist', emptyOutDir: true },

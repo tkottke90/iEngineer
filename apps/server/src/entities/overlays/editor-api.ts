@@ -13,6 +13,10 @@ import type {
 } from '@iracing-engineer/types';
 import { accessOf, type Caller } from './access.js';
 import { ENTRY_TEMPLATE, STYLE_ENTRY, kindOf } from './files.js';
+import { servedFromPreview, type PreviewInput, type PreviewStore } from './previews.js';
+import { isRenderError, type OverlayRenderer, type RenderErrorInfo } from './render.js';
+import { sampleContext } from './sample.js';
+import type { ExposedMetric } from './metrics/types.js';
 import type { Grants, OverlayFile, OverlayStore } from './store.js';
 
 // Shared with the frontend's overlay and style editors.
@@ -183,4 +187,36 @@ export function styleListItems(store: OverlayStore, caller: Caller): StyleListIt
       },
     ];
   });
+}
+
+export interface PreviewDeps {
+  store: OverlayStore;
+  previews: PreviewStore;
+  renderer: Pick<OverlayRenderer, 'render'>;
+  metricsList: (ownerId: number | null) => Promise<ExposedMetric[]>;
+}
+
+/**
+ * Stores unsaved buffers as a preview and renders them once with sample data to find template errors. Access is the
+ * caller's to check first.
+ */
+export async function renderPreview(
+  deps: PreviewDeps,
+  input: PreviewInput,
+  previewId?: string,
+): Promise<PreviewResult> {
+  const bundle = deps.store.require(input.path);
+  const style = input.style ? deps.store.requireStyle(input.style.path) : undefined;
+  const session = deps.previews.put(input, previewId);
+  let error: RenderErrorInfo | null = null;
+  try {
+    await deps.renderer.render(
+      servedFromPreview(session, bundle, style).source,
+      sampleContext(0, Date.now(), await deps.metricsList(bundle.grants.ownerId)),
+    );
+  } catch (err) {
+    if (!isRenderError(err)) throw err;
+    error = err.info;
+  }
+  return { id: session.id, url: `/o/_preview/${session.id}/`, error };
 }

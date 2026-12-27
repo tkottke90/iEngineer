@@ -16,10 +16,9 @@ import {
   type EditorFile,
   type PreviewResult,
   type StyleEditorData,
+  renderPreview,
 } from '../entities/overlays/editor-api.js';
-import { servedFromPreview, type PreviewInput } from '../entities/overlays/previews.js';
-import { isRenderError, type RenderErrorInfo } from '../entities/overlays/render.js';
-import { sampleContext } from '../entities/overlays/sample.js';
+import type { PreviewInput } from '../entities/overlays/previews.js';
 import { pathFrom, serveData, serveFile } from './overlays.js';
 import { itemPath, uploadHandlers } from './overlay-upload.js';
 import { publicUrlOf } from '../config.js';
@@ -194,27 +193,18 @@ function fileRoutes(router: Router, kind: Kind, ops: FileOps, upload: RequestHan
  * Put a preview session and render it once with sample data, so the editor can point at a template error. A template
  * error is still a 200: the editor shows it inline.
  */
-async function preview(
-  req: Request,
-  input: PreviewInput,
-  previewId?: string,
-): Promise<PreviewResult> {
-  const store = storeOf(req);
-  const bundle = store.require(input.path);
-  const style = input.style ? store.requireStyle(input.style.path) : undefined;
+function preview(req: Request, input: PreviewInput, previewId?: string): Promise<PreviewResult> {
   const userId = (req.user as { id?: number } | undefined)?.id ?? null;
-  const session = req.app.overlays.previews.put({ ...input, userId }, previewId);
-  let error: RenderErrorInfo | null = null;
-  try {
-    await req.app.overlays.renderer.render(
-      servedFromPreview(session, bundle, style).source,
-      sampleContext(0, Date.now(), await req.app.overlays.metricsList(bundle.grants.ownerId)),
-    );
-  } catch (err) {
-    if (!isRenderError(err)) throw err;
-    error = err.info;
-  }
-  return { id: session.id, url: `/o/_preview/${session.id}/`, error };
+  return renderPreview(
+    {
+      store: storeOf(req),
+      previews: req.app.overlays.previews,
+      renderer: req.app.overlays.renderer,
+      metricsList: (ownerId) => req.app.overlays.metricsList(ownerId),
+    },
+    { ...input, userId },
+    previewId,
+  );
 }
 
 /** `/api/v1/overlays`. */

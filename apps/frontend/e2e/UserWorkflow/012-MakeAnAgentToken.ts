@@ -9,7 +9,7 @@ export const MakeAnAgentTokenSuite: TestSuite = {
   id: 12,
   name: 'Make An Agent Token',
   purpose:
-    'Verify that a signed-in user can make a token for their AI agent, see its value once and revoke it',
+    'Verify that a signed-in user can make a token for their AI agent, use it, see its value only once and revoke it',
   tag: [TAGS.UserWorkflow],
   steps: [
     {
@@ -22,6 +22,30 @@ export const MakeAnAgentTokenSuite: TestSuite = {
 
         await expect(page.getByRole('status')).toContainText('ie_mcp_');
         await expect(page.getByRole('list', { name: 'Tokens' })).toContainText(NAME);
+      },
+    },
+    {
+      action: 'Have an agent ask for the overlays with the token',
+      expectedOutcome: 'The server answers with the lists the user can see',
+      test: async ({ page }) => {
+        const value = /ie_mcp_[\w-]{43}/.exec(await page.getByRole('status').innerText())![0];
+        const response = await page.request.post('/mcp', {
+          headers: {
+            Authorization: `Bearer ${value}`,
+            Accept: 'application/json, text/event-stream',
+          },
+          data: {
+            jsonrpc: '2.0',
+            id: 1,
+            method: 'tools/call',
+            params: { name: 'list_items', arguments: {} },
+          },
+        });
+
+        expect(response.status()).toBe(200);
+        const { result } = await response.json();
+        expect(result.isError).toBeFalsy();
+        expect(JSON.parse(result.content[0].text)).toHaveProperty('overlays');
       },
     },
     {

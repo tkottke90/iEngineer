@@ -27,8 +27,8 @@ import { StyleEditorPage } from '@/routes/stream-control/styles/style-editor';
 import { StreamStyles } from '@/routes/stream-control/styles/styles';
 import { sections } from '@/sections';
 
-// Links under /api (sign in, log out) are server pages: preact-iso must let the browser navigate to them.
-export const CLIENT_ROUTES = /^\/(?!api(\/|$))/;
+// /mcp is the agents' endpoint. Links under /api (sign in, log out) are server pages: preact-iso must let the browser navigate to them.
+export const CLIENT_ROUTES = /^\/(?!(api|mcp)(\/|$))/;
 
 /** Sections with pages of their own; the others render NotFound inside the shell. */
 const BUILT = ['/race-control', '/stream-control', '/data-explorer', '/schedule'];

@@ -8,7 +8,7 @@ Five stages, each its own pull request, each passing the gates in `AGENTS.md`. N
 
 ## Stage 1: tokens
 
-Built. Do not release until stage 2 is in: the Agents page points at an endpoint that does not exist yet.
+Built.
 
 1. **Migration.** An `mcp_tokens` table (user, name, hash, scopes, created, expires, last used), deleted with its user, and `users.last_web_use`. Edit `src/prisma/contract.prisma`, `npm run contract:emit`, `npx prisma migration plan`. Additive.
 2. **Token service** (`src/entities/mcp/tokens.ts`, `src/dao/mcp-tokens.dao.ts`): make, list, revoke, verify. Store the SHA-256 only. Verify refuses expired, revoked and users with no web use for 30 days.
@@ -19,6 +19,8 @@ Built. Do not release until stage 2 is in: the Agents page points at an endpoint
    - Tests: component tests; an e2e spec that makes and revokes a token.
 
 ## Stage 2: endpoint, reference and read tools
+
+Built. The Agents page already offers the write and live permissions; their tools arrive in stages 3 and 4.
 
 1. **Check the SDK first.** Read the current `@modelcontextprotocol/sdk` (1.32 at planning) documentation for stateless Streamable HTTP and `Origin` checks, then pin it.
 2. **Endpoint** (`src/mcp/`, mounted in `createApp()` after overlays): `POST /mcp`, bearer only, off without auth. Add `mcp` to `CLIENT_ROUTES` in both `src/spa.ts` and `apps/frontend/src/app.tsx`, and to the Vite proxy.

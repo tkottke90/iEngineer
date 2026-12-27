@@ -57,6 +57,7 @@ describe('spaFallback', () => {
   it(`should treat a path that only starts like a reserved one as a page ${TestTypes.UNIT}`, () => {
     expect(CLIENT_ROUTES.test('/overlays')).to.equal(true);
     expect(CLIENT_ROUTES.test('/api')).to.equal(false);
+    expect(CLIENT_ROUTES.test('/mcp')).to.equal(false);
     expect(CLIENT_ROUTES.test('/apiary')).to.equal(true);
   });
 });
