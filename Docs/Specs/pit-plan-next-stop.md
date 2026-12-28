@@ -1,6 +1,6 @@
 # Design: the next stop from stint length and fuel
 
-**Status:** Approved 2026-12-28; not implemented.
+**Status:** Approved 2026-12-28; implemented. Not yet checked against a real team replay.
 **Scope:** `apps/server`, `apps/frontend`, `packages/types`, one additive migration, `contracts/browser-feed.md`.
 **Builds on:** `race-control-pit-plan.md`, `pit-plan-fuel-estimate.md`, `per-car-analysis.md`, `multi-driver-tracking.md`.
 
@@ -27,11 +27,11 @@ Time lost and rejoin changes, planning a stop's contents (fuel, tyres, driver, r
 
 ## Approaches
 
-| Approach | Trade-off | |
-| --- | --- | --- |
-| A. Only fix the hidden panel | Small, but blank until fuel per lap is known and a stop is seen | rejected |
-| B. Stint length first, fuel on top (includes A) | Works from field data; needs rules for short stops | **picked** |
-| C. Infer from the whole field | More data, but other cars' driving is not ours | rejected |
+| Approach                                        | Trade-off                                                       |            |
+| ----------------------------------------------- | --------------------------------------------------------------- | ---------- |
+| A. Only fix the hidden panel                    | Small, but blank until fuel per lap is known and a stop is seen | rejected   |
+| B. Stint length first, fuel on top (includes A) | Works from field data; needs rules for short stops              | **picked** |
+| C. Infer from the whole field                   | More data, but other cars' driving is not ours                  | rejected   |
 
 ## Prediction
 

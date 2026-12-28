@@ -1,7 +1,6 @@
 import type {
   CarState,
   FuelAnalysis,
-  FuelSettings,
   HeldRepairView,
   PitRecommendation,
   PitStopRecord,
