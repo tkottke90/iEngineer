@@ -1,6 +1,6 @@
 # Design: Spotter Insights, team, driver and class views
 
-**Status:** Draft, awaiting approval.
+**Status:** Approved 2026-12-28. Plan: `Docs/plans/spotter-insights-views.md`.
 **Replaces:** the chart tabs of `race-control-insights-drawer.md`.
 **Scope:** `apps/frontend` (the Insights drawer), `apps/server` (a team report, drive-through settings, two car-state fields), `packages/types`.
 
