@@ -1,3 +1,5 @@
+import { afterAll, vi } from 'vitest';
+
 // jsdom's ElementInternals has the ARIA properties but no form API, which the theme's form-associated controls
 // (theme-input, theme-select, …) call on every change. Browsers have it; tests get no-ops.
 const proto = globalThis.ElementInternals?.prototype as unknown as
@@ -31,3 +33,10 @@ if (dialog && typeof dialog.showModal !== 'function') {
     },
   });
 }
+
+// Preact runs effects on the next frame, with a 35 ms timer behind it that calls cancelAnimationFrame. A file whose
+// last test leaves one waiting would have it fire after jsdom is torn down, failing the run with a ReferenceError.
+afterAll(async () => {
+  vi.useRealTimers();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+});
