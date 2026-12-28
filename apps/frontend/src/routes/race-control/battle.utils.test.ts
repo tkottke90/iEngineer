@@ -1,6 +1,6 @@
 import type { CarState, GapPair, HeroState, RaceState } from '@iracing-engineer/types';
 import { describe, expect, it } from 'vitest';
-import { heroGaps, trend } from './battle.utils';
+import { gapLabel, heroGaps, pace, trend } from './battle.utils';
 
 function car(carIdx: number): CarState {
   return {
@@ -167,5 +167,63 @@ describe('trend', () => {
       text: 'Battle · Steady',
       tone: 'bad',
     });
+  });
+});
+
+const on = (o: Partial<CarState>): CarState =>
+  ({ lapCompleted: 10, lapDistPct: 0.5, ...o }) as CarState;
+
+describe('gapLabel', () => {
+  it('shows padded seconds under a lap', () => {
+    expect(gapLabel('ahead', on({}), on({ lapCompleted: 11, lapDistPct: 0.4 }), 1.4)).toBe(
+      '+01.4s',
+    );
+    expect(gapLabel('behind', on({}), on({}), 99.96)).toBe('−100.0s');
+  });
+
+  it('shows whole laps from one lap apart', () => {
+    expect(gapLabel('ahead', on({}), on({ lapCompleted: 11 }), 101)).toBe('+01 Lap');
+    expect(gapLabel('behind', on({}), on({ lapCompleted: 8, lapDistPct: 0.4 }), 220)).toBe(
+      '−02 Laps',
+    );
+  });
+});
+
+describe('pace', () => {
+  const us = on({ paceAvg: 101.6, paceLaps: 5 });
+  const them = (paceAvg: number | null, paceLaps = 5) => on({ paceAvg, paceLaps });
+
+  it('warns of a faster car behind', () => {
+    expect(pace('behind', us, them(101.2))).toEqual({
+      text: 'L05 01:41.2 · 0.4 s/lap faster than us',
+      tone: 'bad',
+    });
+  });
+
+  it('marks a slower car ahead as our gain', () => {
+    expect(pace('ahead', us, them(102, 3))).toEqual({
+      text: 'L03 01:42.0 · 0.4 s/lap slower than us',
+      tone: 'good',
+    });
+  });
+
+  it('is muted when the difference is no threat or gain, or none', () => {
+    expect(pace('ahead', us, them(101.2)).tone).toBe('muted');
+    expect(pace('behind', us, them(102)).tone).toBe('muted');
+    expect(pace('behind', us, them(101.6)).text).toBe('L05 01:41.6 · same as us');
+  });
+
+  it('drops the comparison without our pace, and says so without theirs', () => {
+    expect(pace('ahead', them(null, 0), them(101.2)).text).toBe('L05 01:41.2');
+    expect(pace('ahead', us, them(null, 0)).text).toBe('L05 —');
+  });
+});
+
+describe('trend on the plate', () => {
+  it('pads the laps to contact but not the rate', () => {
+    const closing = pair({ closingRate: 0.2, lapsToContact: 7 });
+    expect(trend('ahead', closing, { padded: true }).text).toBe('Catching 0.2 s/lap · ~07 laps');
+    const near = pair({ closingRate: 2, lapsToContact: 0.5 });
+    expect(trend('ahead', near, { padded: true }).text).toBe('Catching 2.0 s/lap · <01 lap');
   });
 });

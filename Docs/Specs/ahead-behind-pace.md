@@ -1,6 +1,6 @@
 # Design: Ahead / Behind in laps, and 5-lap pace
 
-**Status:** Approved 2026-12-28. Plan: `Docs/plans/ahead-behind-pace.md`.
+**Status:** Implemented 2026-12-28. Plan: `Docs/plans/ahead-behind-pace.md`.
 **Scope:** `apps/server` (car tracking, race state), `packages/types`, `apps/frontend` (the Spotter view's Ahead / Behind plate).
 
 ## Intent
@@ -37,11 +37,11 @@ Steady
 
 ## Approaches
 
-| Approach | Trade-off |
-| --- | --- |
-| **Server, in memory (chosen)** | One source, same method for every car, no database. A server restart empties it until new laps are run. |
-| Read saved laps from the database | Survives a restart, but needs a second fetch kept in step with the live feed, and an outage blanks it. |
-| Count laps in the browser | No server change, but a reload wipes it and it cannot tell which laps were clean. |
+| Approach                          | Trade-off                                                                                               |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| **Server, in memory (chosen)**    | One source, same method for every car, no database. A server restart empties it until new laps are run. |
+| Read saved laps from the database | Survives a restart, but needs a second fetch kept in step with the live feed, and an outage blanks it.  |
+| Count laps in the browser         | No server change, but a reload wipes it and it cannot tell which laps were clean.                       |
 
 ## Parts
 

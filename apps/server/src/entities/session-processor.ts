@@ -53,6 +53,8 @@ function emptyCarState(carIdx: number, info: DriverInfo): CarState {
     stintNo: null,
     stintStartedAt: null,
     status: 'racing',
+    paceAvg: null,
+    paceLaps: 0,
   };
 }
 

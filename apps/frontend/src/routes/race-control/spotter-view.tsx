@@ -5,7 +5,15 @@ import { useCallback, useEffect, useMemo, useRef } from 'preact/hooks';
 import type { LiveSnapshot } from '@/models/live-state.model';
 import { useRaceEvents } from '@/services/race-control.service';
 import { cn } from '@/utilities/cn';
-import { heroGaps, trend, TREND_CLASS, type HeroGap, type Side } from './battle.utils';
+import {
+  heroGaps,
+  trend,
+  TREND_CLASS,
+  type HeroGap,
+  type Side,
+  gapLabel,
+  pace,
+} from './battle.utils';
 import { UNKNOWN } from './driver-view.utils';
 import { PitPlan } from './pit-plan';
 import { SessionBar } from './session-bar';
@@ -218,12 +226,29 @@ function BattleSide({ race, side }: { race: Race; side: Side }) {
   const has = useComputed(() => gap.value !== null);
   const carNumber = useComputed(() => `#${gap.value?.car.carNumber ?? ''}`);
   const driver = useComputed(() => gap.value?.car.driverName ?? '');
-  const seconds = useComputed(() => {
-    const s = gap.value?.pair.gapSeconds.toFixed(1) ?? UNKNOWN;
-    return side === 'ahead' ? `+${s}s` : `−${s}s`;
+  // Our car's field entry, which carries its pace the same way theirs does.
+  const us = useComputed(() => {
+    const hero = race.value?.hero;
+    return hero ? (race.value?.field?.[hero.carIdx] ?? hero) : null;
   });
-  const trendText = useComputed(() => (gap.value ? trend(side, gap.value.pair).text : ''));
-  const tone = useComputed(() => (gap.value ? trend(side, gap.value.pair).tone : 'muted'));
+  const distance = useComputed(() =>
+    gap.value && us.value
+      ? gapLabel(side, us.value, gap.value.car, gap.value.pair.gapSeconds)
+      : UNKNOWN,
+  );
+  const recent = useComputed(() =>
+    gap.value && us.value ? pace(side, us.value, gap.value.car) : null,
+  );
+  const paceText = useComputed(() => recent.value?.text ?? '');
+  const paceTone = useComputed(() => recent.value?.tone ?? 'muted');
+  const paceClass = useComputed(() =>
+    cn('mt-1 mb-0 text-sm tabular-nums', TREND_CLASS[paceTone.value]),
+  );
+  const live = useComputed(() =>
+    gap.value ? trend(side, gap.value.pair, { padded: true }) : null,
+  );
+  const trendText = useComputed(() => live.value?.text ?? '');
+  const tone = useComputed(() => live.value?.tone ?? 'muted');
   const toneClass = useComputed(() => cn('mt-1 mb-0 text-sm', TREND_CLASS[tone.value]));
 
   if (!has.value) {
@@ -245,7 +270,10 @@ function BattleSide({ race, side }: { race: Race; side: Side }) {
         </span>
         <span class="font-semibold">{carNumber}</span>
         <span class="min-w-0 flex-1 truncate text-text-muted">{driver}</span>
-        <span class="font-semibold tabular-nums">{seconds}</span>
+        <span class="font-semibold tabular-nums">{distance}</span>
+      </p>
+      <p data-pace={paceTone} class={paceClass}>
+        {paceText}
       </p>
       <p data-tone={tone} class={toneClass}>
         {trendText}

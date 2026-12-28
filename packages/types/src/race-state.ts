@@ -93,6 +93,10 @@ export interface CarState {
   stintNo: number | null;
   stintStartedAt: number | null;
   status: CarStatus;
+  /** Average of the car's last clean laps (no pit road, no caution), in seconds; null before the first. */
+  paceAvg: number | null;
+  /** How many laps `paceAvg` covers, 0–5. */
+  paceLaps: number;
 }
 
 export interface HeroState extends CarState {
