@@ -99,6 +99,24 @@ describe('CarTracker', () => {
     ]);
   });
 
+  it(`puts each car's pace in the race state, without its caution laps ${TestTypes.UNIT}`, () => {
+    for (const carIdx of [0, 1]) raceState.updateCarState(carIdx, { carIdx });
+    const phase = (sessionPhase: string) => raceState.setSession({ sessionPhase } as never);
+    phase('Racing');
+    onSession(frame([0, 0]), live(), 1000);
+    onSession(frame([1, 1]), live(), 100_000);
+    onSession(frame([2, 2]), live(), 200_000);
+    onSession(frame([2, 2]), live(), 206_000);
+    phase('Caution');
+    onSession(frame([2, 2]), live(), 250_000);
+    phase('Racing');
+    onSession(frame([3, 3]), live(), 300_000);
+    onSession(frame([3, 3]), live(), 306_000);
+    const { field } = raceState.getSnapshot();
+    expect([field[0]!.paceAvg, field[0]!.paceLaps]).to.deep.equal([90, 1]);
+    expect([field[1]!.paceAvg, field[1]!.paceLaps]).to.deep.equal([95, 1]);
+  });
+
   it(`attributes the player's car to the team-mate once the player has left it ${TestTypes.UNIT}`, () => {
     onSession(frame([2, 2]), live(), 1000);
     t.onSessionEvent(event([driver(0, 101, 'Mate'), driver(1, 200, 'Rival')]));

@@ -48,6 +48,8 @@ function makeField(specs: CarSpec[]): Record<number, CarState> {
       stintNo: null,
       stintStartedAt: null,
       status: 'racing',
+      paceAvg: null,
+      paceLaps: 0,
     };
   });
   return field;

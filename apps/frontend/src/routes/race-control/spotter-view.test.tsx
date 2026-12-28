@@ -71,6 +71,8 @@ function car(over: Partial<CarState>): CarState {
     onPitRoad: false,
     pitStops: 1,
     status: 'racing',
+    paceAvg: null,
+    paceLaps: 0,
     ...over,
   } as CarState;
 }
@@ -279,16 +281,30 @@ describe('SpotterView', () => {
 
     it('shows the car ahead with its gap and that we are catching it, in lime', () => {
       mount(ready(race(FIELD, 7, undefined, [CATCHING_HANSEN, STONE_CATCHING_US])));
-      expect(side('ahead')?.textContent).toBe('Ahead▲#12Hansen+1.4sCatching 0.2 s/lap · ~7 laps');
+      expect(side('ahead')?.textContent).toBe(
+        'Ahead▲#12Hansen+01.4sL05 —Catching 0.2 s/lap · ~07 laps',
+      );
       expect(side('ahead')?.querySelector('[data-tone]')?.getAttribute('data-tone')).toBe('good');
     });
 
     it('shows the car behind with its gap and that it is catching us, in red', () => {
       mount(ready(race(FIELD, 7, undefined, [CATCHING_HANSEN, STONE_CATCHING_US])));
       expect(side('behind')?.textContent).toBe(
-        'Behind▼#22Stone−0.6sCatching us 0.3 s/lap · ~2 laps',
+        'Behind▼#22Stone−00.6sL05 —Catching us 0.3 s/lap · ~02 laps',
       );
       expect(side('behind')?.querySelector('[data-tone]')?.getAttribute('data-tone')).toBe('bad');
+    });
+
+    it('shows a car a lap away in laps, with its pace against ours', () => {
+      const field = FIELD.map((c) => {
+        if (c.carIdx === US.carIdx) return { ...c, paceAvg: 101.6, paceLaps: 5 };
+        if (c.carIdx !== CATCHING_HANSEN.leadCarIdx) return c;
+        return { ...c, lapCompleted: c.lapCompleted + 2, paceAvg: 102, paceLaps: 3 };
+      });
+      mount(ready(race(field, 7, undefined, [CATCHING_HANSEN])));
+      expect(side('ahead')?.textContent).toMatch(
+        /\+0[12] LapsL03 01:42\.0 · 0\.4 s\/lap slower than us/,
+      );
     });
 
     it('says we lead the class when there is no pair ahead', () => {
