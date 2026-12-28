@@ -60,6 +60,10 @@ fn as_bool_flag(v: Option<&Value>) -> bool {
     as_u32(v).map(|n| n != 0).unwrap_or(false)
 }
 
+fn current_session_num(doc: &Value) -> Option<i32> {
+    as_i32(get(doc, &["SessionInfo", "CurrentSessionNum"]))
+}
+
 /// The type of the session that is running (`Practice`, `Open Qualify`, `Race`, ...).
 ///
 /// `WeekendInfo.EventType` describes the whole event, so a race weekend would
@@ -67,7 +71,7 @@ fn as_bool_flag(v: Option<&Value>) -> bool {
 /// `SessionNum`; the YAML's own `CurrentSessionNum` is the fallback. When no
 /// `Sessions` entry matches, the event type is better than nothing.
 fn running_session_type(doc: &Value, session_num: Option<i32>) -> Option<String> {
-    let num = session_num.or_else(|| as_i32(get(doc, &["SessionInfo", "CurrentSessionNum"])))?;
+    let num = session_num.or_else(|| current_session_num(doc))?;
     get(doc, &["SessionInfo", "Sessions"])
         .and_then(Value::as_sequence)?
         .iter()
@@ -155,6 +159,7 @@ pub fn parse_session_info(
         track_name: as_string(get(&doc, &["WeekendInfo", "TrackName"])).unwrap_or_else(unknown),
         track_display_name: as_text(get(&doc, &["WeekendInfo", "TrackDisplayName"])),
         track_config_name: as_text(get(&doc, &["WeekendInfo", "TrackConfigName"])),
+        session_num: session_num.or_else(|| current_session_num(&doc)),
         session_type: running_session_type(&doc, session_num)
             .or_else(|| as_text(get(&doc, &["WeekendInfo", "EventType"])))
             .unwrap_or_else(unknown),

@@ -194,6 +194,20 @@ describe('labels', () => {
     ).toBe('Spa · 17 Dec');
   });
 
+  it("tells a weekend's sessions apart by type, leaving an unknown one out", () => {
+    const at = { trackName: 'Spa', startedAt: '2026-12-17T20:00:00Z' };
+    const names = sessionNames([
+      { ...at, sessionKey: '901:0', sessionType: 'Practice' },
+      { ...at, sessionKey: '901:2', sessionType: 'Race' },
+      { ...at, sessionKey: '902:0', sessionType: 'Unknown' },
+    ]);
+    expect([...names.values()]).toEqual([
+      'Spa · 17 Dec · Practice',
+      'Spa · 17 Dec · Race',
+      'Spa · 17 Dec',
+    ]);
+  });
+
   it('adds the sub-session id to sessions sharing a track and day', () => {
     const day = '2026-12-17T20:00:00Z';
     const names = sessionNames([

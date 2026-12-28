@@ -36,12 +36,13 @@ export async function listSessions(fetcher: Fetcher = apiFetch): Promise<Session
   const body = await fetcher<{ sessions?: unknown } | null>('/api/v1/metrics/sessions?limit=30');
   if (!Array.isArray(body?.sessions)) return [];
   return body.sessions.flatMap((s: unknown) => {
-    const row = s as { sessionKey?: unknown; trackName?: unknown; startedAt?: unknown };
+    const row = s as Partial<Record<keyof SessionSummary, unknown>>;
     if (typeof row?.sessionKey !== 'string' || typeof row.startedAt !== 'string') return [];
     return [
       {
         sessionKey: row.sessionKey,
         trackName: typeof row.trackName === 'string' ? row.trackName : null,
+        ...(typeof row.sessionType === 'string' && { sessionType: row.sessionType }),
         startedAt: row.startedAt,
       },
     ];

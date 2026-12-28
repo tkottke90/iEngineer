@@ -25,6 +25,8 @@ pub struct SessionInfo {
     /// WeekendInfo.TrackConfigName — layout name, if the track has one.
     pub track_config_name: Option<String>,
     pub session_type: String,
+    /// The `SessionNum` that `session_type` was read for.
+    pub session_num: Option<i32>,
     /// Player's car (CarScreenNameShort of the DriverCarIdx entry).
     pub car_name: String,
     /// HH:MM:SS in local time, captured from system clock at emission

@@ -33,7 +33,12 @@ describe('listSessions', () => {
       ],
     });
     expect(await listSessions(f)).toEqual([
-      { sessionKey: '902:0', trackName: 'Spa', startedAt: '2026-12-17T20:00:00Z' },
+      {
+        sessionKey: '902:0',
+        trackName: 'Spa',
+        sessionType: 'Race',
+        startedAt: '2026-12-17T20:00:00Z',
+      },
     ]);
     expect(f).toHaveBeenCalledWith('/api/v1/metrics/sessions?limit=30');
   });

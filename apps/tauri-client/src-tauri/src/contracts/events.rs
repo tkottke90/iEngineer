@@ -69,6 +69,11 @@ pub struct SessionEventPayload {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub session_type: Option<String>,
+    /// v1.4: the `SessionNum` that `session_type` describes.
+    #[serde(default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub session_num: Option<i32>,
     #[serde(default)]
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -126,6 +131,7 @@ impl SessionEventPayload {
                 player_car_name: None,
                 player_car_idx: None,
                 session_type: None,
+                session_num: None,
                 wall_clock_time: None,
                 session_id: None,
                 sub_session_id: None,
@@ -146,6 +152,7 @@ impl SessionEventPayload {
                 player_car_name: Some(s.car_name.clone()),
                 player_car_idx: Some(s.player_car_idx),
                 session_type: Some(s.session_type.clone()),
+                session_num: s.session_num,
                 wall_clock_time: Some(s.wall_clock_time.clone()),
                 session_id: Some(s.session_id),
                 sub_session_id: Some(s.sub_session_id),
@@ -177,6 +184,7 @@ mod tests {
             track_display_name: None,
             track_config_name: None,
             session_type: "Race".into(),
+            session_num: Some(2),
             car_name: "MX-5".into(),
             wall_clock_time: "12:00:00".into(),
             player_car_idx: 3,

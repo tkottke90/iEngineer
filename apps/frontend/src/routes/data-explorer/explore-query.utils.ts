@@ -22,6 +22,7 @@ export type ExploreView = 'stat' | 'table' | 'bars' | 'lines';
 export interface SessionSummary {
   sessionKey: string;
   trackName: string | null;
+  sessionType?: string | null;
   startedAt: string;
 }
 
@@ -441,13 +442,14 @@ export const humanize = (name: string) => name.replace(/_/g, ' ');
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-/** "Spa · 17 Dec", as the server labels a session group. */
+/** "Spa · 17 Dec · Race", as the server labels a session group. */
 export function sessionName(session: SessionSummary): string {
   const d = new Date(session.startedAt);
   const date = Number.isNaN(d.getTime())
     ? session.sessionKey
     : `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
-  return session.trackName ? `${session.trackName} · ${date}` : date;
+  const type = session.sessionType?.toLowerCase() === 'unknown' ? null : session.sessionType;
+  return [session.trackName, date, type].filter(Boolean).join(' · ');
 }
 
 const FILTER_NAMES: Record<keyof ExploreFilter, string> = {
@@ -528,7 +530,7 @@ export function aggregateLabel(query: ExploreQuery): string {
 }
 
 /**
- * Each session's name; two races at one track on one day read the same, so those also get their sub-session id, as
+ * Each session's name; two sessions of one type at one track on one day read the same, so those also get their sub-session id, as
  * the server labels them in a result.
  */
 export function sessionNames(sessions: readonly SessionSummary[]): Map<string, string> {

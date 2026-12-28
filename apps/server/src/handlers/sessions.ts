@@ -1,7 +1,14 @@
+import type { EarlierSessionLaps, SessionEarlierLaps } from '@iracing-engineer/types';
 import { Router, type RequestHandler } from 'express';
 import { z } from 'zod';
 import { ZodQueryValidator } from '../middleware/validation.js';
-import { requireSession, SessionNotFound } from '../entities/session-access.js';
+import {
+  accessDepsOf,
+  requireSession,
+  sessionAccess,
+  SessionNotFound,
+  type Viewer,
+} from '../entities/session-access.js';
 import { DataUnavailable } from '../errors/http.js';
 import type { RaceEventCursor, RaceEventRow } from '../dao/race-events.dao.js';
 
@@ -82,7 +89,8 @@ function toEvent(row: RaceEventRow) {
  * `/api/v1/sessions`, signed-in users only. `GET /:key/events` pages through a session's race events, oldest first:
  * `type` (comma-separated types or `prefix:`), `carIdx`, `after` (the previous page's `next`), `limit` (1–1000).
  * `GET /:key/laps?carIdx=N` answers one of the caller's cars' laps and stints for the whole session
- * (Docs/Specs/race-control-lap-history.md §1).
+ * (Docs/Specs/race-control-lap-history.md §1). `GET /:key/laps/earlier?carIdx=N` answers the same car's laps in the
+ * event's earlier sessions (Docs/Specs/race-control-earlier-laps.md).
  */
 export function createSessionsRouter({ requireUser }: SessionsRouterDeps): Router {
   const router = Router();
@@ -119,6 +127,33 @@ export function createSessionsRouter({ requireUser }: SessionsRouterDeps): Route
       res.json(await req.app.dao.laps.forCar(sessionKey, carIdx));
     } catch (error) {
       req.logger?.warn('Lap history unavailable', { sessionKey, carIdx, error: String(error) });
+      throw new DataUnavailable();
+    }
+  });
+
+  router.get('/:key/laps/earlier', ZodQueryValidator(LapsQuerySchema), async (req, res) => {
+    const sessionKey = String(req.params.key);
+    const { carIdx } = req.query as unknown as LapsQuery;
+    const access = await requireSession(req, sessionKey);
+    if (access.cars !== 'all' && !access.cars.has(carIdx)) throw new SessionNotFound();
+
+    try {
+      const cars = await req.app.dao.laps.earlierCars(sessionKey, carIdx);
+      const sessions = new Map<string, EarlierSessionLaps>();
+      for (const car of cars ?? []) {
+        if (sessions.has(car.sessionKey)) continue;
+        // Each session is checked on its own: the car there must be the caller's too.
+        const there = await sessionAccess(req.user as Viewer, car.sessionKey, accessDepsOf(req));
+        if (!there.visible || (there.cars !== 'all' && !there.cars.has(car.carIdx))) continue;
+        const laps = await req.app.dao.laps.forCar(car.sessionKey, car.carIdx);
+        if (laps.laps.length === 0) continue;
+        const { sessionNum, sessionType } = car;
+        sessions.set(car.sessionKey, { ...laps, sessionNum, sessionType });
+      }
+      const body: SessionEarlierLaps = { sessions: [...sessions.values()], pending: cars === null };
+      res.json(body);
+    } catch (error) {
+      req.logger?.warn('Earlier laps unavailable', { sessionKey, carIdx, error: String(error) });
       throw new DataUnavailable();
     }
   });

@@ -632,6 +632,29 @@ describe('PostgreSQL persistence', function () {
     await db.runtime().close();
   });
 
+  it(`should find a car by number in the event's earlier sessions ${TestTypes.EXTERNAL}`, async () => {
+    await pool.query(
+      `INSERT INTO sessions (session_key, session_type, started_at)
+       VALUES ('it-9100:0', 'Practice', now()), ('it-9100:2', 'Race', now())`,
+    );
+    await pool.query(
+      `INSERT INTO session_cars (session_key, car_idx, car_number, team_name)
+       VALUES ('it-9100:0', 9, '14', 'Ours'), ('it-9100:0', 3, '15', 'Ours'), ('it-9100:2', 3, '14', 'Ours')`,
+    );
+    const db = postgres({
+      contract: contractFromJson<Contract>(contractJson),
+      url: DATABASE_URL!,
+    }) as unknown as Db;
+    const dao = LapsDao.createInstance(db);
+
+    expect(await dao.earlierCars('it-9100:2', 3)).to.deep.equal([
+      { sessionKey: 'it-9100:0', sessionNum: 0, sessionType: 'Practice', carIdx: 9 },
+    ]);
+    expect(await dao.earlierCars('it-9100:2', 4)).to.equal(null);
+
+    await db.runtime().close();
+  });
+
   it(`should store and replace fuel settings per car and track ${TestTypes.EXTERNAL}`, async () => {
     const db = postgres({
       contract: contractFromJson<Contract>(contractJson),

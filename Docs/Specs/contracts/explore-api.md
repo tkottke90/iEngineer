@@ -95,7 +95,7 @@ A series line also carries `carIdx` when it is one car's (a car group, or the on
 - **car:** `#<number> <team>`, from that row's session, else `Car <idx>`;
 - **class:** the class name, `No class` for a null id;
 - **stint:** `Stint <n>`;
-- **session:** `<track> · <day> <month>`, plus the sub-session id when two sessions in the result share that label.
+- **session:** `<track> · <day> <month> · <session type>` (the type is left out when unknown), plus the sub-session id when two sessions in the result share that label.
 
 **No data is `null`, never 0:** a value, a row's value and a point's `y`. A series is sparse: an axis step with no rows has no point.
 

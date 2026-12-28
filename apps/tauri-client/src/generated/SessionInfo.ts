@@ -21,6 +21,10 @@ track_display_name: string | null,
  */
 track_config_name: string | null, session_type: string, 
 /**
+ * The `SessionNum` that `session_type` was read for.
+ */
+session_num: number | null, 
+/**
  * Player's car (CarScreenNameShort of the DriverCarIdx entry).
  */
 car_name: string, 
