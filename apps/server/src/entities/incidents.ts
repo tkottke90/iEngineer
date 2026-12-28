@@ -25,6 +25,8 @@ interface Held {
 export class IncidentTracker {
   private prevMy: number | null = null;
   private prevTeam: number | null = null;
+  /** The car the counters were last read for. */
+  private car: number | null = null;
   /** `team - mine` at the baseline frame. */
   private base: number | null = null;
   /** Team-mate incidents recorded since the baseline. */
@@ -46,6 +48,7 @@ export class IncidentTracker {
     const carIdx = frame.playerCarIdx;
     if (carIdx === null) return out;
     const lap = frame.lapCompleted;
+    this.car = carIdx;
 
     const myDelta = my !== null && this.prevMy !== null ? Math.max(0, my - this.prevMy) : 0;
     if (myDelta > 0) {
@@ -85,6 +88,11 @@ export class IncidentTracker {
     if (my !== null) this.prevMy = my;
     if (team !== null) this.prevTeam = team;
     return out;
+  }
+
+  /** The game's team incident count for the car, as this client last reported it. */
+  teamCount(carIdx: number): number | null {
+    return this.car === carIdx ? this.prevTeam : null;
   }
 
   /** The team-mates' share still held, as their incident; after the hold, and at session end. */

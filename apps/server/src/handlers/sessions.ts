@@ -1,7 +1,8 @@
 import type { EarlierSessionLaps, SessionEarlierLaps } from '@iracing-engineer/types';
-import { Router, type RequestHandler } from 'express';
+import { Router, type Request, type RequestHandler } from 'express';
 import { z } from 'zod';
-import { ZodQueryValidator } from '../middleware/validation.js';
+import { ZodBodyValidator, ZodQueryValidator } from '../middleware/validation.js';
+import { teamReportFor } from '../entities/team-report.js';
 import {
   accessDepsOf,
   requireSession,
@@ -71,6 +72,28 @@ export const LapsQuerySchema = z.object({
 });
 
 type LapsQuery = z.output<typeof LapsQuerySchema>;
+
+const count = z.number().int().min(1).max(10_000);
+
+export const IncidentLimitsBodySchema = z
+  .strictObject({
+    carIdx: z.number().int().min(0),
+    firstAt: count.nullable(),
+    everyN: count.nullable(),
+    dqAt: count.nullable(),
+  })
+  .refine((b) => b.firstAt === null || b.dqAt === null || b.dqAt > b.firstAt, {
+    message: 'Disqualification must be above the first drive-through',
+    path: ['dqAt'],
+  });
+
+/** The session, for a caller whose car `carIdx` is; another team's car answers as missing. */
+async function requireCar(req: Request, carIdx: number): Promise<string> {
+  const sessionKey = String(req.params.key);
+  const access = await requireSession(req, sessionKey);
+  if (access.cars !== 'all' && !access.cars.has(carIdx)) throw new SessionNotFound();
+  return sessionKey;
+}
 
 function toEvent(row: RaceEventRow) {
   return {
@@ -157,6 +180,36 @@ export function createSessionsRouter({ requireUser }: SessionsRouterDeps): Route
       throw new DataUnavailable();
     }
   });
+
+  router.get('/:key/team', ZodQueryValidator(LapsQuerySchema), async (req, res) => {
+    const { carIdx } = req.query as unknown as LapsQuery;
+    const sessionKey = await requireCar(req, carIdx);
+    try {
+      res.json(await teamReportFor(req.app, req.user!.id, sessionKey, carIdx));
+    } catch (error) {
+      req.logger?.warn('Team report unavailable', { sessionKey, carIdx, error: String(error) });
+      throw new DataUnavailable();
+    }
+  });
+
+  router.put(
+    '/:key/incident-limits',
+    ZodBodyValidator(IncidentLimitsBodySchema),
+    async (req, res) => {
+      const { carIdx, firstAt, everyN, dqAt } = req.body as z.output<
+        typeof IncidentLimitsBodySchema
+      >;
+      const sessionKey = await requireCar(req, carIdx);
+      const limits = firstAt === null ? null : { firstAt, everyN, dqAt };
+      try {
+        await req.app.dao.team.saveLimits(sessionKey, limits);
+      } catch (error) {
+        req.logger?.warn('Incident limits not saved', { sessionKey, error: String(error) });
+        throw new DataUnavailable();
+      }
+      res.json({ limits });
+    },
+  );
 
   return router;
 }

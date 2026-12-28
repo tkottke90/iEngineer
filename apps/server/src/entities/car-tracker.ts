@@ -227,7 +227,8 @@ export class CarTracker {
 
     const { field, session } = this.raceState.getSnapshot();
     const caution = session?.sessionPhase === 'Caution';
-    const racing = session?.sessionType === 'Race' && (session.sessionPhase === 'Racing' || caution);
+    const racing =
+      session?.sessionType === 'Race' && (session.sessionPhase === 'Racing' || caution);
     const count = Math.max(frame.carIdxLapCompleted.length, frame.carIdxOnPitRoad.length);
     for (let carIdx = 0; carIdx < count; carIdx++) {
       if (!this.drivers.has(carIdx)) continue;
@@ -323,6 +324,16 @@ export class CarTracker {
         });
       }
     }
+  }
+
+  /** The car's team incident count, the highest any client has reported; null when none has. */
+  teamIncidents(carIdx: number): number | null {
+    let most: number | null = null;
+    for (const tracker of this.s?.incidents.values() ?? []) {
+      const count = tracker.teamCount(carIdx);
+      if (count !== null) most = Math.max(most ?? 0, count);
+    }
+    return most;
   }
 
   occupantId(carIdx: number): string | null {
