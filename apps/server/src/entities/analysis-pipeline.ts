@@ -1,3 +1,4 @@
+import type { StopHistory } from './strategy-engine.js';
 import type {
   ConnectionEvent,
   LiveFrame,
@@ -66,6 +67,8 @@ export interface AnalysisPipelineDeps {
   carSampleIntervalS?: number;
   /** Fuel settings per car and track, for the strategy's estimate without in-car fuel. */
   fuelSettings?: Pick<FuelSettingsStore, 'get' | 'load' | 'onChange'>;
+  /** A car's stored stints, stops and marks, for its next-stop prediction. */
+  stopHistory?: (sessionKey: string, carIdx: number) => Promise<StopHistory>;
   /** Who is bound to the live session (Docs/Specs/session-bindings.md §2). */
   membership?: Pick<SessionMembership, 'onSessionStarted' | 'onSessionEnded' | 'onOccupancy'>;
   /**
@@ -160,6 +163,7 @@ export class AnalysisPipeline {
         persist: this.deps.persist,
         safetyMarginLaps: this.deps.safetyMarginLaps,
         fuelSettings: this.deps.fuelSettings,
+        history: this.deps.stopHistory,
         driverId: () => this.cars.occupantId(carIdx),
         notify: (reason) => this.notify(reason),
       });
@@ -436,6 +440,7 @@ export class AnalysisPipeline {
       this.analyses.get(r.record.carIdx)?.takeCarRecord(r)
     )
       return;
+    if (r.kind === 'stint') this.analyses.get(r.carIdx)?.noteStint(r);
     // A linked driver taking a car joins the session's members before the occupancy is queued.
     if (r.kind === 'occupancy') void this.deps.membership?.onOccupancy(r);
     this.deps.persist?.(r);

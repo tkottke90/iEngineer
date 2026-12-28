@@ -7,9 +7,11 @@ import type {
   PitStopRecord,
   SessionEvent,
   SessionFrame,
+  StopMark,
 } from '@iracing-engineer/types';
 import type { NamespacedLogger } from '@tkottke90/logger';
-import { StrategyEngine } from './strategy-engine.js';
+import { StrategyEngine, type StopHistory } from './strategy-engine.js';
+import type { StintRow } from './next-stop.js';
 import { FuelModelEngine } from './fuel-model.js';
 import { TireModelEngine } from './tire-model.js';
 import { LiveProcessor } from './live-processor.js';
@@ -17,7 +19,7 @@ import { LIVE_STALE_MS } from './telemetry-store.js';
 import type { RaceState } from './race-state.js';
 import type { RaceEventPublisher } from './race-event-publisher.js';
 import type { FuelSettingsStore } from './fuel-settings.js';
-import type { PersistRecord } from '../types/persist-records.js';
+import type { PersistRecord, StintRecord } from '../types/persist-records.js';
 
 /** Publishes one race event for the session processor's cycle (its session, time and clock). */
 export type EmitEvent = (
@@ -38,6 +40,8 @@ export interface CarAnalysisDeps {
   persist?: (record: PersistRecord) => void;
   safetyMarginLaps?: number;
   fuelSettings?: Pick<FuelSettingsStore, 'get' | 'load'>;
+  /** What PostgreSQL holds of this car's stops; read off the live path. */
+  history?: (sessionKey: string, carIdx: number) => Promise<StopHistory>;
   /** The car's driver now, once known, for the records this analysis writes. */
   driverId: () => string | null;
   /** Tells the session's change listeners. */
@@ -59,6 +63,10 @@ export class CarAnalysis {
   private readonly laps = new Set<number>();
   private readonly stopLaps = new Set<number>();
   private pendingStops: Array<{ due: number; record: CarPitStopRecord }> = [];
+  private readonly stints = new Map<number, StintRow>();
+  private readonly stopDurations = new Map<number, number>();
+  private readonly marks = new Map<number, StopMark>();
+  private earlier: StopHistory['earlier'] = { fuelPerLap: null, lapTime: null };
   /** The car and track whose fuel setting the strategy has, `car\0track`. */
   private fuelSettingsKey: string | null = null;
   private prevPitWindowOpen = false;
@@ -73,7 +81,17 @@ export class CarAnalysis {
   constructor(private readonly deps: CarAnalysisDeps) {
     this.carIdx = deps.carIdx;
     this.strategy = new StrategyEngine(
-      { fuelModel: this.fuelModel, safetyMarginLaps: deps.safetyMarginLaps, carIdx: deps.carIdx },
+      {
+        fuelModel: this.fuelModel,
+        safetyMarginLaps: deps.safetyMarginLaps,
+        carIdx: deps.carIdx,
+        history: () => ({
+          stints: [...this.stints.values()],
+          stopDurations: this.stopDurations,
+          marks: this.marks,
+          earlier: this.earlier,
+        }),
+      },
       { onLap: (lap) => this.onLap(lap), onPitStop: (stop) => this.onPitStop(stop) },
     );
     this.liveProcessor = new LiveProcessor(deps.race, deps.events, deps.carIdx);
@@ -213,6 +231,7 @@ export class CarAnalysis {
    * driver leaving the car looks like. Returns true when it took the record (dropped, or held for a frame).
    */
   takeCarRecord(r: PersistRecord): boolean {
+    if (r.kind === 'pit_stop') this.stopDurations.set(r.record.lap, r.record.durationS);
     if (r.kind === 'lap' && this.laps.has(r.record.lap)) return true;
     if (r.kind === 'pit_stop') {
       // StrategyEngine's record of the same stop may land a frame later.
@@ -220,6 +239,41 @@ export class CarAnalysis {
       return true;
     }
     return false;
+  }
+
+  /** `CarTracker`'s stint records: the stints the next stop is predicted from. */
+  noteStint({ stintNo, startLap, endLap, closedReason }: StintRecord): void {
+    this.stints.set(stintNo, { stintNo, startLap, endLap, closedReason });
+  }
+
+  /** A stop mark set or cleared by a user. */
+  setMark(lap: number, mark: StopMark | null): void {
+    // There is one typed-in last stop per car.
+    if (mark?.mark === 'entered')
+      for (const [l, m] of this.marks) if (m.mark === 'entered') this.marks.delete(l);
+    if (mark) this.marks.set(lap, mark);
+    else this.marks.delete(lap);
+    this.deps.notify('pit_stop');
+  }
+
+  /** Fills in what PostgreSQL holds; anything seen live since wins. Never throws, never awaited on the live path. */
+  async loadHistory(sessionKey: string): Promise<void> {
+    if (!this.deps.history) return;
+    try {
+      const stored = await this.deps.history(sessionKey, this.carIdx);
+      if (this.strategy.currentSessionKey !== sessionKey) return;
+      for (const s of stored.stints) if (!this.stints.has(s.stintNo)) this.stints.set(s.stintNo, s);
+      for (const [lap, d] of stored.stopDurations)
+        if (!this.stopDurations.has(lap)) this.stopDurations.set(lap, d);
+      for (const [lap, m] of stored.marks) if (!this.marks.has(lap)) this.marks.set(lap, m);
+      this.earlier = stored.earlier;
+      this.deps.notify('pit_stop');
+    } catch (err) {
+      this.deps.logger.warn('Reading the stop history failed', {
+        sessionKey,
+        error: String(err),
+      });
+    }
   }
 
   /** Writes `CarTracker`'s held stops that `StrategyEngine` did not record by now. */
@@ -236,7 +290,9 @@ export class CarAnalysis {
 
   /** A new session: per-session state is discarded; the tank, car and fuel setting stay. */
   startSession(sessionKey: string): void {
+    this.forgetStops();
     this.strategy.startSession(sessionKey);
+    void this.loadHistory(sessionKey);
     this.laps.clear();
     this.stopLaps.clear();
     this.liveProcessor.reset();
@@ -248,10 +304,19 @@ export class CarAnalysis {
   /** Carries on a restored session, with nothing of its laps known. */
   restore(sessionKey: string): void {
     this.strategy.startSession(sessionKey);
+    void this.loadHistory(sessionKey);
   }
 
   endSession(): void {
+    this.forgetStops();
     this.strategy.endSession();
+  }
+
+  private forgetStops(): void {
+    this.stints.clear();
+    this.stopDurations.clear();
+    this.marks.clear();
+    this.earlier = { fuelPerLap: null, lapTime: null };
   }
 
   /**
@@ -334,6 +399,7 @@ export class CarAnalysis {
 
   private onPitStop(stop: PitStopRecord): void {
     this.stopLaps.add(stop.lap);
+    this.stopDurations.set(stop.lap, stop.durationS);
     this.deps.persist?.({
       kind: 'pit_stop',
       record: { ...stop, carIdx: this.carIdx, driverId: this.deps.driverId() },
