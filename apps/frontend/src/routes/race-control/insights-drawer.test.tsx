@@ -154,6 +154,8 @@ describe('InsightsDrawer', () => {
 
     const table = host.querySelector('table[aria-label="Class comparison"]')!;
     expect(table.textContent).toContain('#23 Us');
+    // The report's drivers-seen count comes from the live race too.
+    expect(table.textContent).toContain('Seen');
     expect(table.textContent).toContain('1:40.0');
   });
 

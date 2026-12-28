@@ -230,7 +230,7 @@ export function DriversTab({ report }: { report: TeamReport }) {
             <th class={CELL}>Driver</th>
             <th class={NUMBER}>Laps</th>
             <th class={NUMBER}>Avg</th>
-            <th class={NUMBER}>Spread (σ)</th>
+            <th class={cn(NUMBER, 'normal-case')}>Spread (σ)</th>
             <th class={NUMBER}>Best</th>
             <th class={CELL}>Incidents per stint</th>
           </tr>

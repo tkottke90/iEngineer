@@ -1,6 +1,6 @@
 # Design: Spotter Insights, team, driver and class views
 
-**Status:** Approved 2026-12-28. Plan: `Docs/plans/spotter-insights-views.md`.
+**Status:** Implemented 2026-12-28. Plan: `Docs/plans/spotter-insights-views.md`.
 **Replaces:** the chart tabs of `race-control-insights-drawer.md`.
 **Scope:** `apps/frontend` (the Insights drawer), `apps/server` (a team report, drive-through settings, two car-state fields), `packages/types`.
 
@@ -81,6 +81,7 @@ P7   us                     4    1:40.0  1:40.6   +5   —          —
 P8   #97  Perreault         1    1:41.1  1:41.9   −1   −02 Laps   Pulling away 1.3 s/lap
 ```
 
+- Each car's trend sits under its name, not in a column of its own, so it is never cut off; "Drivers seen" is headed "Seen".
 - The followed car's class, by class position, our row highlighted and scrolled into view. Phone width scrolls the table sideways.
 - **Drivers:** distinct drivers seen in that car, headed "Drivers seen". A 1 cannot be told apart from a team that has not swapped yet.
 - **Best** and **L5 avg** are the car's `bestLapTime` and `paceAvg`.

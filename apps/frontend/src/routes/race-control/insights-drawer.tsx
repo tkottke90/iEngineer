@@ -148,13 +148,12 @@ function ClassTab({ race }: { race: ReadonlySignal<RaceState | null> }) {
         <thead class={cn(HEAD, 'sticky top-0 bg-surface-raised')}>
           <tr>
             <th class={CELL}>Pos</th>
-            <th class={CELL}>Car</th>
-            <th class={NUMBER}>Drivers seen</th>
+            <th class={CELL}>Car · trend (last 5)</th>
+            <th class={NUMBER}>Seen</th>
             <th class={NUMBER}>Best</th>
             <th class={NUMBER}>L5 avg</th>
             {racing && <th class={NUMBER}>+/−</th>}
             <th class={NUMBER}>Distance</th>
-            <th class={CELL}>Trend (last 5)</th>
           </tr>
         </thead>
         <tbody>
@@ -165,17 +164,21 @@ function ClassTab({ race }: { race: ReadonlySignal<RaceState | null> }) {
               class={cn('border-t border-border-lo', r.isUs && 'font-bold text-brand-500')}
             >
               <td class={CELL}>{r.position}</td>
-              <th scope="row" class={cn(CELL, 'text-left font-[inherit] whitespace-nowrap')}>
-                #{r.carNumber} {r.isUs ? 'Us' : r.team}
+              <th scope="row" class={cn(CELL, 'text-left font-[inherit]')}>
+                <span class="block max-w-44 truncate">
+                  #{r.carNumber} {r.isUs ? 'Us' : r.team}
+                </span>
+                {!r.isUs && (
+                  <span class={cn('block text-xs font-normal', TREND_CLASS[r.tone])}>
+                    {r.trend}
+                  </span>
+                )}
               </th>
               <td class={NUMBER}>{r.drivers}</td>
               <td class={NUMBER}>{r.best}</td>
               <td class={NUMBER}>{r.average}</td>
               {racing && <td class={NUMBER}>{r.places}</td>}
               <td class={NUMBER}>{r.distance}</td>
-              <td class={cn(CELL, 'whitespace-nowrap', !r.isUs && TREND_CLASS[r.tone])}>
-                {r.trend}
-              </td>
             </tr>
           ))}
         </tbody>
