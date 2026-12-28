@@ -13,11 +13,11 @@ When the event moves from Practice to Qualifying to Race, the Lap Overview start
 
 ## Approaches
 
-| Approach | Trade-off |
-|---|---|
-| **A new server route (chosen)** | The server matches the car and checks access. Current-session code is untouched. One more request. |
-| Extend the laps route | One request, but finished sessions are sent again at every new stint and reconnect. |
-| The browser asks session by session | Cannot safely match cars by number; the session list stops at 30. |
+| Approach                            | Trade-off                                                                                          |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------- |
+| **A new server route (chosen)**     | The server matches the car and checks access. Current-session code is untouched. One more request. |
+| Extend the laps route               | One request, but finished sessions are sent again at every new stint and reconnect.                |
+| The browser asks session by session | Cannot safely match cars by number; the session list stops at 30.                                  |
 
 ## What you see
 
