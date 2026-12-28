@@ -7,16 +7,17 @@ import { createMcpServerFactory, type McpDeps } from './server.js';
 export interface McpRouterDeps extends McpDeps {
   /** False turns the endpoint off: tokens are only made by signed-in users. */
   enabled: () => boolean;
+  /** The configured public origin, or null: the address the agent connected to is used. */
+  publicUrl: () => string | null;
   tokens: Pick<AgentTokens, 'verify'>;
 }
 
 const CALLS_PER_MINUTE = 120;
 
 /** A browser sends Origin; agents do not. A page on another site may not use this endpoint. */
-function originAllowed(req: Request, publicUrl: string | null): boolean {
+function originAllowed(req: Request, address: string): boolean {
   const origin = req.headers.origin;
-  if (!origin) return true;
-  return origin === (publicUrl ?? `${req.protocol}://${req.headers.host}`);
+  return !origin || origin === address;
 }
 
 /** A JSON-RPC shaped refusal, which MCP clients show. */
@@ -36,7 +37,8 @@ export function createMcpRouter(deps: McpRouterDeps): Router {
 
   router.all('/', async (req, res, next) => {
     if (!deps.enabled()) return refuse(res, 404, 'Not found');
-    if (!originAllowed(req, deps.publicUrl())) return refuse(res, 403, 'Origin not allowed');
+    const address = deps.publicUrl() ?? `${req.protocol}://${req.headers.host}`;
+    if (!originAllowed(req, address)) return refuse(res, 403, 'Origin not allowed');
     if (req.method !== 'POST') {
       res.set('Allow', 'POST');
       return refuse(res, 405, 'Method not allowed');
@@ -61,7 +63,7 @@ export function createMcpRouter(deps: McpRouterDeps): Router {
 
     body(req, res, (parseError?: unknown) => {
       if (parseError) return next(parseError);
-      const server = serverFor(agent);
+      const server = serverFor({ ...agent, address });
       const transport = new StreamableHTTPServerTransport({
         sessionIdGenerator: undefined,
         enableJsonResponse: true,

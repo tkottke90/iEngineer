@@ -42,7 +42,7 @@ A tool answers one text block: JSON, or Markdown for `get_reference`. A failure 
 
 - Access is the editor's (`overlays.md`): owner and viewers, with the user's groups from their last web request. No access is "not found".
 - `get_item` returns settings, access and the file list, never viewers or contents. `read_file` returns text files only, with the `etag`.
-- `preview` renders with sample data and belongs to no user, so it never shows a live session. It answers `{ url, data: "sample", error }`; `url` needs no sign-in and lasts 10 minutes. 20 a minute a token.
+- `preview` renders with sample data and belongs to no user, so it never shows a live session. It answers `{ url, data: "sample", error }`; `url` needs no sign-in and lasts 10 minutes. It starts with `api.publicUrl`, else the address the request came to. 20 a minute a token.
 - No tool reads or resets an OBS URL key, shares, deletes or uploads.
 - Writes change only the user's own items, under the editor's limits and file rules; text files only. A save is on air at once.
 - `write_file` needs the file's `etag` (`null` for a new file) and `edit_file` the current one; there is no force. `edit_file` replaces passages that each occur exactly once, and saves nothing otherwise.

@@ -89,6 +89,7 @@ describe('MCP endpoint', () => {
   let scopes: AgentScope[];
   let tokenId = 0;
   let enabled = true;
+  let publicUrl: string | null;
   const previews = new PreviewStore();
   const logged: Record<string, unknown>[] = [];
   const clients: Client[] = [];
@@ -106,7 +107,7 @@ describe('MCP endpoint', () => {
         previews,
         renderer: new OverlayRenderer(),
         metricsList: async () => [],
-        publicUrl: () => 'https://race.example',
+        publicUrl: () => publicUrl,
         logger: {
           info: (_m: string, context: Record<string, unknown>) => logged.push(context),
           warn: () => {},
@@ -126,6 +127,7 @@ describe('MCP endpoint', () => {
     scopes = ['overlays:read'];
     tokenId++;
     enabled = true;
+    publicUrl = 'https://race.example';
     logged.length = 0;
     writes.length = 0;
   });
@@ -352,6 +354,15 @@ describe('MCP endpoint', () => {
     // The same session is reused, and it belongs to no user, so it can never show a live session.
     expect(bad.url).to.equal(good.url);
     expect(previews.get(good.url.split('/')[5])!.userId).to.equal(null);
+  });
+
+  it(`should link a preview at the address the agent used when no public one is set ${TestTypes.ORCHESTRATION}`, async () => {
+    publicUrl = null;
+    const client = await connect();
+
+    const preview = JSON.parse((await call(client, 'preview', { overlay: 'me/mine' })).text);
+
+    expect(preview.url.startsWith(`${url.origin}/o/_preview/`), preview.url).to.equal(true);
   });
 
   it(`should limit previews and calls per token ${TestTypes.ORCHESTRATION}`, async () => {

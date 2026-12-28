@@ -25,8 +25,6 @@ export interface McpDeps {
   previews: PreviewDeps['previews'];
   renderer: PreviewDeps['renderer'];
   metricsList: PreviewDeps['metricsList'];
-  /** The server's public origin, or null: preview addresses are then paths. */
-  publicUrl: () => string | null;
   logger: NamespacedLogger;
 }
 
@@ -53,7 +51,8 @@ export function createMcpServerFactory(deps: McpDeps) {
   const previewLimit = new RateLimit(PREVIEWS_PER_MINUTE, 60_000);
   const previewIds = new Map<string, string>();
 
-  return (agent: AgentCaller): McpServer => {
+  // `address` is the server as this agent reaches it: links it can open start with it.
+  return (agent: AgentCaller & { address: string }): McpServer => {
     const server = new McpServer({ name: 'iengineer', version: SERVER_VERSION });
     const canRead =
       agent.scopes.includes('overlays:read') || agent.scopes.includes('overlays:write');
@@ -177,7 +176,9 @@ export function createMcpServerFactory(deps: McpDeps) {
       {
         description:
           'Render an overlay with unsaved files and report template errors. Nothing is saved. The data is a sample, ' +
-          'never the live session. The address opens the preview for 10 minutes without signing in.',
+          'never the live session. The address opens the preview for 10 minutes without signing in. It is not the ' +
+          'overlay’s OBS URL: no tool gives that, and its owner copies it (OBS URL, Copy URL) at the top of the ' +
+          'overlay’s editor in the web app.',
         inputSchema: {
           overlay: path,
           buffers: buffers.optional(),
@@ -217,7 +218,7 @@ export function createMcpServerFactory(deps: McpDeps) {
             previewIds.delete(previewIds.keys().next().value!);
 
           return {
-            url: `${deps.publicUrl() ?? ''}${result.url}?source=sample`,
+            url: `${agent.address}${result.url}?source=sample`,
             data: 'sample',
             error: result.error,
           };
