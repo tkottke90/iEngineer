@@ -1,7 +1,6 @@
 import type {
   CarState,
   FuelAnalysis,
-  FuelSettings,
   HeldRepairView,
   PitRecommendation,
   PitStopRecord,
@@ -218,20 +217,6 @@ export function estimateLine(fuel: FuelAnalysis): string | null {
   const laps = Math.round((anchor.litres - level) / perLap);
   const per = `${perLap.toFixed(2)} L/lap (${fuel.perLapSource === 'configured' ? 'set' : 'measured'})`;
   return `Estimated: ${from} · ${laps} lap${laps === 1 ? '' : 's'} × ${per}`;
-}
-
-/** "2.40 L/lap · stops fill the tank", or null when nothing is set. */
-export function settingsLine(settings: FuelSettings | null): string | null {
-  if (!settings || (settings.fuelPerLap === null && settings.stopFill === null)) return null;
-  const perLap =
-    settings.fuelPerLap === null
-      ? 'fuel per lap not set'
-      : `${settings.fuelPerLap.toFixed(2)} L/lap`;
-  const fill =
-    settings.stopFill === null
-      ? 'stops fill the tank'
-      : `stops leave ${settings.stopFill.toFixed(1)} L`;
-  return `${perLap} · ${fill}`;
 }
 
 /** "Menu: 20.0 L · 4 tyres · fast repair". */

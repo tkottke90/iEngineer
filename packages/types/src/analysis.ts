@@ -103,6 +103,8 @@ export interface FuelSettings {
   fuelPerLap: number | null;
   /** Litres a stop leaves in the tank; null means a full tank. */
   stopFill: number | null;
+  /** Lap time in seconds; stands in until clean laps are seen. */
+  lapTime?: number | null;
 }
 
 /** `GET/PUT /api/v1/fuel-settings/current`: the current session's car and track, and their setting. */
@@ -180,5 +182,57 @@ export interface StrategySnapshot {
      * Null while it is, and when nothing is held. `service.repairLeft` stays the live reading.
      */
     heldRepair?: HeldRepairView | null;
+    /** The next stop from stint length and fuel; null before a session. */
+    nextStop?: NextStop | null;
   };
+}
+
+/** What a user (or the short-stop rule) says a stop did to the fuel (Docs/Specs/pit-plan-next-stop.md). */
+export type StopMarkKind = 'splash' | 'none' | 'fill';
+
+/** A stored mark for one stop of one car; `entered` is a last-stop lap typed in after joining mid-race. */
+export interface StopMark {
+  lap: number;
+  mark: StopMarkKind | 'entered';
+  /** Litres a splash added; null otherwise. */
+  litres: number | null;
+}
+
+/** A value as entered for the car and track, and as measured this session. */
+export interface Figure {
+  yours: number | null;
+  seen: number | null;
+}
+
+export interface NextStop {
+  /** Laps one stint is expected to run, and where that comes from. */
+  stintLaps: number | null;
+  stintSource: 'seen' | 'yours' | 'measured' | null;
+  /** Full stints the `seen` figure is the median of. */
+  fullStints: number;
+  /** The lap the running stint is counted from; null when not known. */
+  fromLap: number | null;
+  currentLap: number | null;
+  pitLap: number | null;
+  /** 0 means due now. */
+  lapsToGo: number | null;
+  /** `fuel`: an in-car reading from this stint decides; `stint`: the expected stint length. */
+  basis: 'fuel' | 'stint' | null;
+  /** Joined mid-race and no stop seen: only a typed-in last-stop lap can place the next one. */
+  needsLastStop: boolean;
+  /** The last stop was a splash, but with no fuel per lap its litres cannot be turned into laps. */
+  splashUnknown: boolean;
+  ahead: Array<{ lap: number; inS: number | null; raceTimeS: number | null }>;
+  /** Stops after those in `ahead`; null when the finish is unknown. */
+  moreAfter: number | null;
+  noMoreStops: boolean;
+  lastStop: {
+    lap: number;
+    durationS: number | null;
+    mark: StopMarkKind;
+    /** `none` decided by the short-stop rule, not by a user. */
+    auto: boolean;
+    litres: number | null;
+  } | null;
+  figures: { fuelPerLap: Figure; lapTime: Figure; stintLaps: Figure };
 }

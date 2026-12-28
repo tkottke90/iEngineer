@@ -4,6 +4,7 @@ import type {
   HeroState,
   RaceState,
   StrategySnapshot,
+  NextStop,
 } from '@iracing-engineer/types';
 import { describe, expect, it } from 'vitest';
 import {
@@ -173,9 +174,46 @@ describe('pitIn', () => {
 
   it('says lap for one lap', () => expect(pitIn(strategy({ lapsOfFuel: 1.5 })).unit).toBe('lap'));
 
+  it("takes the pit plan's next stop over the fuel in the tank", () => {
+    const planned = (next: { lapsToGo: number | null; noMoreStops?: boolean }) => {
+      const s = strategy({ lapsOfFuel: 18.7, canFinish: true });
+      const nextStop = { noMoreStops: false, ...next } as NextStop;
+      return pitIn({ ...s, pit: { ...s.pit, nextStop } });
+    };
+    expect(planned({ lapsToGo: 7 })).toEqual({ value: '7', unit: 'laps', tone: null });
+    expect(planned({ lapsToGo: 0 })).toEqual({ value: 'NOW', unit: 'due', tone: 'bad' });
+    expect(planned({ lapsToGo: null }).value).toBe('—');
+    expect(planned({ lapsToGo: null, noMoreStops: true }).value).toBe('FINISH');
+  });
+
   it('is unknown without fuel data or a strategy', () => {
     expect(pitIn(strategy()).value).toBe('—');
     expect(pitIn(null).value).toBe('—');
+  });
+});
+
+describe('stintProgress with the pit plan', () => {
+  const hero = { lapsSinceLastPit: 3 } as HeroState;
+  const planned = (next: Partial<NextStop>) => {
+    const s = strategy({ lapsOfFuel: 18 });
+    const nextStop = {
+      fromLap: 588,
+      currentLap: 605,
+      pitLap: 612,
+      noMoreStops: false,
+      ...next,
+    } as NextStop;
+    return stintProgress(hero, { ...s, pit: { ...s.pit, nextStop } });
+  };
+
+  it("counts the plan's stint, not the fuel left", () => {
+    expect(planned({})).toEqual({ done: 17, total: 24, fraction: 17 / 24 });
+  });
+
+  it('has no total without a next stop', () => {
+    expect(planned({ pitLap: null })).toEqual({ done: 17, total: null, fraction: null });
+    expect(planned({ noMoreStops: true }).total).toBeNull();
+    expect(planned({ fromLap: null })).toEqual({ done: 3, total: null, fraction: null });
   });
 });
 

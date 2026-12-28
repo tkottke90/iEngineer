@@ -77,13 +77,18 @@ function DriverPanels({ race, dashboard }: DriverViewProps) {
   // Another car than the player's has field data only (Docs/Specs/live-views.md §2).
   const telemetry = useComputed(() => !hero.value || hasTelemetry(hero.value));
 
+  // The server estimates our fuel when the driver sends no car data: that is shown, not "no telemetry".
+  const fuelKnown = useComputed(
+    () => telemetry.value || strategy.value?.fuel.source === 'estimated',
+  );
+
   return (
     <div class="flex flex-col gap-4 md:gap-6">
-      <HeroRow hero={hero} strategy={strategy} dim={dim} telemetry={telemetry} />
+      <HeroRow hero={hero} strategy={strategy} dim={dim} telemetry={fuelKnown} />
       <div class="grid grid-cols-1 gap-4 md:grid-cols-3 md:gap-6">
         <Gaps race={race} />
         <Inputs hero={hero} telemetry={telemetry} />
-        <Stint hero={hero} strategy={strategy} telemetry={telemetry} />
+        <Stint hero={hero} strategy={strategy} telemetry={fuelKnown} />
       </div>
     </div>
   );
@@ -106,7 +111,7 @@ export function HeroRow({
   hero: Hero;
   strategy: Strategy;
   dim: ReadonlySignal<boolean>;
-  /** False for a car without telemetry: fuel says so. Defaults to true. */
+  /** False for a car with neither car data nor an estimate: fuel says so. Defaults to true. */
   telemetry?: ReadonlySignal<boolean>;
 }) {
   const position = useHero(hero, (h) => formatPosition(h.position), UNKNOWN);
@@ -337,7 +342,11 @@ function Stint({
   );
   const inCar = useElapsedSince(useHero(hero, (h) => h.stintStartedAt, null));
   const total = useComputed(() => progress.value?.total ?? undefined);
-  const done = useComputed(() => progress.value?.done ?? undefined);
+  // Past the planned stop the bar stays full.
+  const done = useComputed(() => {
+    const p = progress.value;
+    return p?.done == null ? undefined : Math.min(p.done, p.total ?? p.done);
+  });
   const width = useComputed(() => `width: ${Math.round((progress.value?.fraction ?? 0) * 100)}%`);
   const summary = useComputed(() => {
     const p = progress.value;

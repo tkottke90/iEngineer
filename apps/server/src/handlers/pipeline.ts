@@ -2,6 +2,7 @@ import { Router, type Request, type RequestHandler, type Response } from 'expres
 import { z } from 'zod';
 import { BadRequestError } from '../errors/http.js';
 import { RepairClearError } from '../errors/repair-clear-error.js';
+import { StopMarkUnavailable } from '../errors/stop-mark-error.js';
 import { requireSession, SessionNotFound } from '../entities/session-access.js';
 import { requireAnalysedView, viewOf } from '../live-viewers.js';
 import { contextOf } from '../sessions.js';
@@ -84,6 +85,48 @@ export const clearHeldRepair: RequestHandler = async (req, res) => {
   res.json({ cleared: { leftS: cleared.leftS, optLeftS: cleared.optLeftS } });
 };
 
+const StopMarkBody = ClearTarget.extend({
+  lap: z.number().int().min(0).max(100_000),
+  /** null removes the mark. */
+  mark: z.enum(['splash', 'none', 'fill', 'entered']).nullable(),
+  litres: z.number().positive().max(10_000).nullable().optional(),
+});
+
+/**
+ * A spotter says what a stop did to the fuel, or when the last one was made before the server saw the session
+ * (Docs/Specs/pit-plan-next-stop.md). Only the caller's own car. Stored first, then applied to the running analysis.
+ */
+export const setStopMark: RequestHandler = async (req, res) => {
+  const body = StopMarkBody.safeParse(req.body);
+  if (!body.success) throw new BadRequestError('Name the session, the car, the lap and the mark');
+  const { sessionKey, carIdx, lap, mark } = body.data;
+  const access = await requireSession(req, sessionKey);
+  if (access.cars !== 'all' && !access.cars.has(carIdx)) throw new SessionNotFound();
+  const analysis = contextOf(req.app, { sessionKey, carIdx })?.pipeline.analysisOf(carIdx);
+  if (!analysis) throw new SessionNotFound();
+
+  const { fuel, pit } = analysis.strategy.snapshot();
+  const litres = mark === 'splash' ? (body.data.litres ?? null) : null;
+  if (mark === 'splash') {
+    if (litres === null) throw new BadRequestError('A splash needs the litres added');
+    if (fuel.tankCapacity !== null && litres > fuel.tankCapacity)
+      throw new BadRequestError(`litres is more than the tank holds (${fuel.tankCapacity} L)`);
+  }
+  const current = pit.nextStop?.currentLap ?? null;
+  if (mark === 'entered' && current !== null && lap > current)
+    throw new BadRequestError(`lap is after the current lap (${current})`);
+
+  const stored = mark === null ? null : { lap, mark, litres };
+  try {
+    await req.app.dao.stops.setMark(sessionKey, carIdx, lap, stored, req.user?.displayName ?? null);
+  } catch (error) {
+    req.logger?.warn('Stop mark not saved', { error: String(error) });
+    throw new StopMarkUnavailable();
+  }
+  analysis.setMark(lap, stored);
+  res.json({ mark: stored });
+};
+
 /** The caller's view of the race state, from memory (the Redis snapshot is written for outside readers). */
 export const getRaceState: RequestHandler = (req, res) => {
   res.json(currentRace(req.app, viewOf(res)));
@@ -127,6 +170,7 @@ export function createPipelineRouter({ requireUser, requireLive }: PipelineRoute
   const router = Router();
   router.get('/strategy', requireUser, requireLive, requireAnalysedView, getStrategy);
   router.post('/strategy/repair/clear', requireUser, clearHeldRepair);
+  router.put('/strategy/stops', requireUser, setStopMark);
   router.get('/race-state', requireUser, requireLive, getRaceState);
   router.get('/fuel-model', requireUser, requireLive, requireAnalysedView, getFuelModel);
   router.get('/tire-model', requireUser, requireLive, requireAnalysedView, getTireModel);
