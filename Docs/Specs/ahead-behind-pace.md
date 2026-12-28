@@ -1,6 +1,6 @@
 # Design: Ahead / Behind in laps, and 5-lap pace
 
-**Status:** Proposed, awaiting approval.
+**Status:** Approved 2026-12-28. Plan: `Docs/plans/ahead-behind-pace.md`.
 **Scope:** `apps/server` (car tracking, race state), `packages/types`, `apps/frontend` (the Spotter view's Ahead / Behind plate).
 
 ## Intent
@@ -44,15 +44,14 @@ Steady
 
 ## Parts
 
-- `CarTracker` keeps each car's last 5 clean lap times from the laps `CarLapTracker` emits, adds the caution exclusion, and sets `CarState.paceAvg` (seconds, or null) and `CarState.paceLaps` (0–5). Our car is computed the same way.
+- A small `LapPace` tracker, fed by `CarTracker`, keeps each car's last 5 clean lap times and sets `CarState.paceAvg` (seconds, or null) and `CarState.paceLaps` (0–5). Our car is computed the same way. It does not use `CarLapTracker`'s records, which read the lap time at the line (see below).
 - The browser computes the difference. Additive fields on the race state, so a minor version.
 - `Docs/Specs/contracts/browser-feed.md` documents the two fields.
-- A lap released late (the lap after a pit exit is held) must not count: it is excluded as an out-lap anyway.
 
-## To verify while building
+## Lap time timing
 
-- `CarIdxLastLapTime` may update shortly after the lap counter does, which would record the previous lap's time. Check against recorded telemetry; if it does, read the time when it changes, not at the line.
+`CarIdxLastLapTime` may update shortly after the lap counter does, which would record the previous lap's time. The fixtures hold no valid lap times, so this is unverified. `LapPace` therefore reads the time 5 s after the line, which is right either way.
 
 ## Left to the builder
 
-Text layout, how the caution exclusion reaches the tracker, and tests (server: the window and each exclusion; web: the lap and pace text).
+Text layout and tests (server: the window and each exclusion; web: the lap and pace text).
