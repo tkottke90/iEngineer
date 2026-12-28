@@ -169,7 +169,7 @@ describe('PitPlan', () => {
   const text = () => host.textContent ?? '';
   const button = (label: string) =>
     [...host.querySelectorAll('button')].find((b) => b.textContent === label)!;
-  /** A button of the Pit now section (the Fuel section has its own edit). */
+  /** A button of the Pit now section. */
   const pitNowButton = (label: string) =>
     [...host.querySelectorAll('section[aria-label="Pit now"] button')].find(
       (b) => b.textContent === label,
@@ -273,9 +273,18 @@ describe('PitPlan', () => {
     };
     const fuelForm = () =>
       host.querySelector('form[aria-label="Fuel settings"]') as HTMLFormElement | null;
+    const openDrawer = () => act(() => button('Edit').click());
     const fill = (name: string, value: string) => {
       (fuelForm()!.elements.namedItem(name) as HTMLInputElement).value = value;
     };
+
+    it('shows the estimate for our car though the driver sends no car data', () => {
+      // What the server sends while the driver has no client: every car-data field of the hero is null.
+      const hero = { ...HERO, fuelLevel: null, throttle: null, brake: null } as HeroState;
+      mount({ ...RACE, hero }, lean(ESTIMATED));
+      expect(text()).not.toContain('No pit plan');
+      expect(text()).toContain('Pit in · laps · est.');
+    });
 
     it('labels the numbers an estimate drives and says what it is based on', () => {
       mount(RACE, lean(ESTIMATED));
@@ -296,13 +305,13 @@ describe('PitPlan', () => {
       expect(reload).toHaveBeenCalled();
     });
 
-    it('asks for fuel per lap, with the settings open, when there is no estimate', () => {
+    it('asks for fuel per lap when there is no estimate, with no fields on the panel', () => {
       mount(
         RACE,
         lean({ source: 'none', perLapSource: null, anchor: null, level: null, lapsOfFuel: null }),
       );
       expect(text()).toContain('Set fuel per lap to plan without in-car data');
-      expect(fuelForm()).not.toBeNull();
+      expect(fuelForm()).toBeNull();
     });
 
     it('saves fuel per lap, with an empty fill meaning a full tank', async () => {
@@ -310,9 +319,10 @@ describe('PitPlan', () => {
         RACE,
         lean({ source: 'none', perLapSource: null, anchor: null, level: null, lapsOfFuel: null }),
       );
+      openDrawer();
       fill('fuel-per-lap', '2.4');
       await act(async () => fuelForm()!.requestSubmit());
-      expect(save).toHaveBeenCalledWith({ fuelPerLap: 2.4, stopFill: null });
+      expect(save).toHaveBeenCalledWith({ fuelPerLap: 2.4, stopFill: null, lapTime: null });
     });
 
     it('refuses a value that is not litres above 0', async () => {
@@ -320,21 +330,22 @@ describe('PitPlan', () => {
         RACE,
         lean({ source: 'none', perLapSource: null, anchor: null, level: null, lapsOfFuel: null }),
       );
+      openDrawer();
       fill('fuel-per-lap', '0');
       await act(async () => fuelForm()!.requestSubmit());
       expect(save).not.toHaveBeenCalled();
-      expect(text()).toContain('Enter litres above 0, or leave it empty');
+      expect(text()).toContain('Enter values above 0, or leave a field empty');
     });
 
     it('offers the measured fuel per lap', async () => {
       mount(RACE, lean({ ...ESTIMATED, perLapSource: 'measured', perLapAverage: 2.41 }));
-      act(() => button('edit').click());
+      openDrawer();
       act(() => button('Use measured (2.41)').click());
       await act(async () => fuelForm()!.requestSubmit());
-      expect(save).toHaveBeenCalledWith({ fuelPerLap: 2.41, stopFill: null });
+      expect(save).toHaveBeenCalledWith({ fuelPerLap: 2.41, stopFill: null, lapTime: null });
     });
 
-    it('shows the saved setting and clears it', async () => {
+    it('fills the drawer with the saved figures, saves a lap time, and clears them', async () => {
       fuelState.current = {
         ...fuelState.current,
         settings: signal({
@@ -342,14 +353,22 @@ describe('PitPlan', () => {
           trackName: 'daytona 2011 road',
           fuelPerLap: 2.4,
           stopFill: null,
+          lapTime: 101.5,
         }),
       };
       mount(RACE, lean(ESTIMATED));
-      expect(text()).toContain('2.40 L/lap · stops fill the tank');
-      const edits = [...host.querySelectorAll('section[aria-label="Fuel settings"] button')];
-      act(() => (edits.find((b) => b.textContent === 'edit') as HTMLButtonElement).click());
+      openDrawer();
+      const value = (name: string) =>
+        (fuelForm()!.elements.namedItem(name) as HTMLInputElement).value;
+      expect(value('fuel-per-lap')).toBe('2.4');
+      expect(value('lap-time')).toBe('1:41.5');
+      fill('lap-time', '1:42');
+      await act(async () => fuelForm()!.requestSubmit());
+      expect(save).toHaveBeenLastCalledWith({ fuelPerLap: 2.4, stopFill: null, lapTime: 102 });
+
+      openDrawer();
       await act(async () => button('Clear').click());
-      expect(save).toHaveBeenCalledWith({ fuelPerLap: null, stopFill: null });
+      expect(save).toHaveBeenLastCalledWith({ fuelPerLap: null, stopFill: null, lapTime: null });
     });
   });
 
@@ -476,12 +495,11 @@ describe('PitPlan', () => {
       };
       const held = () => mount(RACE, strategy(undefined, { service: GONE, held: HELD }));
 
-      it('keeps the held repair time and its Clear when the whole plan is gone with the driver', () => {
+      it('keeps the held repair time and its Clear when the driver has left the car', () => {
         mount(
           { ...RACE, hero: { ...HERO, fuelLevel: null, throttle: null, brake: null } as HeroState },
           strategy(undefined, { service: GONE, held: HELD }),
         );
-        expect(text()).toContain('No pit plan: no telemetry from this car.');
         expect(text()).toContain('estimated');
         expect(button('Clear')).toBeTruthy();
       });
@@ -604,7 +622,7 @@ describe('PitPlan', () => {
       return { ...s, fuel: { ...s.fuel, ...fuel } } as StrategySnapshot;
     };
     const fuelSection = () =>
-      host.querySelector('section[aria-label="Fuel settings"]')!.textContent ?? '';
+      host.querySelector('section[aria-label="Figures"]')!.textContent ?? '';
 
     it('gives the level against the tank, the average and the last lap, and how far to trust them', () => {
       mount(

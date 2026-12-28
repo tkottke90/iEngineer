@@ -10,7 +10,12 @@ export interface FuelSettingsRouterDeps {
 }
 
 const Litres = z.number().positive().nullable();
-export const FuelSettingsBodySchema = z.object({ fuelPerLap: Litres, stopFill: Litres });
+export const FuelSettingsBodySchema = z.object({
+  fuelPerLap: Litres,
+  stopFill: Litres,
+  /** Seconds. */
+  lapTime: z.number().positive().max(3600).nullable().optional(),
+});
 
 /**
  * The caller's live session (Docs/Specs/concurrent-sessions.md §3): its car, track and tank, from its latest session
@@ -45,7 +50,7 @@ async function current(
 
 /**
  * `/api/v1/fuel-settings`, signed-in users only (Docs/Specs/pit-plan-fuel-estimate.md). `GET /current` returns the
- * current session's car, track and setting; `PUT /current` replaces it. Values are litres, above 0 and at most the tank.
+ * current session's car, track and setting; `PUT /current` replaces it. Fuel values are litres, above 0 and at most the tank; lap time is seconds.
  */
 export function createFuelSettingsRouter({ requireUser }: FuelSettingsRouterDeps): Router {
   const router = Router();
@@ -68,7 +73,8 @@ export function createFuelSettingsRouter({ requireUser }: FuelSettingsRouterDeps
     const { carName, trackName, tank } = await current(req);
     const values = req.body as z.infer<typeof FuelSettingsBodySchema>;
     if (tank !== null) {
-      for (const [field, value] of Object.entries(values)) {
+      for (const field of ['fuelPerLap', 'stopFill'] as const) {
+        const value = values[field];
         if (value !== null && value > tank) {
           throw new FuelSettingsError(
             'invalid',

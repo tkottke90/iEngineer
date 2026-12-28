@@ -52,6 +52,7 @@ export function setupTelemetry(app: Application) {
         fuelSettings: app.fuelSettings,
         membership: app.sessionMembership,
         stintSeed: (sessionKey) => recordedStints(app, checkpoints, sessionKey),
+        stopHistory: (sessionKey, carIdx) => app.dao.stops.history(sessionKey, carIdx),
       }),
     logger: logger.createChildLogger('sessions'),
     checkpoints,
