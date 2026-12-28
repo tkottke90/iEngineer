@@ -79,9 +79,13 @@ export interface PitIn {
 
 /** Whole laps until the fuel runs out, FINISH when no stop is needed. */
 export function pitIn(strategy: StrategySnapshot | null): PitIn {
-  if (strategy?.pit.recommendation.canFinishWithoutStop)
+  // The pit plan's next stop (Docs/Specs/pit-plan-next-stop.md), so every view shows one number. Laps of fuel stand in
+  // only where there is none.
+  const next = strategy?.pit.nextStop;
+  if (next ? next.noMoreStops : strategy?.pit.recommendation.canFinishWithoutStop)
     return { value: 'FINISH', unit: 'no stop needed', tone: 'good' };
-  const laps = strategy?.fuel.lapsOfFuel ?? null;
+  if (next?.lapsToGo === 0) return { value: 'NOW', unit: 'due', tone: 'bad' };
+  const laps = next ? next.lapsToGo : (strategy?.fuel.lapsOfFuel ?? null);
   if (laps === null) return { value: UNKNOWN, unit: 'laps', tone: null };
   const whole = Math.max(0, Math.floor(laps));
   return {

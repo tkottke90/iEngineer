@@ -18,7 +18,7 @@ Today the Pit plan reads "No pit plan: no telemetry from this car" in that case.
 
 ## Non-goals
 
-Time lost and rejoin changes, planning a stop's contents (fuel, tyres, driver, repairs), pit menu commands (#73), driver adjustment profiles (#74), using rivals' data, the Driver view.
+Time lost and rejoin changes, planning a stop's contents (fuel, tyres, driver, repairs), pit menu commands (#73), driver adjustment profiles (#74), using rivals' data. (Added after approval: the Driver view's Pit in shows the same next stop as the pit plan.)
 
 ## Anti-goals
 
