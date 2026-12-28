@@ -1,6 +1,7 @@
 import type { Pool } from 'pg';
 import type {
   CarSample,
+  CarStartRecord,
   IncidentRecord,
   OccupancyRecord,
   PersistRecord,
@@ -43,6 +44,7 @@ export function createPgWriter(pool: Pool) {
     const incidents: IncidentRecord[] = [];
     const raceEvents: RaceEventRecord[] = [];
     const sessionCars: SessionCarRecord[] = [];
+    const carStarts: CarStartRecord[] = [];
     const userSessions: UserSessionRecord[] = [];
     const samples: TelemetrySample[] = [];
     const carSamples: CarSample[] = [];
@@ -57,6 +59,7 @@ export function createPgWriter(pool: Pool) {
       else if (r.kind === 'incident') incidents.push(r);
       else if (r.kind === 'session_car') sessionCars.push(r);
       else if (r.kind === 'race_event') raceEvents.push(r);
+      else if (r.kind === 'car_start') carStarts.push(r);
       else if (r.kind === 'user_session') userSessions.push(r);
       else if (r.kind === 'car_sample') carSamples.push(r.sample);
       else samples.push(r.sample);
@@ -222,6 +225,14 @@ export function createPgWriter(pool: Pool) {
              car_number = EXCLUDED.car_number, team_name = EXCLUDED.team_name`,
         );
         await client.query(text, values);
+      }
+      // After the car rows, so a start met in the same batch has its row. The first stored start stands.
+      for (const c of carStarts) {
+        await client.query(
+          `UPDATE session_cars SET start_class_position = $3, start_lap = $4
+           WHERE session_key = $1 AND car_idx = $2 AND start_class_position IS NULL`,
+          [c.sessionKey, c.carIdx, c.classPosition, c.lap],
+        );
       }
       // After the batch's session rows, so a session's first binding meets its foreign key.
       if (userSessions.length) {

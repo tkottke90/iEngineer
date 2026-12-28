@@ -1,3 +1,4 @@
+import type { CarHistorySeed } from './entities/car-history.js';
 import type { Application } from 'express';
 import { CheckpointStore, type CarCheckpointEntry } from './entities/checkpoint-store.js';
 import { RaceEventPublisher } from './entities/race-event-publisher.js';
@@ -52,6 +53,7 @@ export function setupTelemetry(app: Application) {
         fuelSettings: app.fuelSettings,
         membership: app.sessionMembership,
         stintSeed: (sessionKey) => recordedStints(app, checkpoints, sessionKey),
+        carHistory: (sessionKey) => recordedCarHistory(app, sessionKey),
         stopHistory: (sessionKey, carIdx) => app.dao.stops.history(sessionKey, carIdx),
       }),
     logger: logger.createChildLogger('sessions'),
@@ -95,4 +97,29 @@ async function recordedStints(
   for (const r of rows) take(r.carIdx, r.stintNo);
   for (const [carIdx, e] of cars) take(carIdx, e.lastStintNo);
   return last;
+}
+
+/** Who the database has seen drive each car of a session key, and where each car started. */
+async function recordedCarHistory(
+  app: Application,
+  sessionKey: string,
+): Promise<Map<number, CarHistorySeed>> {
+  const { CarOccupancy, SessionCars } = app.database.orm.public;
+  const [occupancy, cars] = await Promise.all([
+    CarOccupancy.where({ sessionKey }).all(),
+    SessionCars.where({ sessionKey }).all(),
+  ]);
+  const out = new Map<number, CarHistorySeed>();
+  const of = (carIdx: number) => {
+    let seed = out.get(carIdx);
+    if (!seed) out.set(carIdx, (seed = { driverIds: [], start: null }));
+    return seed;
+  };
+  for (const o of occupancy) if (o.driverId !== null) of(o.carIdx).driverIds.push(o.driverId);
+  for (const c of cars) {
+    if (c.startClassPosition !== null && c.startLap !== null) {
+      of(c.carIdx).start = { classPosition: c.startClassPosition, lap: c.startLap };
+    }
+  }
+  return out;
 }

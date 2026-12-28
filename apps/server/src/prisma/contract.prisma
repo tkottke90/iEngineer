@@ -370,9 +370,24 @@ model SessionCars {
   carClassName String? @map("car_class_name")
   carNumber    String? @map("car_number")
   teamName     String? @map("team_name")
+  // The class position when the car completed the first race lap seen, and that lap (Docs/Specs/spotter-insights-views.md).
+  startClassPosition Int? @map("start_class_position")
+  startLap           Int? @map("start_lap")
 
   @@id([sessionKey, carIdx], map: "session_cars_pkey")
   @@map("session_cars")
+}
+
+// Drive-through and disqualification thresholds, set by the team per session (Docs/Specs/spotter-insights-views.md).
+model SessionIncidentLimits {
+  sessionKey String @id(map: "session_incident_limits_pkey") @map("session_key")
+  firstAt    Int    @map("first_at")
+  everyN     Int?   @map("every_n")
+  dqAt       Int?   @map("dq_at")
+
+  session Sessions @relation(fields: [sessionKey], references: [sessionKey], onDelete: Cascade, map: "session_incident_limits_session_key_fkey")
+
+  @@map("session_incident_limits")
 }
 
 model Sessions {
@@ -391,6 +406,7 @@ model Sessions {
   samplesRolledUpAt DateTime(precision: 6)? @map("samples_rolled_up_at")
 
   userSessions UserSessions[]
+  incidentLimits SessionIncidentLimits?
 
   @@index([startedAt], map: "sessions_started_at_idx")
   @@map("sessions")

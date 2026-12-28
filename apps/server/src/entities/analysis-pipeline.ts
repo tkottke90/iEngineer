@@ -7,6 +7,7 @@ import type {
 } from '@iracing-engineer/types';
 import type { NamespacedLogger } from '@tkottke90/logger';
 import { SessionTracker, type SessionTransition } from './session-tracker.js';
+import type { CarHistorySeed } from './car-history.js';
 import { CarTracker, type IncidentSource } from './car-tracker.js';
 import type { CheckpointStore, SessionIdentity } from './checkpoint-store.js';
 import { SessionProcessor } from './session-processor.js';
@@ -76,6 +77,8 @@ export interface AnalysisPipelineDeps {
    * key that comes back numbers on instead of overwriting its stints. Without it, numbering starts at 1 as before.
    */
   stintSeed?: (sessionKey: string) => Promise<Map<number, number>>;
+  /** The drivers and starting positions already recorded for a session key (Docs/Specs/spotter-insights-views.md). */
+  carHistory?: (sessionKey: string) => Promise<Map<number, CarHistorySeed>>;
 }
 
 /** How long a session's stint work waits for its seed before it numbers from what it has. */
@@ -292,6 +295,7 @@ export class AnalysisPipeline {
       this.cars.restore(await this.checkpoints.loadCars(id.key));
       // The checkpoint can trail the stints written after it; the recorded ones settle it.
       this.cars.seed(id.key, await this.stintSeedOf(id.key));
+      this.seedHistory(id.key);
       this.deps.logger.info('Recovered session after restart', { sessionKey: id.key });
     } catch (err) {
       this.deps.logger.warn('Session recovery failed; starting clean', { error: String(err) });
@@ -326,6 +330,19 @@ export class AnalysisPipeline {
     }
   }
 
+  /** Merged whenever it arrives: nothing waits on it. */
+  private seedHistory(sessionKey: string): void {
+    this.deps
+      .carHistory?.(sessionKey)
+      .then((cars) => this.cars.seedHistory(sessionKey, cars))
+      .catch((err) =>
+        this.deps.logger.warn('Reading the recorded car history failed', {
+          sessionKey,
+          error: String(err),
+        }),
+      );
+  }
+
   /** Rewrite the car checkpoint when something changed, at most every 5 s. */
   private checkpointCars(now: number): void {
     if (this.cars.takeDirty()) this.checkpointDue = true;
@@ -358,6 +375,7 @@ export class AnalysisPipeline {
       this.cars.start(t.started, { seeding: this.deps.stintSeed !== undefined });
       const started = t.started;
       void this.stintSeedOf(started).then((lastNos) => this.cars.seed(started, lastNos));
+      this.seedHistory(started);
       this.checkpointDue = false;
       const identity = this.tracker.identity();
       if (identity) {

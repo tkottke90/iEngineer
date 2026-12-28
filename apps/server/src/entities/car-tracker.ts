@@ -4,6 +4,7 @@ import { driverKey, OccupancyTracker, type Occupant } from './occupancy.js';
 import { StintTracker } from './stints.js';
 import { CarLapTracker } from './car-lap-tracker.js';
 import { LapPace } from './lap-pace.js';
+import { CarHistory, type CarHistorySeed } from './car-history.js';
 import { IncidentTracker } from './incidents.js';
 import type { CarCheckpointEntry } from './checkpoint-store.js';
 import type { RaceState } from './race-state.js';
@@ -35,6 +36,7 @@ interface Session {
   stints: StintTracker;
   laps: CarLapTracker;
   pace: LapPace;
+  history: CarHistory;
   /** One per client: each client's counters are its own driver's. */
   incidents: Map<string, IncidentTracker>;
   seen: Set<number>;
@@ -80,6 +82,7 @@ export class CarTracker {
       stints: new StintTracker(sessionKey),
       laps: new CarLapTracker(sessionKey, w),
       pace: new LapPace(),
+      history: new CarHistory(),
       incidents: new Map(),
       seen: new Set(),
       restored: new Map(),
@@ -99,6 +102,13 @@ export class CarTracker {
     if (!s || s.key !== sessionKey) return;
     for (const [carIdx, lastNo] of lastNos) s.stints.seed(carIdx, lastNo);
     s.seeding = false;
+  }
+
+  /** The recorded drivers and starting positions; may arrive at any time. */
+  seedHistory(sessionKey: string, cars: ReadonlyMap<number, CarHistorySeed>): void {
+    const s = this.s;
+    if (!s || s.key !== sessionKey) return;
+    for (const [carIdx, seed] of cars) s.history.seed(carIdx, seed);
   }
 
   /** True once if occupancy or stints changed since the last call. */
@@ -217,6 +227,7 @@ export class CarTracker {
 
     const { field, session } = this.raceState.getSnapshot();
     const caution = session?.sessionPhase === 'Caution';
+    const racing = session?.sessionType === 'Race' && (session.sessionPhase === 'Racing' || caution);
     const count = Math.max(frame.carIdxLapCompleted.length, frame.carIdxOnPitRoad.length);
     for (let carIdx = 0; carIdx < count; carIdx++) {
       if (!this.drivers.has(carIdx)) continue;
@@ -271,6 +282,15 @@ export class CarTracker {
         for (const r of s.stints.setDriver(carIdx, driver())) persist(r);
       }
 
+      const { started, ...history } = s.history.onCar(carIdx, {
+        lap,
+        driverId: driver(),
+        classPosition: frame.carIdxClassPosition[carIdx] ?? null,
+        racing,
+        now,
+      });
+      if (started) persist({ kind: 'car_start', sessionKey: s.key, carIdx, ...started });
+
       const stint = s.stints.current(carIdx);
       if (field[carIdx]) {
         this.raceState.updateCarState(carIdx, {
@@ -278,6 +298,7 @@ export class CarTracker {
           stintNo: stint?.stintNo ?? null,
           stintStartedAt: stint?.startedAt ?? null,
           ...pace,
+          ...history,
         });
       }
 

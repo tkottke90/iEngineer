@@ -128,6 +128,15 @@ export interface SessionCarRecord {
   teamName: string | null;
 }
 
+/** A car's starting class position: written once onto its `session_cars` row (Docs/Specs/spotter-insights-views.md). */
+export interface CarStartRecord {
+  kind: 'car_start';
+  sessionKey: string;
+  carIdx: number;
+  classPosition: number;
+  lap: number;
+}
+
 /** A user bound to a session (Docs/Specs/session-bindings.md §2): written once, never updated. */
 export interface UserSessionRecord {
   kind: 'user_session';
@@ -147,6 +156,7 @@ export type PersistRecord =
   | StintRecord
   | IncidentRecord
   | SessionCarRecord
+  | CarStartRecord
   | RaceEventRecord
   | UserSessionRecord
   | { kind: 'sample'; sample: TelemetrySample }

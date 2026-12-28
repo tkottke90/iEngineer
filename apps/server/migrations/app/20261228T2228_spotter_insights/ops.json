@@ -1,0 +1,223 @@
+[
+  {
+    "id": "table.session_incident_limits",
+    "label": "Create table \"session_incident_limits\"",
+    "summary": "Creates table \"session_incident_limits\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "session_incident_limits"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"session_incident_limits\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"session_incident_limits\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"session_incident_limits\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"session_incident_limits\"",
+        "sql": "CREATE TABLE \"public\".\"session_incident_limits\" (\n  \"dq_at\" int4,\n  \"every_n\" int4,\n  \"first_at\" int4 NOT NULL,\n  \"session_key\" text NOT NULL,\n  CONSTRAINT \"session_incident_limits_pkey\" PRIMARY KEY (\"session_key\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"session_incident_limits\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"session_incident_limits\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"session_incident_limits\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "column.public.session_cars.start_class_position",
+    "label": "Add column \"start_class_position\" to \"session_cars\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "start_class_position",
+        "table": "session_cars"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"start_class_position\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "session_cars",
+          "start_class_position"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"start_class_position\" on \"session_cars\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"start_class_position\"",
+        "sql": "ALTER TABLE \"public\".\"session_cars\" ADD COLUMN \"start_class_position\" int4"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"start_class_position\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "session_cars",
+          "start_class_position"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"start_class_position\" on \"session_cars\""
+        }
+      },
+      {
+        "description": "verify column \"start_class_position\" has type \"integer\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "session_cars",
+          "start_class_position",
+          "integer"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.session_cars.start_lap",
+    "label": "Add column \"start_lap\" to \"session_cars\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "start_lap",
+        "table": "session_cars"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"start_lap\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "session_cars",
+          "start_lap"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"start_lap\" on \"session_cars\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"start_lap\"",
+        "sql": "ALTER TABLE \"public\".\"session_cars\" ADD COLUMN \"start_lap\" int4"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"start_lap\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "session_cars",
+          "start_lap"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"start_lap\" on \"session_cars\""
+        }
+      },
+      {
+        "description": "verify column \"start_lap\" has type \"integer\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "session_cars",
+          "start_lap",
+          "integer"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.session_incident_limits.session_incident_limits_session_key_fkey",
+    "label": "Add foreign key \"session_incident_limits_session_key_fkey\" on \"session_incident_limits\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "session_incident_limits_session_key_fkey",
+        "table": "session_incident_limits"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"session_incident_limits_session_key_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "session_incident_limits_session_key_fkey",
+          "public",
+          "\"public\".\"session_incident_limits\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"session_incident_limits_session_key_fkey\" on \"session_incident_limits\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"session_incident_limits_session_key_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"session_incident_limits\"\nADD CONSTRAINT \"session_incident_limits_session_key_fkey\"\nFOREIGN KEY (\"session_key\")\nREFERENCES \"public\".\"sessions\" (\"session_key\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"session_incident_limits_session_key_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "session_incident_limits_session_key_fkey",
+          "public",
+          "\"public\".\"session_incident_limits\"",
+          "f",
+          "[\"session_key\"]",
+          "\"public\".\"sessions\"",
+          "[\"session_key\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  }
+]

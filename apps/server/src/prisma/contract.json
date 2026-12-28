@@ -136,6 +136,10 @@
       "model": "SessionCars",
       "namespace": "public"
     },
+    "session_incident_limits": {
+      "model": "SessionIncidentLimits",
+      "namespace": "public"
+    },
     "sessions": {
       "model": "Sessions",
       "namespace": "public"
@@ -4468,6 +4472,20 @@
                   "kind": "scalar"
                 }
               },
+              "startClassPosition": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "startLap": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
               "teamName": {
                 "nullable": true,
                 "type": {
@@ -4494,12 +4512,86 @@
                 "sessionKey": {
                   "column": "session_key"
                 },
+                "startClassPosition": {
+                  "column": "start_class_position"
+                },
+                "startLap": {
+                  "column": "start_lap"
+                },
                 "teamName": {
                   "column": "team_name"
                 }
               },
               "namespaceId": "public",
               "table": "session_cars"
+            }
+          },
+          "SessionIncidentLimits": {
+            "fields": {
+              "dqAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "everyN": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "firstAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "sessionKey": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {
+              "session": {
+                "cardinality": "N:1",
+                "nullable": false,
+                "on": {
+                  "localFields": [
+                    "sessionKey"
+                  ],
+                  "targetFields": [
+                    "sessionKey"
+                  ]
+                },
+                "to": {
+                  "model": "Sessions",
+                  "namespace": "public"
+                }
+              }
+            },
+            "storage": {
+              "fields": {
+                "dqAt": {
+                  "column": "dq_at"
+                },
+                "everyN": {
+                  "column": "every_n"
+                },
+                "firstAt": {
+                  "column": "first_at"
+                },
+                "sessionKey": {
+                  "column": "session_key"
+                }
+              },
+              "namespaceId": "public",
+              "table": "session_incident_limits"
             }
           },
           "Sessions": {
@@ -4595,6 +4687,22 @@
               }
             },
             "relations": {
+              "incidentLimits": {
+                "cardinality": "1:1",
+                "nullable": true,
+                "on": {
+                  "localFields": [
+                    "sessionKey"
+                  ],
+                  "targetFields": [
+                    "sessionKey"
+                  ]
+                },
+                "to": {
+                  "model": "SessionIncidentLimits",
+                  "namespace": "public"
+                }
+              },
               "userSessions": {
                 "cardinality": "1:N",
                 "on": {
@@ -9690,6 +9798,16 @@
                   "dataType": "pg/text",
                   "nullable": false
                 },
+                "start_class_position": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": true
+                },
+                "start_lap": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": true
+                },
                 "team_name": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
@@ -9704,6 +9822,61 @@
                   "car_idx"
                 ],
                 "name": "session_cars_pkey"
+              },
+              "uniques": []
+            },
+            "session_incident_limits": {
+              "columns": {
+                "dq_at": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": true
+                },
+                "every_n": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": true
+                },
+                "first_at": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": false
+                },
+                "session_key": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                }
+              },
+              "foreignKeys": [
+                {
+                  "index": {
+                    "primaryKey": true
+                  },
+                  "name": "session_incident_limits_session_key_fkey",
+                  "onDelete": "cascade",
+                  "source": {
+                    "columns": [
+                      "session_key"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "session_incident_limits"
+                  },
+                  "target": {
+                    "columns": [
+                      "session_key"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "sessions"
+                  }
+                }
+              ],
+              "indexes": [],
+              "primaryKey": {
+                "columns": [
+                  "session_key"
+                ],
+                "name": "session_incident_limits_pkey"
               },
               "uniques": []
             },
@@ -10639,7 +10812,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "92faf606f2569775ac5dfb4127b456fb73aae2b395fb2771fae1c0f1174554fb"
+    "storageHash": "530b8bf9a743bcadb913429dad6e1a26a100316b9ffcaa06952ad8dffe607719"
   },
   "execution": {
     "executionHash": "18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d",

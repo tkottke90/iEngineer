@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'92faf606f2569775ac5dfb4127b456fb73aae2b395fb2771fae1c0f1174554fb'>;
+  StorageHashBase<'530b8bf9a743bcadb913429dad6e1a26a100316b9ffcaa06952ad8dffe607719'>;
 export type ExecutionHash =
   ExecutionHashBase<'18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d'>;
 export type ProfileHash =
@@ -758,8 +758,18 @@ export namespace Models {
     carIdx: FieldOutputTypes['public']['SessionCars']['carIdx'];
     carNumber: FieldOutputTypes['public']['SessionCars']['carNumber'];
     sessionKey: FieldOutputTypes['public']['SessionCars']['sessionKey'];
+    startClassPosition: FieldOutputTypes['public']['SessionCars']['startClassPosition'];
+    startLap: FieldOutputTypes['public']['SessionCars']['startLap'];
     teamName: FieldOutputTypes['public']['SessionCars']['teamName'];
     readonly [RelationKeys]?: never;
+  };
+  export type public_SessionIncidentLimits = {
+    dqAt: FieldOutputTypes['public']['SessionIncidentLimits']['dqAt'];
+    everyN: FieldOutputTypes['public']['SessionIncidentLimits']['everyN'];
+    firstAt: FieldOutputTypes['public']['SessionIncidentLimits']['firstAt'];
+    sessionKey: FieldOutputTypes['public']['SessionIncidentLimits']['sessionKey'];
+    session: public_Sessions;
+    readonly [RelationKeys]?: 'session';
   };
   export type public_Sessions = {
     carName: FieldOutputTypes['public']['Sessions']['carName'];
@@ -773,8 +783,9 @@ export namespace Models {
     startedAt: FieldOutputTypes['public']['Sessions']['startedAt'];
     subSessionId: FieldOutputTypes['public']['Sessions']['subSessionId'];
     trackName: FieldOutputTypes['public']['Sessions']['trackName'];
+    incidentLimits: public_SessionIncidentLimits | null;
     userSessions: public_UserSessions[];
-    readonly [RelationKeys]?: 'userSessions';
+    readonly [RelationKeys]?: 'incidentLimits' | 'userSessions';
   };
   export type public_ShotComputers = {
     cameraClientId: FieldOutputTypes['public']['ShotComputers']['cameraClientId'];
@@ -978,6 +989,7 @@ export declare const models: {
     SchedulePositions: Models.public_SchedulePositions;
     Schedules: Models.public_Schedules;
     SessionCars: Models.public_SessionCars;
+    SessionIncidentLimits: Models.public_SessionIncidentLimits;
     Sessions: Models.public_Sessions;
     ShotComputers: Models.public_ShotComputers;
     Shots: Models.public_Shots;
@@ -4052,6 +4064,18 @@ type ContractBase = Omit<
                   readonly nullable: false;
                   readonly many: false;
                 };
+                readonly start_class_position: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly start_lap: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
                 readonly team_name: {
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
@@ -4066,6 +4090,55 @@ type ContractBase = Omit<
               uniques: readonly [];
               indexes: readonly [];
               foreignKeys: readonly [];
+            };
+            readonly session_incident_limits: {
+              columns: {
+                readonly dq_at: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly every_n: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly first_at: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly session_key: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+              };
+              primaryKey: {
+                readonly columns: readonly ['session_key'];
+                readonly name: 'session_incident_limits_pkey';
+              };
+              uniques: readonly [];
+              indexes: readonly [];
+              foreignKeys: readonly [
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'session_incident_limits';
+                    readonly columns: readonly ['session_key'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'sessions';
+                    readonly columns: readonly ['session_key'];
+                  };
+                  readonly name: 'session_incident_limits_session_key_fkey';
+                },
+              ];
             };
             readonly sessions: {
               columns: {
@@ -5067,6 +5140,10 @@ type ContractBase = Omit<
     readonly session_cars: {
       readonly namespace: 'public' & NamespaceId;
       readonly model: 'SessionCars';
+    };
+    readonly session_incident_limits: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'SessionIncidentLimits';
     };
     readonly sessions: { readonly namespace: 'public' & NamespaceId; readonly model: 'Sessions' };
     readonly shot_computers: {
@@ -7771,6 +7848,14 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
+              readonly startClassPosition: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly startLap: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
               readonly teamName: {
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
@@ -7786,7 +7871,53 @@ type ContractBase = Omit<
                 readonly carIdx: { readonly column: 'car_idx' };
                 readonly carNumber: { readonly column: 'car_number' };
                 readonly sessionKey: { readonly column: 'session_key' };
+                readonly startClassPosition: { readonly column: 'start_class_position' };
+                readonly startLap: { readonly column: 'start_lap' };
                 readonly teamName: { readonly column: 'team_name' };
+              };
+            };
+          };
+          readonly SessionIncidentLimits: {
+            readonly fields: {
+              readonly dqAt: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly everyN: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly firstAt: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly sessionKey: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+            };
+            readonly relations: {
+              readonly session: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'Sessions';
+                };
+                readonly cardinality: 'N:1';
+                readonly nullable: false;
+                readonly on: {
+                  readonly localFields: readonly ['sessionKey'];
+                  readonly targetFields: readonly ['sessionKey'];
+                };
+              };
+            };
+            readonly storage: {
+              readonly table: 'session_incident_limits';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly dqAt: { readonly column: 'dq_at' };
+                readonly everyN: { readonly column: 'every_n' };
+                readonly firstAt: { readonly column: 'first_at' };
+                readonly sessionKey: { readonly column: 'session_key' };
               };
             };
           };
@@ -7854,6 +7985,18 @@ type ContractBase = Omit<
               };
             };
             readonly relations: {
+              readonly incidentLimits: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'SessionIncidentLimits';
+                };
+                readonly cardinality: '1:1';
+                readonly nullable: true;
+                readonly on: {
+                  readonly localFields: readonly ['sessionKey'];
+                  readonly targetFields: readonly ['sessionKey'];
+                };
+              };
               readonly userSessions: {
                 readonly to: {
                   readonly namespace: 'public' & NamespaceId;
