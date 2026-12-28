@@ -192,6 +192,31 @@ describe('pitIn', () => {
   });
 });
 
+describe('stintProgress with the pit plan', () => {
+  const hero = { lapsSinceLastPit: 3 } as HeroState;
+  const planned = (next: Partial<NextStop>) => {
+    const s = strategy({ lapsOfFuel: 18 });
+    const nextStop = {
+      fromLap: 588,
+      currentLap: 605,
+      pitLap: 612,
+      noMoreStops: false,
+      ...next,
+    } as NextStop;
+    return stintProgress(hero, { ...s, pit: { ...s.pit, nextStop } });
+  };
+
+  it("counts the plan's stint, not the fuel left", () => {
+    expect(planned({})).toEqual({ done: 17, total: 24, fraction: 17 / 24 });
+  });
+
+  it('has no total without a next stop', () => {
+    expect(planned({ pitLap: null })).toEqual({ done: 17, total: null, fraction: null });
+    expect(planned({ noMoreStops: true }).total).toBeNull();
+    expect(planned({ fromLap: null })).toEqual({ done: 3, total: null, fraction: null });
+  });
+});
+
 describe('gearLabel', () => {
   it('names reverse and neutral', () => {
     expect(gearLabel(-1)).toBe('R');

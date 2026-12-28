@@ -145,6 +145,17 @@ export interface StintProgress {
 }
 
 export function stintProgress(hero: HeroState, strategy: StrategySnapshot | null): StintProgress {
+  // The pit plan's stint, so the bar agrees with Pit in.
+  const next = strategy?.pit.nextStop;
+  if (next) {
+    const { fromLap, currentLap, pitLap, noMoreStops } = next;
+    if (fromLap === null || currentLap === null)
+      return { done: hero.lapsSinceLastPit, total: null, fraction: null };
+    const run = Math.max(0, currentLap - fromLap);
+    const length = pitLap === null || noMoreStops ? null : pitLap - fromLap;
+    if (length === null || length <= 0) return { done: run, total: null, fraction: null };
+    return { done: run, total: length, fraction: Math.min(1, run / length) };
+  }
   const done = hero.lapsSinceLastPit;
   const left = strategy?.fuel.lapsOfFuel ?? null;
   if (done === null || left === null) return { done, total: null, fraction: null };

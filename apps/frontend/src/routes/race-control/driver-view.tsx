@@ -342,7 +342,11 @@ function Stint({
   );
   const inCar = useElapsedSince(useHero(hero, (h) => h.stintStartedAt, null));
   const total = useComputed(() => progress.value?.total ?? undefined);
-  const done = useComputed(() => progress.value?.done ?? undefined);
+  // Past the planned stop the bar stays full.
+  const done = useComputed(() => {
+    const p = progress.value;
+    return p?.done == null ? undefined : Math.min(p.done, p.total ?? p.done);
+  });
   const width = useComputed(() => `width: ${Math.round((progress.value?.fraction ?? 0) * 100)}%`);
   const summary = useComputed(() => {
     const p = progress.value;
