@@ -106,7 +106,7 @@ export function PitPlan({
   const tab = useSignal<PitTab>(readPitTab());
   const heroStint = useComputed(() => race.value?.hero?.stintNo ?? null);
   const model = useRef<LapHistoryModel | null>(null);
-  model.current ??= given ?? new LapHistoryModel({ scope, connection, heroStint });
+  model.current ??= given ?? new LapHistoryModel({ scope, connection, heroStint, strategy });
   const laps = model.current;
   useEffect(() => laps.start(), [laps]);
   useSignalEffect(() => {

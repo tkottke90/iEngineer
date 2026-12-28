@@ -1,8 +1,10 @@
 import type {
   EarlierSessionLaps,
+  LapRecord,
   LiveScope,
   SessionEarlierLaps,
   SessionLaps,
+  StrategySnapshot,
 } from '@iracing-engineer/types';
 import { batch, computed, effect, signal, untracked, type ReadonlySignal } from '@preact/signals';
 import { ApiError, UnauthorizedError } from '@/services/api';
@@ -35,6 +37,8 @@ export interface LapHistoryDeps {
   connection: ReadonlySignal<SocketStatus>;
   /** The followed car's stint number, from the race feed. */
   heroStint: ReadonlySignal<number | null>;
+  /** The live push, which carries only the newest laps. */
+  strategy: ReadonlySignal<StrategySnapshot | null>;
   fetchLaps?: FetchLaps;
   fetchEarlier?: FetchEarlier;
 }
@@ -48,7 +52,7 @@ interface Target {
 /**
  * Our car's lap history for the Pit plan's Laps tab (Docs/Specs/race-control-lap-history.md §2): the whole session from
  * the server, fetched when the tab is first shown, when the followed car changes, when a new stint starts and when the
- * socket reconnects. The live push fills in between fetches (`mergeLaps`). Call `start()` while mounted.
+ * socket reconnects. Between fetches `live` keeps every pushed lap (`mergeLaps`). Call `start()` while mounted.
  */
 export class LapHistoryModel {
   /** True while the Laps tab is selected. */
@@ -56,6 +60,7 @@ export class LapHistoryModel {
 
   readonly #status = signal<LapHistoryStatus>('idle');
   readonly #fetched = signal<SessionLaps | null>(null);
+  readonly #live = signal<readonly LapRecord[]>([]);
   /** Stints the user opened or closed; the rest follow the default (only the newest open). */
   readonly #expanded = signal<ReadonlyMap<number | null, boolean>>(new Map());
   readonly #earlier = signal<readonly EarlierSessionLaps[]>([]);
@@ -67,6 +72,8 @@ export class LapHistoryModel {
   readonly #fetchEarlier: FetchEarlier;
 
   #current: Target | null | undefined = undefined;
+  /** The push held when the target changed: still the previous car's, so it is not collected. */
+  #stale: StrategySnapshot | null = null;
   #everShown = false;
   #controller: AbortController | null = null;
   #retryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -106,6 +113,11 @@ export class LapHistoryModel {
 
   get fetched(): ReadonlySignal<SessionLaps | null> {
     return this.#fetched;
+  }
+
+  /** Every lap pushed for the followed car, by lap number; a later push of a lap wins. */
+  get live(): ReadonlySignal<readonly LapRecord[]> {
+    return this.#live;
   }
 
   get expanded(): ReadonlySignal<ReadonlyMap<number | null, boolean>> {
@@ -153,6 +165,10 @@ export class LapHistoryModel {
         untracked(() => this.#onStint(stint));
       }),
       effect(() => {
+        const strategy = this.deps.strategy.value;
+        untracked(() => this.#onStrategy(strategy));
+      }),
+      effect(() => {
         const connection = this.deps.connection.value;
         untracked(() => this.#onConnection(connection));
       }),
@@ -167,6 +183,7 @@ export class LapHistoryModel {
 
   #onTarget(target: Target | null): void {
     if (target === this.#current) return;
+    if (this.#current !== undefined) this.#stale = this.deps.strategy.peek();
     this.#current = target;
     this.#abort();
     this.#abortEarlier();
@@ -176,6 +193,7 @@ export class LapHistoryModel {
     this.#lastStint = null;
     batch(() => {
       this.#fetched.value = null;
+      this.#live.value = [];
       this.#expanded.value = new Map();
       this.#status.value = 'idle';
       this.#earlier.value = [];
@@ -183,6 +201,21 @@ export class LapHistoryModel {
       this.#earlierOpen.value = new Map();
     });
     if (target && this.#everShown) this.#loadBoth();
+  }
+
+  /** Collected whether or not the tab is shown: a lap that rolls off the push is not fetched again. */
+  #onStrategy(strategy: StrategySnapshot | null): void {
+    if (!strategy || strategy === this.#stale) return;
+    if (strategy.sessionKey !== this.#current?.sessionKey) return;
+    const byLap = new Map(this.#live.peek().map((l) => [l.lap, l]));
+    let changed = false;
+    for (const lap of strategy.laps) {
+      // Every push repeats its laps: only a new or altered one is worth a render.
+      if (JSON.stringify(byLap.get(lap.lap)) === JSON.stringify(lap)) continue;
+      byLap.set(lap.lap, lap);
+      changed = true;
+    }
+    if (changed) this.#live.value = [...byLap.values()];
   }
 
   #onShown(shown: boolean): void {

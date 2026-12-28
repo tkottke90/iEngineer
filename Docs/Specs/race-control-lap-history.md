@@ -21,14 +21,14 @@ Race Control shows the fuel average, the pace and the pit call, but not the laps
 
 ## Decisions
 
-| Question                 | Decision                                                                                                                                                |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Where it lives           | A Laps tab in the Pit plan plate (`Plan \| Laps`), on the Spotter view.                                                                                 |
-| Whose laps               | Our car only, the car the view follows when it is one of ours, as the Pit plan does. Comparing cars is out of scope.                                    |
-| Where the laps come from | The server, for the whole session: a reload or a long race keeps its history. The live push's last 20 laps fill in between fetches.                     |
-| Shape                    | Grouped by stint, newest first; the open stint is expanded, earlier ones are collapsed.                                                                 |
-| Counted or not           | A time that does not count for pace is dimmed; so is a fuel figure that does not count for fuel. A Note column says why. Screen readers hear the state. |
-| Stint averages           | Each stint's header gives its average counted lap and fuel per lap.                                                                                     |
+| Question                 | Decision                                                                                                                                                          |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Where it lives           | A Laps tab in the Pit plan plate (`Plan \| Laps`), on the Spotter view.                                                                                           |
+| Whose laps               | Our car only, the car the view follows when it is one of ours, as the Pit plan does. Comparing cars is out of scope.                                              |
+| Where the laps come from | The server, for the whole session: a reload or a long race keeps its history. The live push's last 20 laps fill in between fetches, and every pushed lap is kept. |
+| Shape                    | Grouped by stint, newest first; the open stint is expanded, earlier ones are collapsed.                                                                           |
+| Counted or not           | A time that does not count for pace is dimmed; so is a fuel figure that does not count for fuel. A Note column says why. Screen readers hear the state.           |
+| Stint averages           | Each stint's header gives its average counted lap and fuel per lap.                                                                                               |
 
 ## Non-goals
 
@@ -139,7 +139,7 @@ A fetch aborts the one before it (`AbortController`).
 
 Pure functions of plain data, unit-tested.
 
-- **`mergeLaps(fetched, live)`.** The live laps (`strategy.laps`, our last 20, pushed with the dashboard feed) overlay the fetched ones by lap number; a live lap wins. The result is ordered by lap.
+- **`mergeLaps(fetched, live)`.** The live laps (every lap seen in `strategy.laps`, our last 20 on each dashboard push; the model keeps the ones that roll off, until the car or session changes) overlay the fetched ones by lap number; a live lap wins. The result is ordered by lap.
 - **`groupByStint(stints, laps)`.** Each lap goes to the stint with the latest `startLap` at or before it. A lap past every stint joins the newest (open) one. With no stints, every lap is in one group with no stint number and no driver. Groups come newest first, and laps within a group newest first.
 - **`stintAverages(group)`.** Average lap time over the laps that count for pace, and fuel per lap over the laps that count for fuel. Each is null when no lap counts.
 - **`noteOf(lap)`.** The exclusions in plain words, separated by commas: out lap, in lap, pit road, refuel, caution, session change, missing data, partial, outlier. "Pit road" is dropped when "in lap" or "out lap" is there. A counted lap has no note.
