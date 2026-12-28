@@ -1,7 +1,12 @@
-import type { LiveScope, SessionLaps } from '@iracing-engineer/types';
+import type {
+  EarlierSessionLaps,
+  LiveScope,
+  SessionEarlierLaps,
+  SessionLaps,
+} from '@iracing-engineer/types';
 import { batch, computed, effect, signal, untracked, type ReadonlySignal } from '@preact/signals';
 import { ApiError, UnauthorizedError } from '@/services/api';
-import { fetchSessionLaps } from '@/services/laps.service';
+import { fetchEarlierLaps, fetchSessionLaps } from '@/services/laps.service';
 import type { SocketStatus } from '@/services/socket';
 
 /**
@@ -18,6 +23,12 @@ export const STINT_SETTLE_MS = 2_000;
 
 type FetchLaps = (sessionKey: string, carIdx: number, signal: AbortSignal) => Promise<SessionLaps>;
 
+type FetchEarlier = (
+  sessionKey: string,
+  carIdx: number,
+  signal: AbortSignal,
+) => Promise<SessionEarlierLaps>;
+
 export interface LapHistoryDeps {
   /** The followed session and car (`live:scope`). */
   scope: ReadonlySignal<LiveScope | null>;
@@ -25,6 +36,7 @@ export interface LapHistoryDeps {
   /** The followed car's stint number, from the race feed. */
   heroStint: ReadonlySignal<number | null>;
   fetchLaps?: FetchLaps;
+  fetchEarlier?: FetchEarlier;
 }
 
 interface Target {
@@ -46,8 +58,13 @@ export class LapHistoryModel {
   readonly #fetched = signal<SessionLaps | null>(null);
   /** Stints the user opened or closed; the rest follow the default (only the newest open). */
   readonly #expanded = signal<ReadonlyMap<number | null, boolean>>(new Map());
+  readonly #earlier = signal<readonly EarlierSessionLaps[]>([]);
+  readonly #earlierFailed = signal(false);
+  /** Earlier sessions and their stints the user opened or closed, by `sessionKey` or `sessionKey#stintNo`. */
+  readonly #earlierOpen = signal<ReadonlyMap<string, boolean>>(new Map());
   readonly #target: ReadonlySignal<Target | null>;
   readonly #fetchLaps: FetchLaps;
+  readonly #fetchEarlier: FetchEarlier;
 
   #current: Target | null | undefined = undefined;
   #everShown = false;
@@ -58,9 +75,14 @@ export class LapHistoryModel {
   #lastStint: number | null = null;
   #lastConnection: SocketStatus | null = null;
   #wasOpen = false;
+  #earlierController: AbortController | null = null;
+  #earlierTimer: ReturnType<typeof setTimeout> | null = null;
+  #earlierAttempt = 0;
 
   constructor(private readonly deps: LapHistoryDeps) {
     this.#fetchLaps = deps.fetchLaps ?? ((key, car, signal) => fetchSessionLaps(key, car, signal));
+    this.#fetchEarlier =
+      deps.fetchEarlier ?? ((key, car, signal) => fetchEarlierLaps(key, car, signal));
     let last: Target | null = null;
     // One object per session and car, so a scope push that changes nothing else is not a new target.
     this.#target = computed(() => {
@@ -97,6 +119,23 @@ export class LapHistoryModel {
     this.#expanded.value = next;
   }
 
+  /** Newest first. */
+  get earlier(): ReadonlySignal<readonly EarlierSessionLaps[]> {
+    return this.#earlier;
+  }
+
+  get earlierFailed(): ReadonlySignal<boolean> {
+    return this.#earlierFailed;
+  }
+
+  get earlierOpen(): ReadonlySignal<ReadonlyMap<string, boolean>> {
+    return this.#earlierOpen;
+  }
+
+  toggleEarlier(key: string, open: boolean): void {
+    this.#earlierOpen.value = new Map(this.#earlierOpen.peek()).set(key, open);
+  }
+
   /** Starts watching; the returned function stops it and cancels anything pending. */
   start(): () => void {
     // Each effect reads one signal; what it does next runs untracked, so it never subscribes to the rest.
@@ -121,6 +160,7 @@ export class LapHistoryModel {
     return () => {
       for (const stop of stops) stop();
       this.#abort();
+      this.#abortEarlier();
       this.#clearTimers();
     };
   }
@@ -129,30 +169,39 @@ export class LapHistoryModel {
     if (target === this.#current) return;
     this.#current = target;
     this.#abort();
+    this.#abortEarlier();
     this.#clearTimers();
     this.#attempt = 0;
+    this.#earlierAttempt = 0;
     this.#lastStint = null;
     batch(() => {
       this.#fetched.value = null;
       this.#expanded.value = new Map();
       this.#status.value = 'idle';
+      this.#earlier.value = [];
+      this.#earlierFailed.value = false;
+      this.#earlierOpen.value = new Map();
     });
-    if (target && this.#everShown) void this.#load();
+    if (target && this.#everShown) this.#loadBoth();
   }
 
   #onShown(shown: boolean): void {
     if (!shown) {
       // Retries are for someone looking: they stop with the tab, and resume when it is shown again.
       this.#clearRetry();
+      this.#clearEarlierRetry();
       return;
     }
     if (!this.#everShown) {
       this.#everShown = true;
-      if (this.#current) void this.#load();
+      if (this.#current) this.#loadBoth();
       return;
     }
     if (this.#status.peek() === 'error' && !this.#retryTimer && !this.#controller)
       this.#scheduleRetry();
+    // A fetch that failed or was still pending lost its retry when the tab was hidden.
+    if (this.#earlierAttempt > 0 && !this.#earlierTimer && !this.#earlierController)
+      this.#scheduleEarlier();
   }
 
   #onStint(stint: number | null): void {
@@ -176,7 +225,66 @@ export class LapHistoryModel {
     this.#lastConnection = connection;
     if (connection === 'open') this.#wasOpen = true;
     if (reconnected && this.#everShown && this.#current && this.#status.peek() !== 'not-yours')
-      void this.#load();
+      this.#loadBoth();
+  }
+
+  #loadBoth(): void {
+    void this.#load();
+    void this.#loadEarlier();
+  }
+
+  /** Finished sessions do not change, so this is not repeated on a new stint. */
+  async #loadEarlier(): Promise<void> {
+    const target = this.#current;
+    if (!target) return;
+    this.#abortEarlier();
+    const controller = new AbortController();
+    this.#earlierController = controller;
+
+    let answer: SessionEarlierLaps;
+    try {
+      answer = await this.#fetchEarlier(target.sessionKey, target.carIdx, controller.signal);
+    } catch (error) {
+      if (this.#earlierController !== controller) return;
+      this.#earlierController = null;
+      // Signed out, or not the caller's car: the current session's fetch says so.
+      if (error instanceof UnauthorizedError) return;
+      if (error instanceof ApiError && error.status === 404) return;
+      this.#earlierFailed.value = true;
+      this.#scheduleEarlier();
+      return;
+    }
+    if (this.#earlierController !== controller) return;
+    this.#earlierController = null;
+    batch(() => {
+      this.#earlierFailed.value = false;
+      this.#earlier.value = answer.sessions;
+    });
+    // A session that has only just opened has no car rows yet.
+    if (answer.pending) this.#scheduleEarlier();
+    else this.#earlierAttempt = 0;
+  }
+
+  #scheduleEarlier(): void {
+    this.#clearEarlierRetry();
+    this.#earlierAttempt = Math.max(this.#earlierAttempt, 1);
+    if (!this.shown.peek()) return;
+    const wait = RETRY_MS[Math.min(this.#earlierAttempt, RETRY_MS.length) - 1];
+    this.#earlierTimer = setTimeout(() => {
+      this.#earlierTimer = null;
+      this.#earlierAttempt += 1;
+      void this.#loadEarlier();
+    }, wait);
+  }
+
+  #abortEarlier(): void {
+    this.#earlierController?.abort();
+    this.#earlierController = null;
+  }
+
+  #clearEarlierRetry(): void {
+    if (this.#earlierTimer) clearTimeout(this.#earlierTimer);
+    this.#earlierTimer = null;
   }
 
   async #load(): Promise<void> {
@@ -243,6 +351,7 @@ export class LapHistoryModel {
 
   #clearTimers(): void {
     this.#clearRetry();
+    this.#clearEarlierRetry();
     if (this.#stintTimer) clearTimeout(this.#stintTimer);
     this.#stintTimer = null;
   }

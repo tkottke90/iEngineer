@@ -207,3 +207,53 @@ describe('LapsDao', () => {
     });
   });
 });
+
+describe('LapsDao.earlierCars', () => {
+  const row = (sessionKey: string, carIdx: number, teamName: string | null = 'Ours') => ({
+    sessionKey,
+    carIdx,
+    carNumber: '14',
+    teamName,
+  });
+  /** A table whose `where` chain answers by the filters asked for. */
+  const table = (rows: Array<Record<string, unknown>>) => {
+    const query = (filters: Array<[string, unknown]>) => ({
+      where: (fn: (f: unknown) => unknown) => {
+        const [, field, value] = fn(fields) as [string, string, unknown];
+        return query([...filters, [field, value]]);
+      },
+      all: () => Promise.resolve(rows.filter((r) => filters.every(([f, v]) => r[f] === v))),
+    });
+    return query([]);
+  };
+  const dao = (cars: Array<Record<string, unknown>>) =>
+    LapsDao.createInstance({
+      orm: {
+        public: {
+          SessionCars: table(cars),
+          Sessions: table([{ sessionKey: '77:0', sessionType: 'Practice' }]),
+        },
+      },
+    } as unknown as Db);
+
+  it(`should find the car by its number in earlier sessions, whatever its index ${TestTypes.EXTERNAL}`, async () => {
+    const found = await dao([row('77:2', 3), row('77:0', 9), row('77:3', 3)]).earlierCars(
+      '77:2',
+      3,
+    );
+
+    expect(found).to.deep.equal([
+      { sessionKey: '77:0', sessionNum: 0, sessionType: 'Practice', carIdx: 9 },
+    ]);
+  });
+
+  it(`should refuse another team with the same number ${TestTypes.EXTERNAL}`, async () => {
+    expect(
+      await dao([row('77:1', 3), row('77:0', 3, 'Theirs')]).earlierCars('77:1', 3),
+    ).to.deep.equal([]);
+  });
+
+  it(`should answer null while the car has no stored number ${TestTypes.EXTERNAL}`, async () => {
+    expect(await dao([]).earlierCars('77:1', 3)).to.equal(null);
+  });
+});

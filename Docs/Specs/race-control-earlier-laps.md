@@ -1,6 +1,6 @@
 # Design: earlier sessions' laps in the Lap Overview
 
-**Status:** Proposed 2026-12-28.
+**Status:** Implemented 2026-12-28. Added while building: the `pending` answer.
 **Extends:** `race-control-lap-history.md`.
 
 ## Intent
@@ -39,7 +39,7 @@ Opening one shows the same stint tables as today, with its newest stint open. Ea
 - **Earlier sessions:** same base as `:key`, lower `SessionNum`.
 - **Our car there:** the `session_cars` row with the same car number as `carIdx` in `:key`. Where both rows have a team name, the names must match too. No number, no match.
 - **Access to each:** the caller must have that car in that session (`user_sessions`), else it is left out without saying so.
-- **Response:** `{ sessions: [{ sessionKey, sessionNum, sessionType, stints, laps }] }`, newest first. Sessions without laps are left out. Laps and stints are read as for the laps route, with the same cap.
+- **Response:** `{ sessions: [{ sessionKey, sessionNum, sessionType, stints, laps }] }`, newest first. Sessions without laps are left out. `pending` is true while `carIdx` has no car number stored (a session that has only just opened); the web app then asks again. Laps and stints are read as for the laps route, with the same cap.
 
 ## Web app
 

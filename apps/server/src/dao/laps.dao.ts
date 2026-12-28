@@ -12,6 +12,13 @@ type LapRow = RowOf<Db['orm']['public']['Laps']>;
 type StintRow = RowOf<Db['orm']['public']['Stints']>;
 type OccupancyRow = RowOf<Db['orm']['public']['CarOccupancy']>;
 
+export interface EarlierCar {
+  sessionKey: string;
+  sessionNum: number;
+  sessionType: string | null;
+  carIdx: number;
+}
+
 /**
  * One car's laps and stints in a session, for its lap history (Docs/Specs/race-control-lap-history.md §1). Read on
  * request only, never on the live path. Not a `BaseDao`: these tables have composite keys and no `id`.
@@ -21,6 +28,43 @@ export class LapsDao {
 
   static createInstance(db: Db): LapsDao {
     return new LapsDao(db);
+  }
+
+  /**
+   * Where the car of `sessionKey` ran earlier in the same event (the same base, a lower SessionNum), newest first. It
+   * is matched by car number, and by team name where both rows have one: a car index can differ between sessions.
+   * Null while `sessionKey` has no car number stored.
+   */
+  async earlierCars(sessionKey: string, carIdx: number): Promise<EarlierCar[] | null> {
+    const { Sessions, SessionCars } = this.db.orm.public;
+    const [own] = await SessionCars.where((c) => c.sessionKey.eq(sessionKey))
+      .where((c) => c.carIdx.eq(carIdx))
+      .all();
+    if (!own?.carNumber) return null;
+    const carNumber = own.carNumber;
+
+    const split = sessionKey.lastIndexOf(':');
+    const base = sessionKey.slice(0, split);
+    const found: EarlierCar[] = [];
+    for (let sessionNum = Number(sessionKey.slice(split + 1)) - 1; sessionNum >= 0; sessionNum--) {
+      const key = `${base}:${sessionNum}`;
+      const cars = await SessionCars.where((c) => c.sessionKey.eq(key))
+        .where((c) => c.carNumber.eq(carNumber))
+        .all();
+      const matches = cars.filter(
+        (c) => !own.teamName || !c.teamName || c.teamName === own.teamName,
+      );
+      if (matches.length === 0) continue;
+      const [session] = await Sessions.where((s) => s.sessionKey.eq(key)).all();
+      for (const car of matches)
+        found.push({
+          sessionKey: key,
+          sessionNum,
+          sessionType: session?.sessionType ?? null,
+          carIdx: car.carIdx,
+        });
+    }
+    return found;
   }
 
   async forCar(sessionKey: string, carIdx: number): Promise<SessionLaps> {

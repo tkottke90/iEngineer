@@ -1,5 +1,6 @@
 import type {
   LapRecord,
+  SessionEarlierLaps,
   LiveScope,
   SessionLap,
   SessionLaps,
@@ -81,6 +82,7 @@ describe('LapHistory', () => {
   async function mount(
     opts: {
       fetchLaps?: () => Promise<SessionLaps>;
+      fetchEarlier?: () => Promise<SessionEarlierLaps>;
       scope?: LiveScope | null;
       strategy?: StrategySnapshot | null;
     } = {},
@@ -94,6 +96,7 @@ describe('LapHistory', () => {
       connection: signal('open'),
       heroStint: signal(null),
       fetchLaps: opts.fetchLaps ?? (() => Promise.resolve(SESSION)),
+      fetchEarlier: opts.fetchEarlier ?? (() => Promise.resolve({ sessions: [], pending: false })),
     });
     stop = model.start();
     model.shown.value = true;
@@ -110,6 +113,43 @@ describe('LapHistory', () => {
     [...host.querySelectorAll('tbody tr')].find((r) =>
       r.querySelector('th')!.textContent!.startsWith(`${n},`),
     )!;
+
+  const EARLIER: SessionEarlierLaps = {
+    pending: false,
+    sessions: [
+      { ...SESSION, sessionKey: '90000001:1', sessionNum: 1, sessionType: 'Open Qualify' },
+      { ...SESSION, sessionKey: '90000001:0', sessionNum: 0, sessionType: null },
+    ],
+  };
+  const earlierSections = () =>
+    [...host.querySelectorAll('details')].filter((d) => d.querySelector('details'));
+
+  it('lists earlier sessions closed, under the current laps, naming an untyped one by number', async () => {
+    await mount({ fetchEarlier: () => Promise.resolve(EARLIER) });
+
+    expect(earlierSections().map((d) => d.querySelector('summary')!.textContent)).toEqual([
+      'Open Qualify 4 laps',
+      'Session 1 4 laps',
+    ]);
+    expect(earlierSections().map((d) => d.open)).toEqual([false, false]);
+  });
+
+  it('shows earlier sessions before the current one has a lap', async () => {
+    await mount({
+      fetchLaps: () => Promise.resolve({ ...SESSION, stints: [], laps: [] }),
+      fetchEarlier: () => Promise.resolve(EARLIER),
+    });
+
+    expect(text()).toContain('No completed laps yet.');
+    expect(earlierSections()).toHaveLength(2);
+  });
+
+  it('keeps the current laps when earlier sessions cannot be read', async () => {
+    await mount({ fetchEarlier: () => Promise.reject(new ApiError(503, 'Unavailable')) });
+
+    expect(text()).toContain('Earlier sessions unavailable, retrying.');
+    expect(text()).toContain('Jordan Hayes');
+  });
 
   it('asks for the followed car with no car to follow', async () => {
     await mount({ scope: null });
