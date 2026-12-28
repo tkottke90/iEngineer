@@ -1,6 +1,6 @@
 # Design: the next stop from stint length and fuel
 
-**Status:** Draft, awaiting approval (2026-12-28).
+**Status:** Approved 2026-12-28; not implemented.
 **Scope:** `apps/server`, `apps/frontend`, `packages/types`, one additive migration, `contracts/browser-feed.md`.
 **Builds on:** `race-control-pit-plan.md`, `pit-plan-fuel-estimate.md`, `per-car-analysis.md`, `multi-driver-tracking.md`.
 
@@ -56,6 +56,10 @@ Time lost and rejoin changes, planning a stop's contents (fuel, tyres, driver, r
 
 A live fuel reading beats both.
 
+**Splash stops:** any signed-in user of the session can mark a stop **splash** and enter roughly the litres added. The stop ends no full stint; the fuel estimate and countdown start from what was in the tank on arrival (estimated) plus those litres, capped at the tank. Like **took no fuel**, it can be undone, is stored and is seen by everyone. A stop holds one mark: splash, no fuel, or neither (a fill).
+
+**Joining mid-race:** until a stop is seen, when the laps already done exceed one stint, the panel shows the stint length, reads "Next stop unknown", hides Stops ahead and offers **Last stop was on lap**. The value is stored for the session and car, shared, editable, and replaced by the first stop actually seen. Before that point of the race, the countdown runs from the start as usual.
+
 ## Data
 
 - **Which sessions count (my call):** stints come from the current session only, so practice runs cannot distort the race. Fuel per lap and lap time measured earlier under the same iRacing session ID (practice, qualifying) are used until this one has its own.
@@ -63,6 +67,7 @@ A live fuel reading beats both.
 - **Joining mid-race:** estimates start with the first data for the session. Laps and stops from before the server saw any are unknown, and are never invented.
 - **Server restart:** our car's recorded stints and stops for the session are read back from PostgreSQL, off the live path. With the database down, the estimate uses what is in memory.
 - **Figures:** fuel per lap and stop fill already exist per car and track (`fuel_settings`, `/api/v1/fuel-settings/current`, shared by everyone on the server). Add `lap_time`. Tank is shown, not edited.
+- **Stored marks:** the stop mark (with litres) and the entered last-stop lap are new, additive storage; with the database down they cannot be saved and the control says so.
 - **Feed:** additive fields on `StrategySnapshot`: stint length and its source, stints counted, stops ahead, and entered beside measured values.
 
 ## Panel (Plan tab)
@@ -80,7 +85,7 @@ Next      ~612    0:12      18:26
 +1        ~636    0:52      19:06
 +2        ~660    1:33      19:47
 About 6 more to the finish
-Last stop: lap 588 · 48 s on pit road        [took no fuel]
+Last stop: lap 588 · 48 s     [splash] [took no fuel]
 
 FIGURES                                        [Edit ▸]
               Yours    Seen
@@ -97,8 +102,3 @@ Bold is in use.
 - "Yours" is what was entered (stint: tank ÷ entered fuel per lap). "Seen" is measured. The one in use is bold. When they differ by over 10%, the row is flagged.
 - Before any stop, the countdown shows the whole stint "from your figures". With nothing to go on, it says so and offers **Enter figures**.
 - A car with no strategy at all (not our car) keeps today's message.
-
-## Open questions
-
-1. Joining mid-race before any stop is seen: the stint length is known but not when it started.
-2. A splash that adds some fuel: it is assumed to fill the tank, so the next stop reads too far away.
