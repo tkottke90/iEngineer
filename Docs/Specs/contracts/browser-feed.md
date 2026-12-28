@@ -82,6 +82,12 @@ Fuel settings, per car and track (signed-in users only):
 | `GET /api/v1/fuel-settings/current` | `FuelSettingsDTO` `{ carName, trackName, fuelPerLap, stopFill, lapTime? }` for the current session's car (`player_car_name`) and track (`track_name`); values null when unset (`stopFill` null = a full tank). 409 with no session.                                                                                                                |
 | `PUT /api/v1/fuel-settings/current` | Body `{ fuelPerLap: number \| null, stopFill: number \| null, lapTime?: number \| null }`, litres and seconds; an omitted `lapTime` is left as it is. 400 when a value is not above 0 or is more than the tank; 409 with no session; 503 when PostgreSQL cannot take the write; 200 with the saved DTO. The strategy uses a saved setting at once. |
 
+Stop marks (signed-in users bound to the car's session):
+
+| Route                        | Behaviour                                                                                                                                                                                                                                                                                                                                       |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PUT /api/v1/strategy/stops` | Body `{ sessionKey, carIdx, lap, mark, litres? }`; `mark` is `splash` (needs `litres`), `none`, `fill`, `entered` (the last-stop lap, one per car) or null to remove. 400 for bad values, 404 for a car the caller cannot see or without analysis, 503 when PostgreSQL cannot take it; 200 `{ mark }`, and the next dashboard push reflects it. |
+
 ## Race state feed
 
 The field-wide `RaceState` (`packages/types/src/race-state.ts`: the session, every car, the player's car and the derived signals) on the same socket, for pages that need the whole field at the dashboard's rate (design: `Docs/Specs/race-control-driver-view.md`).

@@ -136,6 +136,10 @@
       "model": "Stints",
       "namespace": "public"
     },
+    "stop_marks": {
+      "model": "StopMarks",
+      "namespace": "public"
+    },
     "telemetry_sample_stats": {
       "model": "TelemetrySampleStats",
       "namespace": "public"
@@ -4481,6 +4485,90 @@
               },
               "namespaceId": "public",
               "table": "stints"
+            }
+          },
+          "StopMarks": {
+            "fields": {
+              "carIdx": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "lap": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "litres": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/float4@1",
+                  "kind": "scalar"
+                }
+              },
+              "mark": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "sessionKey": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "updatedAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 6
+                  }
+                }
+              },
+              "updatedBy": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {},
+            "storage": {
+              "fields": {
+                "carIdx": {
+                  "column": "car_idx"
+                },
+                "lap": {
+                  "column": "lap"
+                },
+                "litres": {
+                  "column": "litres"
+                },
+                "mark": {
+                  "column": "mark"
+                },
+                "sessionKey": {
+                  "column": "session_key"
+                },
+                "updatedAt": {
+                  "column": "updated_at"
+                },
+                "updatedBy": {
+                  "column": "updated_by"
+                }
+              },
+              "namespaceId": "public",
+              "table": "stop_marks"
             }
           },
           "TelemetrySampleStats": {
@@ -9125,6 +9213,63 @@
               },
               "uniques": []
             },
+            "stop_marks": {
+              "columns": {
+                "car_idx": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": false
+                },
+                "lap": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": false
+                },
+                "litres": {
+                  "codecId": "pg/float4@1",
+                  "dataType": "pg/float4",
+                  "nullable": true
+                },
+                "mark": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "session_key": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "updated_at": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 6
+                  }
+                },
+                "updated_by": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                }
+              },
+              "foreignKeys": [],
+              "indexes": [],
+              "primaryKey": {
+                "columns": [
+                  "session_key",
+                  "car_idx",
+                  "lap"
+                ],
+                "name": "stop_marks_pkey"
+              },
+              "uniques": []
+            },
             "telemetry_sample_stats": {
               "columns": {
                 "brake_max": {
@@ -9701,7 +9846,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "b33317876444609ea5ae47df15b57238e145713ad812cb4037d8a064c8f75cc6"
+    "storageHash": "1588950f814ce4d80e7766665918e20b1a6b5c6f8bff79418853cb7627452702"
   },
   "execution": {
     "executionHash": "18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d",
