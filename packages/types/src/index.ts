@@ -32,3 +32,4 @@ export * from './session-laps.js';
 export * from './shots.js';
 export * from './triggers.js';
 export * from './agent-tokens.js';
+export * from './live-strategy.js';

@@ -10,6 +10,7 @@ import { createEventsRouter } from './events/index.js';
 import cookieParser from 'cookie-parser';
 import { isAuthConfigured, setupAuth } from './entities/auth-strategies.js';
 import { AgentTokens } from './entities/mcp/tokens.js';
+import { createLiveReader } from './mcp/live.js';
 import { createMcpRouter } from './mcp/router.js';
 import { setupDatabase } from './database.js';
 import { setupDao } from './dao/index.js';
@@ -100,6 +101,7 @@ export async function createApp() {
       previews: app.overlays.previews,
       renderer: app.overlays.renderer,
       metricsList: (ownerId) => app.overlays.metricsList(ownerId),
+      live: createLiveReader(app),
       publicUrl: () => publicUrlOf(app.config),
       logger: app.logger.createChildLogger('mcp'),
     }),

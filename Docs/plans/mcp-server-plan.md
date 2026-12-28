@@ -44,6 +44,8 @@ Built.
 
 ## Stage 4: live data
 
+Built. `get_live` follows the car the user's dashboard shows (decided 2026-12-28), so a Live schedule counts.
+
 1. **`strategy` section:** a pure builder from `StrategySnapshot` to display values with words for enumerations, under the car-data rules. Add it to the types catalogue as agent-only.
 2. **`get_live(sections, nearby?)`:** the user's live view, through the same context builder and metrics as overlays. `no_session` when there is none; never call the sample path.
    - Tests: each section; no car data for the car gives nulls; no session.
@@ -51,9 +53,12 @@ Built.
 ## Stage 5: events
 
 1. **`wait_for_events(cursor, types?, seconds)`:** `app.raceEvents.onPublish` plus the ring for catch-up, filtered by `eventVisible`, formatted, 50 s at most, one waiter a token.
-2. Offer only published types. A test fails if a type offered has no publisher.
-3. A session change is reported and ends the old cursor. Waiters are released on `stop()` and when the token is revoked.
-4. **End to end:** a real MCP client against `npm run sim`: read, write, restore, live, wait.
+2. Publish the two alerts the server declares but never sends (added 2026-12-28), so the dashboard gets them too:
+   - `session:safety_car_deployed` and `session:safety_car_cleared`: the `caution` bit of `SessionFlags` rising and falling. Server only. They fire with `session:flag_yellow` and the return to green.
+   - `hero:blue_flag` and `hero:blue_flag_cleared`: the client publishes `CarIdxSessionFlags` (additive to `redis-streams.md`), and each analysed car's `blue` bit is watched. Needs a client release; older clients send no blue flag. **First check on a real car** that the bit appears there during a blue flag.
+3. Offer only published types. A test fails if a type offered has no publisher.
+4. A session change is reported and ends the old cursor. Waiters are released on `stop()` and when the token is revoked.
+5. **End to end:** a real MCP client against `npm run sim`: read, write, restore, live, wait.
 
 ## Release
 

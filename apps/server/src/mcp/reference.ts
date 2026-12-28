@@ -6,6 +6,7 @@ import {
   CONCEPTS,
   DIMENSION_DOCS,
   EXPLORE_SOURCE_DOCS,
+  LIVE_STRATEGY_FIELDS,
   overlayFieldGroups,
   OVERLAY_UTILITIES,
   QUERY_OPTION_DOCS,
@@ -14,7 +15,7 @@ import {
 } from '@iracing-engineer/types';
 import { AUTHORING_GUIDE } from './authoring.js';
 
-export const REFERENCE_TOPICS = ['fields', 'concepts', 'explorer', 'authoring'] as const;
+export const REFERENCE_TOPICS = ['fields', 'concepts', 'explorer', 'authoring', 'live'] as const;
 export type ReferenceTopic = (typeof REFERENCE_TOPICS)[number];
 
 export const TOPIC_SUMMARIES: Record<ReferenceTopic, string> = {
@@ -22,12 +23,16 @@ export const TOPIC_SUMMARIES: Record<ReferenceTopic, string> = {
   concepts: 'The rules behind the numbers: no data vs 0, car data, stints and more',
   explorer: 'The sources and fields behind metrics',
   authoring: 'How to write an overlay: template syntax, filters, charts, the page script API',
+  live: 'What get_live answers, and the pit strategy values',
 };
 
-/** `authoring` only makes sense to a token that can see overlays. */
+/** `authoring` only makes sense to a token that can see overlays, `live` to one that can read the session. */
 export function topicsFor(scopes: readonly AgentScope[]): ReferenceTopic[] {
   const overlays = scopes.includes('overlays:read') || scopes.includes('overlays:write');
-  return REFERENCE_TOPICS.filter((topic) => topic !== 'authoring' || overlays);
+  return REFERENCE_TOPICS.filter(
+    (topic) =>
+      (topic !== 'authoring' || overlays) && (topic !== 'live' || scopes.includes('live:read')),
+  );
 }
 
 const part = (p: { name: string; label: string; description: string }) =>
@@ -96,6 +101,31 @@ function authoring(): string {
   ].join('\n\n');
 }
 
-const RENDERERS: Record<ReferenceTopic, () => string> = { fields, concepts, explorer, authoring };
+function live(): string {
+  return [
+    '# Live data',
+    '`get_live` reads the car your dashboard shows: the live schedule’s car if you have one, else your own.',
+    '## Sections',
+    [
+      '- `session`: track, session type, time and laps left, field size.',
+      '- `player`: the car, with `telemetry`, `laps` and `fuel`. The fields are those of the `fields` topic.',
+      '- `nearby`: the cars just ahead and behind by overall position, nearest first.',
+      '- `standings`: every car. `battles`: cars fighting each other.',
+      '- `metrics`: the built-in metrics and your own, as templates read them.',
+      '- `strategy`: pit advice, the pit menu and the last stop, for a car that sends car data.',
+    ].join('\n'),
+    'Every answer has `meta`: `ageMs` since the last data and `stale` when it is old. No data is null, never 0.',
+    '## Strategy values',
+    LIVE_STRATEGY_FIELDS.map((f) => `- \`${f.path}\`: ${f.description}.`).join('\n'),
+  ].join('\n\n');
+}
+
+const RENDERERS: Record<ReferenceTopic, () => string> = {
+  fields,
+  concepts,
+  explorer,
+  authoring,
+  live,
+};
 
 export const referenceText = (topic: ReferenceTopic): string => RENDERERS[topic]();

@@ -32,11 +32,15 @@ A token's server has only its scopes' tools: the rest are neither listed nor cal
 | any                                 | `get_reference(topic)`: `fields`, `concepts`, `explorer`                                                                                                                                                                                |
 | `overlays:read` or `overlays:write` | the `authoring` topic, `list_items`, `get_item(kind, path)`, `read_file(kind, path, file)`, `preview(overlay, buffers?, style?)`                                                                                                        |
 | `overlays:write`                    | `create_item(kind, slug, name, width?, height?)`, `duplicate_item(kind, path, slug, name)`, `write_file(kind, path, file, content, expectedEtag)`, `edit_file(kind, path, file, edits, expectedEtag)`, `update_settings(kind, path, …)` |
-| `live:read`                         | none yet                                                                                                                                                                                                                                |
+| `live:read`                         | the `live` topic, `get_live(sections?, nearby?)`                                                                                                                                                                                        |
 
 The reference topics are also resources, `iengineer://reference/<topic>`.
 
 A tool answers one text block: JSON, or Markdown for `get_reference`. A failure the agent can act on (not found, invalid, limit, unavailable) is `isError` with the message; anything else says only that the server could not do it.
+
+## Live data
+
+`get_live` reads the view the caller's dashboard shows (`browser-feed.md`): a Live schedule's car, else their own. It answers `meta { generatedAt, ageMs, stale }` and the sections asked for (default `session`, `player`): the overlay data of `overlays.md` with the user's own metrics, `nearby` (cars ahead and behind by overall position, default 3 each way), and `strategy` (`LiveStrategy` in `packages/types`). Without a view it answers `{ "status": "no_session" }`, never sample data. Car data is null for a car that sends none.
 
 ## Rules
 

@@ -10,6 +10,7 @@ import { PreviewStore } from '../entities/overlays/previews.js';
 import { OverlayRenderer } from '../entities/overlays/render.js';
 import { OverlayError } from '../entities/overlays/files.js';
 import type { OverlayStore } from '../entities/overlays/store.js';
+import type { LiveRead } from './live.js';
 import { createMcpRouter } from './router.js';
 
 const ME = 7;
@@ -92,6 +93,8 @@ describe('MCP endpoint', () => {
   let publicUrl: string | null;
   const previews = new PreviewStore();
   const logged: Record<string, unknown>[] = [];
+  let live: LiveRead | null;
+  const liveAsked: number[] = [];
   const clients: Client[] = [];
 
   before((done) => {
@@ -107,6 +110,10 @@ describe('MCP endpoint', () => {
         previews,
         renderer: new OverlayRenderer(),
         metricsList: async () => [],
+        live: async (userId) => {
+          liveAsked.push(userId);
+          return live;
+        },
         publicUrl: () => publicUrl,
         logger: {
           info: (_m: string, context: Record<string, unknown>) => logged.push(context),
@@ -130,6 +137,8 @@ describe('MCP endpoint', () => {
     publicUrl = 'https://race.example';
     logged.length = 0;
     writes.length = 0;
+    live = null;
+    liveAsked.length = 0;
   });
 
   afterEach(async () => {
@@ -179,7 +188,7 @@ describe('MCP endpoint', () => {
     scopes = ['live:read'];
     const client = await connect();
 
-    expect(await toolNames(client)).to.deep.equal(['get_reference']);
+    expect(await toolNames(client)).to.deep.equal(['get_reference', 'get_live']);
     expect((await call(client, 'list_items')).isError).to.equal(true);
     expect((await call(client, 'get_reference', { topic: 'authoring' })).isError).to.equal(true);
     expect((await call(client, 'get_reference', { topic: 'fields' })).text).to.contain(
@@ -363,6 +372,64 @@ describe('MCP endpoint', () => {
     const preview = JSON.parse((await call(client, 'preview', { overlay: 'me/mine' })).text);
 
     expect(preview.url.startsWith(`${url.origin}/o/_preview/`), preview.url).to.equal(true);
+  });
+
+  const car = (carIdx: number, position: number | null) => ({
+    carIdx,
+    position,
+    name: `d${carIdx}`,
+  });
+  const liveRead = () =>
+    ({
+      context: {
+        meta: { generatedAt: 5, ageMs: 40, stale: false },
+        session: { trackName: 'Spa' },
+        player: car(3, 3),
+        standings: [car(1, 1), car(2, 2), car(3, 3), car(4, 4), car(5, 5), car(6, null)],
+        battles: [],
+        metrics: {},
+        telemetry: null,
+        laps: null,
+        fuel: null,
+      },
+      strategy: null,
+    }) as unknown as LiveRead;
+
+  it(`should answer no_session without a live view, never sample data ${TestTypes.ORCHESTRATION}`, async () => {
+    scopes = ['live:read'];
+    const client = await connect();
+
+    expect(JSON.parse((await call(client, 'get_live')).text)).to.deep.equal({
+      status: 'no_session',
+    });
+    expect(liveAsked).to.deep.equal([ME]);
+  });
+
+  it(`should answer only the sections asked for ${TestTypes.ORCHESTRATION}`, async () => {
+    scopes = ['live:read'];
+    live = liveRead();
+    const client = await connect();
+
+    const first = JSON.parse((await call(client, 'get_live')).text);
+    expect(Object.keys(first)).to.deep.equal(['meta', 'session', 'player']);
+    expect(first.player).to.deep.include({ carIdx: 3, telemetry: null, fuel: null });
+
+    const near = JSON.parse(
+      (await call(client, 'get_live', { sections: ['nearby', 'strategy'], nearby: 1 })).text,
+    );
+    expect(Object.keys(near)).to.deep.equal(['meta', 'nearby', 'strategy']);
+    expect(near.nearby).to.deep.equal({ ahead: [car(2, 2)], behind: [car(4, 4)] });
+    expect(near.strategy).to.equal(null);
+  });
+
+  it(`should offer get_live only with live:read ${TestTypes.ORCHESTRATION}`, async () => {
+    scopes = ['overlays:write'];
+    live = liveRead();
+    const client = await connect();
+
+    expect(await toolNames(client)).to.not.include('get_live');
+    expect((await call(client, 'get_live')).isError).to.equal(true);
+    expect(liveAsked).to.deep.equal([]);
   });
 
   it(`should limit previews and calls per token ${TestTypes.ORCHESTRATION}`, async () => {
