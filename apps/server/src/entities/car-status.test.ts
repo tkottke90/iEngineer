@@ -24,6 +24,7 @@ interface Drive {
   rate: number;
   from?: number;
   phase?: SessionPhase;
+  sessionType?: string;
   car?: Partial<CarStatusInput>;
   trackLengthMeters?: number;
 }
@@ -43,7 +44,11 @@ function drive(
     status = tracker.update(
       0,
       { ...CAR, ...d.car, lapDistPct: pct },
-      { trackLengthMeters: d.trackLengthMeters ?? TRACK_M, phase: d.phase ?? 'Racing' },
+      {
+        trackLengthMeters: d.trackLengthMeters ?? TRACK_M,
+        phase: d.phase ?? 'Racing',
+        sessionType: d.sessionType ?? 'Race',
+      },
       ts,
     );
     pct = (pct + d.rate * (STEP_MS / 1000)) % 1;
@@ -57,7 +62,12 @@ function once(
   car: Partial<CarStatusInput>,
   phase: SessionPhase = 'Racing',
 ) {
-  return tracker.update(0, { ...CAR, ...car }, { trackLengthMeters: TRACK_M, phase }, ts);
+  return tracker.update(
+    0,
+    { ...CAR, ...car },
+    { trackLengthMeters: TRACK_M, phase, sessionType: 'Race' },
+    ts,
+  );
 }
 
 describe('CarStatusTracker', () => {
@@ -113,6 +123,33 @@ describe('CarStatusTracker', () => {
       const first = drive(tracker, T0, { seconds: 4, rate: 0.01, from: 0.6 });
       const afterJump = drive(tracker, first.end + STEP_MS, { seconds: 2, rate: 0, from: 0.1 });
       expect(afterJump.status).to.equal('racing');
+    });
+  });
+
+  describe('outside a race', () => {
+    const sessionType = 'Practice';
+
+    it(`should not call a slow lap slow ${TestTypes.UNIT}`, () => {
+      expect(drive(tracker, T0, { seconds: 4, rate: 0.003, sessionType }).status).to.equal(
+        'racing',
+      );
+    });
+
+    it(`should still call a stopped car stopped ${TestTypes.UNIT}`, () => {
+      expect(drive(tracker, T0, { seconds: 3, rate: 0, sessionType }).status).to.equal('stopped');
+    });
+
+    it(`should not call a car that leaves the world from the track a tow ${TestTypes.UNIT}`, () => {
+      const { end } = drive(tracker, T0, { seconds: 1, rate: 0.01, sessionType });
+
+      const status = tracker.update(
+        0,
+        { ...CAR, trackSurface: -1 },
+        { trackLengthMeters: TRACK_M, phase: 'Racing', sessionType },
+        end + STEP_MS,
+      );
+
+      expect(status).to.equal('out');
     });
   });
 
