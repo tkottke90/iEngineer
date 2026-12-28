@@ -275,6 +275,28 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
       });
     });
 
+    it(`should take a session's type only from an event for that SessionNum ${TestTypes.ORCHESTRATION}`, async () => {
+      const event = (session_type: string, session_num: number) =>
+        sessionEvent({ session_type, session_num });
+      const types = () => of('session_start').map((r) => [r.sessionKey, r.sessionType]);
+      await pipeline.sessionEvent(event('Practice', 0));
+
+      // SessionNum moves first: the last event still describes Practice.
+      await pipeline.live(wire({ _ts: 1, SessionNum: 1 }));
+      await pipeline.sessionEvent(event('Open Qualify', 1));
+      await pipeline.sessionEvent(event('Open Qualify', 1));
+      // The event moves first: it must not relabel Qualifying.
+      await pipeline.sessionEvent(event('Race', 2));
+      await pipeline.live(wire({ _ts: 2, SessionNum: 2 }));
+
+      expect(types()).to.deep.equal([
+        ['4242:0', 'Practice'],
+        ['4242:1', null],
+        ['4242:1', 'Open Qualify'],
+        ['4242:2', 'Race'],
+      ]);
+    });
+
     it(`should leave the store ready for 1 Hz samples only for fresh data in a session ${TestTypes.ORCHESTRATION}`, async () => {
       await pipeline.sessionEvent(sessionEvent());
       await pipeline.live(

@@ -196,7 +196,7 @@ describe('ExploreService', () => {
 
     it(`should label sessions by track and day when grouped by session ${TestTypes.EXTERNAL}`, async () => {
       answer('GROUP BY g0', [{ g0: 'k1', value: 90, samples: 2, total: 1 }]);
-      answer('SELECT session_key, track_name, started_at', [
+      answer('SELECT session_key, track_name, session_type, started_at', [
         { session_key: 'k1', track_name: 'Spa', started_at: new Date('2026-12-17T20:00:00Z') },
       ]);
 

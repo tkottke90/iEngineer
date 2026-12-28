@@ -277,6 +277,7 @@ mod tests {
             track_display_name: None,
             track_config_name: None,
             session_type: "Race".into(),
+            session_num: Some(2),
             car_name: "MX-5".into(),
             wall_clock_time: "12:00:00".into(),
             player_car_idx: 1,

@@ -12,21 +12,23 @@ export async function rolledUpSessions(pool: Pool, keys: readonly string[]): Pro
 export interface SessionLabelRow {
   sessionKey: string;
   trackName: string | null;
+  sessionType?: string | null;
   startedAt: Date;
 }
 
-/** Each session's track and start, to name it in a result. */
+/** Each session's track, type and start, to name it in a result. */
 export async function sessionLabelRows(
   pool: Pool,
   keys: readonly string[],
 ): Promise<SessionLabelRow[]> {
   const { rows } = await pool.query(
-    'SELECT session_key, track_name, started_at FROM sessions WHERE session_key = ANY($1::text[])',
+    'SELECT session_key, track_name, session_type, started_at FROM sessions WHERE session_key = ANY($1::text[])',
     [[...keys]],
   );
   return rows.map((r) => ({
     sessionKey: r.session_key,
     trackName: r.track_name,
+    sessionType: r.session_type,
     startedAt: r.started_at,
   }));
 }
