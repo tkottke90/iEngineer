@@ -11,14 +11,15 @@ The spotter reads the plate at a glance. A gap of more than a lap is shown in la
 
 ```
 BEHIND
-▼ #13 Devin Sandoz                      −1 Lap
-L5 1:41.2 · 0.4 s/lap faster than us
+▼ #13 Devin Sandoz                      −01 Lap
+L05 01:41.2 · 00.4 s/lap faster than us
 Steady
 ```
 
-- **Gap:** once the cars are a whole lap or more apart by track position (`lapCompleted + lapDistPct`, as Standings does): `+1 Lap` / `−2 Laps` (whole laps, rounded down). Otherwise seconds, as today.
+- **Gap:** once the cars are a whole lap or more apart by track position (`lapCompleted + lapDistPct`, as Standings does): `+01 Lap` / `−02 Laps` (whole laps, rounded down). Otherwise seconds, as today.
 - **Pace line:** their average, then the difference from ours: `faster than us` or `slower than us`, `same as us` within 0.05 s. Toned as the live trend is (a threat behind is red, a gain ahead is lime).
-- **Live trend line:** unchanged.
+- **Live trend line:** same wording and rules, numbers padded (`Catching 00.2 s/lap · ~07 laps`, `<01 lap`).
+- **Padding:** every number on this plate has at least two digits before any decimal point: gap (`+01.4s`), laps, lap count, lap time (`01:41.2`), difference and trend. Car numbers are identifiers and stay as they are (`#7` and `#07` can be different cars). The Driver view's Gaps plate is not padded.
 
 ## Non-goals
 
@@ -29,7 +30,7 @@ Steady
 ## Which laps count
 
 - The last 5 **clean** laps: a lap time above 0, not a pit in-lap or out-lap, and not run under caution (any part of it).
-- Fewer than 5: average what there is and label it (`L3`). None: `L5 —`.
+- Fewer than 5: average what there is and label it (`L03`). None: `L05 —`.
 - The difference shows only when both cars have at least one clean lap.
 - The laps belong to the car, so they carry across a driver swap.
 - A new session, or a lap counter going backwards, clears them.
