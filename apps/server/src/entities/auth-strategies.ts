@@ -10,6 +10,7 @@ import {
 } from 'openid-client/passport';
 import passport from 'passport';
 import { Strategy as CookieStrategy } from 'passport-cookie';
+import { WebUseTracker } from './mcp/web-use.js';
 import type { UserDao } from '../dao/users.dao.js';
 import { displayNameOf, toUserDTO, UserClaimsSchema, type UserDTO } from '../dto/users.dto.js';
 import { postLogoutUrlFor } from '../config.js';
@@ -122,6 +123,10 @@ export async function setupAuth(app: Application) {
   );
 
   const refreshSession = createSessionRefresher(oidcConfig, cookieOptions);
+  const webUse = new WebUseTracker(
+    (userId, at) => app.dao.users.noteWebUse(userId, at),
+    app.logger,
+  );
 
   app.use(createRefreshMiddleware(refreshSession, app.logger));
   app.use(passport.initialize());
@@ -145,7 +150,10 @@ export async function setupAuth(app: Application) {
     refreshSession,
     app.dao.users,
     app.logger,
-    (user) => app.overlays?.noteUser(user),
+    (user) => {
+      app.overlays?.noteUser(user);
+      void webUse.note(user.id);
+    },
   );
 
   activeAuth = {

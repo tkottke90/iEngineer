@@ -39,6 +39,7 @@ describe('PreferencesLayout', () => {
       ['Streaming', '/preferences/streaming', 'page'],
       ['Driving', '/preferences/driving', null],
       ['Discord', '/preferences/discord', null],
+      ['Agents', '/preferences/agents', null],
     ]);
     expect(host.querySelector('h1')?.textContent).toBe('Preferences · Streaming');
   });

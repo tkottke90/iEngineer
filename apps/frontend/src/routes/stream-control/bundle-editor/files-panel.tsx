@@ -16,6 +16,7 @@ type FileDialog =
   | { kind: 'rename'; path: string }
   | { kind: 'delete'; path: string }
   | { kind: 'upload'; files: File[]; replaced: string[] }
+  | { kind: 'restore'; path?: string }
   | null;
 
 const ICON_BUTTON =
@@ -129,6 +130,37 @@ export function FilesPanel({
         <p role="alert" class="m-0 text-xs text-danger-500">
           {problem}
         </p>
+      )}
+      {editor.agentChanges.value.length > 0 && (
+        <section
+          aria-label="Agent changes"
+          class="flex flex-col gap-1 border-b border-border pb-2 text-xs"
+        >
+          <p class="m-0 text-text-muted">An agent changed these since you last saved them.</p>
+          <ul class="m-0 list-none p-0">
+            {editor.agentChanges.value.map((c) => (
+              <li key={c.path} class="flex items-center gap-2 py-0.5">
+                <span class="min-w-0 flex-1 truncate">
+                  {c.path}
+                  {c.created && <span class="text-text-muted"> (added)</span>}
+                </span>
+                <button
+                  type="button"
+                  class={KEY}
+                  aria-label={`${c.created ? 'Remove' : 'Restore'} ${c.path}`}
+                  onClick={() => (dialog.value = { kind: 'restore', path: c.path })}
+                >
+                  {c.created ? 'Remove' : 'Restore'}
+                </button>
+              </li>
+            ))}
+          </ul>
+          {editor.agentChanges.value.length > 1 && (
+            <button type="button" class={KEY} onClick={() => (dialog.value = { kind: 'restore' })}>
+              Restore all
+            </button>
+          )}
+        </section>
       )}
       {/* One scroll for the files and whatever the page adds below them (the overlay editor's style assets). */}
       <div class="min-h-0 overflow-y-auto">
@@ -256,6 +288,28 @@ export function FilesPanel({
           Delete <strong>{open.path}</strong>?
           {unsaved.peek().has(open.path) ? ' Its unsaved changes will be lost too.' : ''} This
           cannot be undone.
+        </ConfirmDialog>
+      )}
+      {open?.kind === 'restore' && (
+        <ConfirmDialog
+          title={open.path ? `Restore ${open.path}` : 'Restore all'}
+          confirmLabel="Restore"
+          pendingLabel="Restoring…"
+          onClose={close}
+          onConfirm={async () => {
+            const outcome = await editor.restore(open.path);
+            if (outcome.ok) {
+              for (const path of outcome.value) {
+                handle.current?.forget(path, editor.content(path));
+              }
+              close();
+            }
+            return outcome;
+          }}
+        >
+          <strong>{open.path ?? 'Every file listed'}</strong> goes back to what was last saved by
+          hand; a file the agent added is removed. It goes on air at once, and the agent’s version
+          and any unsaved changes here are lost.
         </ConfirmDialog>
       )}
       {open?.kind === 'upload' && (

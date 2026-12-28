@@ -96,6 +96,8 @@ pub static SESSION_RATE_FIELDS: LazyLock<HashSet<&'static str>> = LazyLock::new(
         "CarIdxOnPitRoad",
         "CarIdxTireCompound",
         "CarIdxFastRepairsUsed",
+        // Per-car driver flags: the server reads the blue flag from them
+        "CarIdxSessionFlags",
         // Pit service
         "PitSvFlags",
         "PitOptRepairLeft",

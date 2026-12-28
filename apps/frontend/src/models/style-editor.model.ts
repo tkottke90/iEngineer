@@ -15,6 +15,8 @@ import {
   setStyleViewers,
   styleFileUrl,
   uploadStyleFiles,
+  getStyleAgentChanges,
+  restoreStyleFiles,
   type StylePatch,
 } from '@/services/styles.service';
 import { BundleEditor, type BundleKind } from './bundle-editor.model';
@@ -31,6 +33,8 @@ export interface StyleEditorApi {
   renameStyleFile: typeof renameStyleFile;
   deleteStyleFile: typeof deleteStyleFile;
   uploadStyleFiles: typeof uploadStyleFiles;
+  getStyleAgentChanges: typeof getStyleAgentChanges;
+  restoreStyleFiles: typeof restoreStyleFiles;
   updateStyle: typeof updateStyle;
   setStyleViewers: typeof setStyleViewers;
 }
@@ -41,6 +45,8 @@ const SERVICE: StyleEditorApi = {
   renameStyleFile,
   deleteStyleFile,
   uploadStyleFiles,
+  getStyleAgentChanges,
+  restoreStyleFiles,
   updateStyle,
   setStyleViewers,
 };
@@ -78,6 +84,8 @@ export function styleKind(
     renameFile: (path, from, to) => api.renameStyleFile(path, from, to),
     deleteFile: (path, file) => api.deleteStyleFile(path, file),
     uploadFiles: (path, files) => api.uploadStyleFiles(path, files),
+    agentChanges: (path) => api.getStyleAgentChanges(path),
+    restore: (path, file) => api.restoreStyleFiles(path, file),
     updateSettings: (path, patch) => api.updateStyle(path, patch),
     setViewers: (path, viewers) => api.setStyleViewers(path, viewers),
     draftOf: styleDraftOf,

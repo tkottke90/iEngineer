@@ -685,6 +685,9 @@ async function main() {
                 ),
                 CarIdxTireCompound: drivers.map(() => 0),
                 CarIdxFastRepairsUsed: drivers.map(() => 0),
+                CarIdxSessionFlags: drivers.map((_, c) =>
+                  c === playerCar ? flagsAt(lap, pct) & FLAG.blue : 0,
+                ),
                 PitSvFlags: 0x10 | 0x0f,
                 PitRepairLeft: accident ? accident.repairLeft.toFixed(1) : repairLeft,
                 PitOptRepairLeft: accident ? accident.optRepairLeft.toFixed(1) : optRepairLeft,

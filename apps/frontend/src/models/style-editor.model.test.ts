@@ -45,6 +45,8 @@ function api(over: Partial<StyleEditorApi> = {}): StyleEditorApi {
     renameStyleFile: vi.fn(),
     deleteStyleFile: vi.fn(),
     uploadStyleFiles: vi.fn().mockResolvedValue({ saved: [] }),
+    getStyleAgentChanges: vi.fn().mockResolvedValue([]),
+    restoreStyleFiles: vi.fn(),
     updateStyle: vi
       .fn()
       .mockImplementation(async (_slug: string, patch: Partial<StyleMeta>) => meta(patch)),

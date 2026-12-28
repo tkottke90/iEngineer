@@ -5,6 +5,8 @@ import type {
   OverlayMeta,
   OverlayUrl,
   PreviewResult,
+  AgentChange,
+  Restored,
 } from '@iracing-engineer/types';
 import { apiFetch, apiSend, apiUpload } from './api';
 import type { ExposedMetric } from './metrics.service';
@@ -145,6 +147,23 @@ export function deleteFile(
   send: Requester = request,
 ): Promise<EditorFile[]> {
   return send<EditorFile[]>('DELETE', filePath(slug, path));
+}
+
+/** The files an agent changed that can still be restored (the owner only). */
+export async function getAgentChanges(
+  slug: string,
+  send: Requester = request,
+): Promise<AgentChange[]> {
+  return (await send<{ changes: AgentChange[] }>('GET', `${overlayPath(slug)}/backups`)).changes;
+}
+
+/** Puts back what was last saved by hand: one file, or every file an agent changed. */
+export function restoreFiles(
+  slug: string,
+  path?: string,
+  send: Requester = request,
+): Promise<Restored<EditorFile>> {
+  return send<Restored<EditorFile>>('POST', `${overlayPath(slug)}/restore`, path ? { path } : {});
 }
 
 export type Uploader = <T>(path: string, form: FormData) => Promise<T>;

@@ -65,7 +65,15 @@ export interface OverlayRouterDeps {
   logger: NamespacedLogger;
 }
 
+/**
+ * Everything served from a user's files runs with an origin of its own, so its scripts cannot use the sign-in of
+ * whoever opens it: no cookies, storage or readable calls to the API (Docs/Specs/overlays.md §10). Never add
+ * `allow-same-origin`, which undoes it.
+ */
+const SANDBOX = 'sandbox allow-scripts';
+
 const CSP_BASE = [
+  SANDBOX,
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline'",
   "style-src 'self' 'unsafe-inline' https:",
@@ -218,6 +226,8 @@ export function serveFile(
   const etag = `"${file.etag}"`;
   res.set('ETag', etag);
   res.set('Cache-Control', 'no-cache');
+  // An SVG opened by itself runs its scripts, here and through the editor's `raw/` route.
+  res.set('Content-Security-Policy', SANDBOX);
   if (req.headers['if-none-match'] === etag) {
     res.status(304).end();
     return;

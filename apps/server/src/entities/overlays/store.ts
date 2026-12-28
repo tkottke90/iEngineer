@@ -1,5 +1,6 @@
 // Ported from apps/hub-server/src/overlays/store.ts (Docs/Specs/server-overlays-serving.md).
 import { randomBytes } from 'node:crypto';
+import type { AgentChange } from '@iracing-engineer/types';
 import type { Pool } from 'pg';
 import { accessOf, type Caller } from './access.js';
 import {
@@ -22,6 +23,8 @@ import {
   STYLE_FILES,
   checkTotals,
   insertFile,
+  dropBackups,
+  keepBackup,
   query,
   toFile,
   tx,
@@ -81,6 +84,9 @@ export interface StyleBundle {
 }
 
 type Kind = 'overlay' | 'style';
+
+/** Who is writing a file: an agent's write keeps what it replaces. */
+export type Writer = 'person' | 'agent';
 
 const VIEWER_TABLES = {
   overlay: { table: 'overlay_viewers', item: 'overlay_id' },
@@ -340,6 +346,11 @@ export class OverlayStore {
   }
 
   // ── Users ─────────────────────────────────────────────────────────────────
+
+  /** A user as items name their owner; undefined for a user the store does not know. */
+  userOf(userId: number): StoreUser | undefined {
+    return this.users.get(userId);
+  }
 
   /** Remembers a user as signed in now: their public id, name and groups snapshot (at sign-in, on a groups change). */
   noteUser(user: StoreUser): void {
@@ -694,8 +705,9 @@ export class OverlayStore {
     file: string,
     content: Buffer,
     expectedEtag?: string | null,
+    by: Writer = 'person',
   ): Promise<OverlayFile> {
-    return this.saveIn(this.overlayTarget(path), file, content, expectedEtag);
+    return this.saveIn(this.overlayTarget(path), file, content, expectedEtag, by);
   }
 
   renameFile(path: string, from: string, to: string): Promise<void> {
@@ -839,8 +851,9 @@ export class OverlayStore {
     file: string,
     content: Buffer,
     expectedEtag?: string | null,
+    by: Writer = 'person',
   ): Promise<OverlayFile> {
-    return this.saveIn(this.styleTarget(path), file, content, expectedEtag);
+    return this.saveIn(this.styleTarget(path), file, content, expectedEtag, by);
   }
 
   renameStyleFile(path: string, from: string, to: string): Promise<void> {
@@ -849,6 +862,69 @@ export class OverlayStore {
 
   deleteStyleFile(path: string, file: string): Promise<void> {
     return this.deleteIn(this.styleTarget(path), file);
+  }
+
+  // ── Agent changes ─────────────────────────────────────────────────────────
+
+  /** The files an agent changed that can still be put back (Docs/Specs/mcp-server.md, Saves and restore). */
+  async agentChanges(kind: Kind, path: string): Promise<AgentChange[]> {
+    const t = kind === 'overlay' ? this.overlayTarget(path) : this.styleTarget(path);
+    const r = await query(
+      this.pool,
+      `SELECT path, content IS NULL AS created, created_at FROM ${t.rows.backups}
+       WHERE ${t.rows.owner} = $1 ORDER BY path`,
+      [t.id],
+    );
+    return r.rows.map((row) => ({
+      path: String(row.path),
+      created: Boolean(row.created),
+      at: new Date(row.created_at as string).toISOString(),
+    }));
+  }
+
+  /** Puts back what a person last saved, for one file or all of them. A file the agent created is removed. */
+  async restore(kind: Kind, path: string, file?: string): Promise<string[]> {
+    const t = kind === 'overlay' ? this.overlayTarget(path) : this.styleTarget(path);
+    const restored = await tx(this.pool, async (c) => {
+      const found = await c.query(
+        `SELECT path, content FROM ${t.rows.backups}
+         WHERE ${t.rows.owner} = $1 AND ($2::text IS NULL OR path = $2) FOR UPDATE`,
+        [t.id, file ?? null],
+      );
+      const done: { path: string; file: OverlayFile | null }[] = [];
+      for (const row of found.rows) {
+        const name = String(row.path);
+        if (row.content === null) {
+          await c.query(`DELETE FROM ${t.rows.table} WHERE ${t.rows.owner} = $1 AND path = $2`, [
+            t.id,
+            name,
+          ]);
+          done.push({ path: name, file: null });
+        } else {
+          const content = row.content as Buffer;
+          const type = validateFile(name, content, t.kinds).contentType;
+          done.push({ path: name, file: await insertFile(c, t.rows, t.id, name, content, type) });
+        }
+      }
+      if (done.length) {
+        const paths = done.map((d) => d.path);
+        await dropBackups(c, t.rows, t.id, paths);
+        await c.query(`UPDATE ${t.ownerTable} SET updated_at = now() WHERE id = $1`, [t.id]);
+      }
+      return done;
+    });
+    if (file !== undefined && !restored.length) {
+      throw new OverlayError('not_found', `There is nothing to restore for "${file}"`);
+    }
+    for (const r of restored) {
+      if (r.file) t.files.set(r.path, r.file);
+      else t.files.delete(r.path);
+    }
+    if (restored.length) {
+      t.touch(Date.now());
+      t.changed();
+    }
+    return restored.map((r) => r.path);
   }
 
   // ── Shared file operations ────────────────────────────────────────────────
@@ -893,7 +969,8 @@ export class OverlayStore {
     t: FileTarget,
     path: string,
     content: Buffer,
-    expectedEtag?: string | null,
+    expectedEtag: string | null | undefined,
+    by: Writer,
   ): Promise<OverlayFile> {
     const kind = validateFile(path, content, t.kinds);
     const existing = t.files.get(path);
@@ -915,6 +992,8 @@ export class OverlayStore {
       t.what === 'style' ? 'A style' : 'An overlay',
     );
     const file = await tx(this.pool, async (c) => {
+      if (by === 'agent') await keepBackup(c, t.rows, t.id, path);
+      else await dropBackups(c, t.rows, t.id, [path]);
       const f = await insertFile(c, t.rows, t.id, path, content, kind.contentType);
       await c.query(`UPDATE ${t.ownerTable} SET updated_at = now() WHERE id = $1`, [t.id]);
       return f;
@@ -933,11 +1012,13 @@ export class OverlayStore {
     if (from === t.entry) {
       throw new OverlayError('invalid', `${t.entry} is the entry ${t.entryLabel}`);
     }
-    await query(
-      this.pool,
-      `UPDATE ${t.rows.table} SET path = $3 WHERE ${t.rows.owner} = $1 AND path = $2`,
-      [t.id, from, to],
-    );
+    await tx(this.pool, async (c) => {
+      await c.query(
+        `UPDATE ${t.rows.table} SET path = $3 WHERE ${t.rows.owner} = $1 AND path = $2`,
+        [t.id, from, to],
+      );
+      await dropBackups(c, t.rows, t.id, [from, to]);
+    });
     t.files.delete(from);
     t.files.set(to, { ...file, path: to });
     t.changed();
@@ -952,10 +1033,13 @@ export class OverlayStore {
       );
     }
     if (!t.files.has(path)) throw new OverlayError('not_found', `"${path}" not found`);
-    await query(this.pool, `DELETE FROM ${t.rows.table} WHERE ${t.rows.owner} = $1 AND path = $2`, [
-      t.id,
-      path,
-    ]);
+    await tx(this.pool, async (c) => {
+      await c.query(`DELETE FROM ${t.rows.table} WHERE ${t.rows.owner} = $1 AND path = $2`, [
+        t.id,
+        path,
+      ]);
+      await dropBackups(c, t.rows, t.id, [path]);
+    });
     t.files.delete(path);
     t.changed();
   }

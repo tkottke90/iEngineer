@@ -48,8 +48,20 @@
       "model": "Laps",
       "namespace": "public"
     },
+    "mcp_tokens": {
+      "model": "McpTokens",
+      "namespace": "public"
+    },
+    "mcp_webhooks": {
+      "model": "McpWebhooks",
+      "namespace": "public"
+    },
     "metrics": {
       "model": "Metrics",
+      "namespace": "public"
+    },
+    "overlay_file_backups": {
+      "model": "OverlayFileBackups",
       "namespace": "public"
     },
     "overlay_files": {
@@ -58,6 +70,10 @@
     },
     "overlay_keys": {
       "model": "OverlayKeys",
+      "namespace": "public"
+    },
+    "overlay_style_file_backups": {
+      "model": "OverlayStyleFileBackups",
       "namespace": "public"
     },
     "overlay_style_files": {
@@ -1450,6 +1466,248 @@
               "table": "laps"
             }
           },
+          "McpTokens": {
+            "fields": {
+              "createdAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 6
+                  }
+                }
+              },
+              "expiresAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 6
+                  }
+                }
+              },
+              "id": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "lastUsedAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 6
+                  }
+                }
+              },
+              "name": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "scopes": {
+                "many": {
+                  "elementNullable": false
+                },
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "tokenHash": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "userId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {
+              "user": {
+                "cardinality": "N:1",
+                "nullable": false,
+                "on": {
+                  "localFields": [
+                    "userId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "Users",
+                  "namespace": "public"
+                }
+              },
+              "webhooks": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "tokenId"
+                  ]
+                },
+                "to": {
+                  "model": "McpWebhooks",
+                  "namespace": "public"
+                }
+              }
+            },
+            "storage": {
+              "fields": {
+                "createdAt": {
+                  "column": "created_at"
+                },
+                "expiresAt": {
+                  "column": "expires_at"
+                },
+                "id": {
+                  "column": "id"
+                },
+                "lastUsedAt": {
+                  "column": "last_used_at"
+                },
+                "name": {
+                  "column": "name"
+                },
+                "scopes": {
+                  "column": "scopes"
+                },
+                "tokenHash": {
+                  "column": "token_hash"
+                },
+                "userId": {
+                  "column": "user_id"
+                }
+              },
+              "namespaceId": "public",
+              "table": "mcp_tokens"
+            }
+          },
+          "McpWebhooks": {
+            "fields": {
+              "createdAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 6
+                  }
+                }
+              },
+              "lastDeliveryAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 6
+                  }
+                }
+              },
+              "lastStatus": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "secret": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "tokenId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "types": {
+                "many": {
+                  "elementNullable": false
+                },
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "url": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {
+              "token": {
+                "cardinality": "N:1",
+                "nullable": false,
+                "on": {
+                  "localFields": [
+                    "tokenId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "McpTokens",
+                  "namespace": "public"
+                }
+              }
+            },
+            "storage": {
+              "fields": {
+                "createdAt": {
+                  "column": "created_at"
+                },
+                "lastDeliveryAt": {
+                  "column": "last_delivery_at"
+                },
+                "lastStatus": {
+                  "column": "last_status"
+                },
+                "secret": {
+                  "column": "secret"
+                },
+                "tokenId": {
+                  "column": "token_id"
+                },
+                "types": {
+                  "column": "types"
+                },
+                "url": {
+                  "column": "url"
+                }
+              },
+              "namespaceId": "public",
+              "table": "mcp_webhooks"
+            }
+          },
           "Metrics": {
             "fields": {
               "builtin": {
@@ -1606,6 +1864,77 @@
               },
               "namespaceId": "public",
               "table": "_migrations"
+            }
+          },
+          "OverlayFileBackups": {
+            "fields": {
+              "content": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/bytea@1",
+                  "kind": "scalar"
+                }
+              },
+              "createdAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 6
+                  }
+                }
+              },
+              "overlayId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int8@1",
+                  "kind": "scalar"
+                }
+              },
+              "path": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {
+              "overlay": {
+                "cardinality": "N:1",
+                "nullable": false,
+                "on": {
+                  "localFields": [
+                    "overlayId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "Overlays",
+                  "namespace": "public"
+                }
+              }
+            },
+            "storage": {
+              "fields": {
+                "content": {
+                  "column": "content"
+                },
+                "createdAt": {
+                  "column": "created_at"
+                },
+                "overlayId": {
+                  "column": "overlay_id"
+                },
+                "path": {
+                  "column": "path"
+                }
+              },
+              "namespaceId": "public",
+              "table": "overlay_file_backups"
             }
           },
           "OverlayFiles": {
@@ -1804,6 +2133,77 @@
               },
               "namespaceId": "public",
               "table": "overlay_keys"
+            }
+          },
+          "OverlayStyleFileBackups": {
+            "fields": {
+              "content": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/bytea@1",
+                  "kind": "scalar"
+                }
+              },
+              "createdAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 6
+                  }
+                }
+              },
+              "path": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "styleId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int8@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {
+              "style": {
+                "cardinality": "N:1",
+                "nullable": false,
+                "on": {
+                  "localFields": [
+                    "styleId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "OverlayStyles",
+                  "namespace": "public"
+                }
+              }
+            },
+            "storage": {
+              "fields": {
+                "content": {
+                  "column": "content"
+                },
+                "createdAt": {
+                  "column": "created_at"
+                },
+                "path": {
+                  "column": "path"
+                },
+                "styleId": {
+                  "column": "style_id"
+                }
+              },
+              "namespaceId": "public",
+              "table": "overlay_style_file_backups"
             }
           },
           "OverlayStyleFiles": {
@@ -2043,6 +2443,21 @@
               }
             },
             "relations": {
+              "fileBackups": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "styleId"
+                  ]
+                },
+                "to": {
+                  "model": "OverlayStyleFileBackups",
+                  "namespace": "public"
+                }
+              },
               "overlayStyleFiles": {
                 "cardinality": "1:N",
                 "on": {
@@ -2301,6 +2716,21 @@
               }
             },
             "relations": {
+              "fileBackups": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "overlayId"
+                  ]
+                },
+                "to": {
+                  "model": "OverlayFileBackups",
+                  "namespace": "public"
+                }
+              },
               "keys": {
                 "cardinality": "1:N",
                 "on": {
@@ -5252,6 +5682,16 @@
                   "kind": "scalar"
                 }
               },
+              "lastWebUse": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 6
+                  }
+                }
+              },
               "preferences": {
                 "nullable": false,
                 "type": {
@@ -5328,6 +5768,21 @@
                 },
                 "to": {
                   "model": "DiscordSessionNotices",
+                  "namespace": "public"
+                }
+              },
+              "mcpTokens": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "userId"
+                  ]
+                },
+                "to": {
+                  "model": "McpTokens",
                   "namespace": "public"
                 }
               },
@@ -5618,6 +6073,9 @@
                 },
                 "iracing_id": {
                   "column": "iracing_id"
+                },
+                "lastWebUse": {
+                  "column": "last_web_use"
                 },
                 "preferences": {
                   "column": "preferences"
@@ -6537,6 +6995,207 @@
               },
               "uniques": []
             },
+            "mcp_tokens": {
+              "checks": [
+                {
+                  "expression": "array_position(\"scopes\", NULL) IS NULL",
+                  "name": "mcp_tokens_scopes_elem_not_null_de6fcc8e",
+                  "prefix": "mcp_tokens_scopes_elem_not_null"
+                }
+              ],
+              "columns": {
+                "created_at": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 6
+                  }
+                },
+                "expires_at": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 6
+                  }
+                },
+                "id": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "default": {
+                    "expression": "autoincrement()",
+                    "kind": "function"
+                  },
+                  "nullable": false
+                },
+                "last_used_at": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": true,
+                  "typeParams": {
+                    "precision": 6
+                  }
+                },
+                "name": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "scopes": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "many": {
+                    "elementNullable": false
+                  },
+                  "nullable": false
+                },
+                "token_hash": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "user_id": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": false
+                }
+              },
+              "foreignKeys": [
+                {
+                  "name": "mcp_tokens_user_id_fkey",
+                  "onDelete": "cascade",
+                  "source": {
+                    "columns": [
+                      "user_id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "mcp_tokens"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "users"
+                  }
+                }
+              ],
+              "indexes": [
+                {
+                  "columns": [
+                    "user_id"
+                  ],
+                  "name": "mcp_tokens_user_id_idx",
+                  "unique": false
+                }
+              ],
+              "primaryKey": {
+                "columns": [
+                  "id"
+                ],
+                "name": "mcp_tokens_pkey"
+              },
+              "uniques": [
+                {
+                  "columns": [
+                    "token_hash"
+                  ],
+                  "name": "mcp_tokens_hash_key"
+                }
+              ]
+            },
+            "mcp_webhooks": {
+              "checks": [
+                {
+                  "expression": "array_position(\"types\", NULL) IS NULL",
+                  "name": "mcp_webhooks_types_elem_not_null_5125500c",
+                  "prefix": "mcp_webhooks_types_elem_not_null"
+                }
+              ],
+              "columns": {
+                "created_at": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 6
+                  }
+                },
+                "last_delivery_at": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": true,
+                  "typeParams": {
+                    "precision": 6
+                  }
+                },
+                "last_status": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "secret": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "token_id": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": false
+                },
+                "types": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "many": {
+                    "elementNullable": false
+                  },
+                  "nullable": false
+                },
+                "url": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                }
+              },
+              "foreignKeys": [
+                {
+                  "name": "mcp_webhooks_token_id_fkey",
+                  "onDelete": "cascade",
+                  "source": {
+                    "columns": [
+                      "token_id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "mcp_webhooks"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "mcp_tokens"
+                  }
+                }
+              ],
+              "indexes": [],
+              "primaryKey": {
+                "columns": [
+                  "token_id"
+                ],
+                "name": "mcp_webhooks_pkey"
+              },
+              "uniques": []
+            },
             "metrics": {
               "checks": [
                 {
@@ -6689,6 +7348,69 @@
                   "id"
                 ],
                 "name": "metrics_pkey"
+              },
+              "uniques": []
+            },
+            "overlay_file_backups": {
+              "columns": {
+                "content": {
+                  "codecId": "pg/bytea@1",
+                  "dataType": "pg/bytea",
+                  "nullable": true
+                },
+                "created_at": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 6
+                  }
+                },
+                "overlay_id": {
+                  "codecId": "pg/int8@1",
+                  "dataType": "pg/int8",
+                  "nullable": false
+                },
+                "path": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                }
+              },
+              "foreignKeys": [
+                {
+                  "index": {
+                    "primaryKey": true
+                  },
+                  "name": "overlay_file_backups_overlay_id_fkey",
+                  "onDelete": "cascade",
+                  "source": {
+                    "columns": [
+                      "overlay_id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "overlay_file_backups"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "overlays"
+                  }
+                }
+              ],
+              "indexes": [],
+              "primaryKey": {
+                "columns": [
+                  "overlay_id",
+                  "path"
+                ],
+                "name": "overlay_file_backups_pkey"
               },
               "uniques": []
             },
@@ -6898,6 +7620,69 @@
                   "name": "overlay_keys_overlay_user_key"
                 }
               ]
+            },
+            "overlay_style_file_backups": {
+              "columns": {
+                "content": {
+                  "codecId": "pg/bytea@1",
+                  "dataType": "pg/bytea",
+                  "nullable": true
+                },
+                "created_at": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 6
+                  }
+                },
+                "path": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "style_id": {
+                  "codecId": "pg/int8@1",
+                  "dataType": "pg/int8",
+                  "nullable": false
+                }
+              },
+              "foreignKeys": [
+                {
+                  "index": {
+                    "primaryKey": true
+                  },
+                  "name": "overlay_style_file_backups_style_id_fkey",
+                  "onDelete": "cascade",
+                  "source": {
+                    "columns": [
+                      "style_id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "overlay_style_file_backups"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "overlay_styles"
+                  }
+                }
+              ],
+              "indexes": [],
+              "primaryKey": {
+                "columns": [
+                  "style_id",
+                  "path"
+                ],
+                "name": "overlay_style_file_backups_pkey"
+              },
+              "uniques": []
             },
             "overlay_style_files": {
               "checks": [
@@ -9783,6 +10568,14 @@
                   "dataType": "pg/text",
                   "nullable": true
                 },
+                "last_web_use": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": true,
+                  "typeParams": {
+                    "precision": 6
+                  }
+                },
                 "preferences": {
                   "codecId": "pg/jsonb@1",
                   "dataType": "pg/jsonb",
@@ -9846,7 +10639,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "1588950f814ce4d80e7766665918e20b1a6b5c6f8bff79418853cb7627452702"
+    "storageHash": "92faf606f2569775ac5dfb4127b456fb73aae2b395fb2771fae1c0f1174554fb"
   },
   "execution": {
     "executionHash": "18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d",

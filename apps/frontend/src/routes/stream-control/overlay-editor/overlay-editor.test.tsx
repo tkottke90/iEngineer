@@ -22,6 +22,8 @@ vi.mock('@/services/overlays.service', () => ({
   renameFile: vi.fn(),
   deleteFile: vi.fn(),
   uploadFiles: vi.fn(),
+  getAgentChanges: vi.fn(async () => []),
+  restoreFiles: vi.fn(),
   updateSettings: vi.fn(),
   previewOverlay: vi.fn(),
   readOverlayData: vi.fn(),
@@ -42,6 +44,8 @@ vi.mock('@/services/styles.service', () => ({
   renameStyleFile: vi.fn(),
   deleteStyleFile: vi.fn(),
   uploadStyleFiles: vi.fn(),
+  getStyleAgentChanges: vi.fn(async () => []),
+  restoreStyleFiles: vi.fn(),
   setStyleViewers: vi.fn(),
   styleFileUrl: (path: string, file: string) => `/api/v1/styles/${path}/raw/${file}`,
 }));

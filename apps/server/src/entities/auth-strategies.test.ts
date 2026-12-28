@@ -111,6 +111,7 @@ const USER_ROW: User = {
   groups: [],
   chosenName: null,
   preferences: {},
+  lastWebUse: null,
   createdAt: new Date('2026-11-01T10:00:00.000Z'),
   updatedAt: new Date('2026-11-01T10:00:00.000Z'),
 };

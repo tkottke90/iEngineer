@@ -87,4 +87,6 @@ export interface SessionFrame {
   carIdxOnPitRoad: boolean[];
   carIdxTireCompound: number[];
   carIdxFastRepairsUsed: number[];
+  /** `SessionFlags` bits per car; empty from a client that does not send them. */
+  carIdxSessionFlags: number[];
 }

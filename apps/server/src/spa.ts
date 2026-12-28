@@ -2,10 +2,10 @@ import type { RequestHandler } from 'express';
 import path from 'node:path';
 
 /**
- * What the frontend's router owns: every path except the API, the socket and the overlays. The frontend's own
+ * What the frontend's router owns: every path except the API, the socket, the overlays and the agent endpoint. The frontend's own
  * `CLIENT_ROUTES` (apps/frontend/src/app.tsx) draws the same line for the client.
  */
-export const CLIENT_ROUTES = /^\/(?!(?:api|ws|o)(?:\/|$))/;
+export const CLIENT_ROUTES = /^\/(?!(?:api|ws|o|mcp)(?:\/|$))/;
 
 /**
  * The built frontend's entry for a deep link (`/race-control`, `/data-explorer/metrics/3`): the page is the same file,

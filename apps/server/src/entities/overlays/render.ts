@@ -2,11 +2,13 @@
 import nunjucks from 'nunjucks';
 import { createHash } from 'node:crypto';
 import type { OverlayContext, RenderErrorInfo } from '@iracing-engineer/types';
-import { registerFilters } from './browser/filters.js';
+import { createEnvironment, parseNunjucksError, remember } from './environment.js';
 import { ENTRY_TEMPLATE, isTemplate } from './files.js';
+import { renderPool, type RenderPool } from './render-process-host.js';
 
 // Shared with the frontend's overlay editor.
 export type { RenderErrorInfo };
+export { parseNunjucksError };
 
 /** The files a render reads: a stored overlay, or a preview layered on one. */
 export interface RenderSource {
@@ -73,80 +75,45 @@ export function sourceFrom(
 }
 
 /**
- * Parse Nunjucks error text. Errors nest per include, e.g.
- * "(index.njk)\n  Template render error: (p.njk) [Line 2, Column 7]\n  unexpected token: }";
- * the innermost file/position is where the problem is. Not every error has a
- * position (e.g. an unknown filter only names the file).
- */
-export function parseNunjucksError(err: unknown): RenderErrorInfo {
-  const raw = err instanceof Error ? err.message : String(err);
-  const marks = [...raw.matchAll(/\(([^()\n]+)\)(?:\s*\[Line (\d+), Column (\d+)\])?/g)];
-  const last = marks.at(-1);
-  const tail = last ? raw.slice(last.index! + last[0].length) : raw;
-  const message = tail
-    .split('\n')
-    .map((l) => l.trim().replace(/^(Template render error:|Error:)\s*/, ''))
-    .filter(Boolean)
-    .join(' ');
-  return {
-    message: message || raw.trim(),
-    file: last?.[1] ?? null,
-    line: last?.[2] ? Number(last[2]) : null,
-    column: last?.[3] ? Number(last[3]) : null,
-  };
-}
-
-/**
- * Renders overlay templates on the server and precompiles them for the
- * browser runtime. Environments and precompiled output are cached by the
- * source key, so repeated renders of an unchanged overlay don't recompile.
- * Autoescape on, no globals: templates see only the plain-data context.
+ * Renders overlay templates and precompiles them for the browser runtime. Templates are users' text: `sandbox.ts` keeps
+ * them to the plain-data context, and rendering runs in a child process with a time and memory limit
+ * (`render-process-host.ts`). Precompiling runs none of the template, so it stays here, cached by the source key.
  */
 export class OverlayRenderer {
-  private envs = new Map<string, nunjucks.Environment>();
   private precompiled = new Map<string, string>();
-  private static readonly MAX_CACHE = 64;
 
-  /**
-   * Render the entry template. Uses Nunjucks' callback API: with the sync
-   * form, errors in included templates are thrown from Nunjucks' internal
-   * task queue and would crash the process.
-   */
-  render(source: RenderSource, context: OverlayContext, opts: RenderOptions = {}): Promise<string> {
+  constructor(private readonly pool: RenderPool = renderPool) {}
+
+  /** Render the entry template. */
+  async render(
+    source: RenderSource,
+    context: OverlayContext,
+    opts: RenderOptions = {},
+  ): Promise<string> {
     if (!source.templates.has(ENTRY_TEMPLATE)) {
-      return Promise.reject(
-        new OverlayRenderError({
-          message: `${ENTRY_TEMPLATE} is missing`,
-          file: ENTRY_TEMPLATE,
-          line: null,
-          column: null,
-        }),
-      );
+      throw new OverlayRenderError({
+        message: `${ENTRY_TEMPLATE} is missing`,
+        file: ENTRY_TEMPLATE,
+        line: null,
+        column: null,
+      });
     }
-    return new Promise((resolve, reject) => {
-      try {
-        this.env(source).render(
-          ENTRY_TEMPLATE,
-          { ...context, ie_chart: opts.chart },
-          (err, html) => {
-            if (err) return reject(new OverlayRenderError(parseNunjucksError(err)));
-            let out = html ?? '';
-            if (opts.styleHref) out = injectStyle(out, opts.styleHref);
-            if (opts.runtime) out = injectRuntime(out, context, opts.runtime);
-            resolve(out);
-          },
-        );
-      } catch (err) {
-        reject(new OverlayRenderError(parseNunjucksError(err)));
-      }
+    const reply = await this.pool.run({
+      source,
+      context: { ...context, ie_chart: opts.chart },
     });
+    if ('error' in reply) throw new OverlayRenderError(reply.error);
+    let out = reply.html;
+    if (opts.styleHref) out = injectStyle(out, opts.styleHref);
+    if (opts.runtime) out = injectRuntime(out, context, opts.runtime);
+    return out;
   }
 
   /** Browser JS registering every template in `window.nunjucksPrecompiled`. */
   precompile(source: RenderSource): string {
     const hit = this.precompiled.get(source.key);
     if (hit) return hit;
-    const env = this.env(source);
+    const env = createEnvironment(source.templates);
     let out = '';
     try {
       for (const [name, src] of source.templates) {
@@ -155,33 +122,8 @@ export class OverlayRenderer {
     } catch (err) {
       throw new OverlayRenderError(parseNunjucksError(err));
     }
-    this.remember(this.precompiled, source.key, out);
+    remember(this.precompiled, source.key, out);
     return out;
-  }
-
-  private env(source: RenderSource): nunjucks.Environment {
-    const hit = this.envs.get(source.key);
-    if (hit) return hit;
-    const loader = {
-      getSource: (name: string) => {
-        const src = source.templates.get(name.replace(/^\.\//, ''));
-        if (src === undefined) throw new Error(`template not found: ${name}`);
-        return { src, path: name, noCache: false };
-      },
-    };
-    const env = registerFilters(
-      new nunjucks.Environment([loader as unknown as nunjucks.ILoader], {
-        autoescape: true,
-        throwOnUndefined: false,
-      }),
-    );
-    this.remember(this.envs, source.key, env);
-    return env;
-  }
-
-  private remember<T>(map: Map<string, T>, key: string, value: T): void {
-    map.set(key, value);
-    if (map.size > OverlayRenderer.MAX_CACHE) map.delete(map.keys().next().value!);
   }
 }
 

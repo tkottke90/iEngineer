@@ -60,6 +60,8 @@ async function loadedEditor(over: Partial<OverlayMeta> = {}) {
     renameFile: vi.fn(),
     deleteFile: vi.fn(),
     uploadFiles: vi.fn(),
+    getAgentChanges: vi.fn(async () => []),
+    restoreFiles: vi.fn(),
     updateSettings: vi.fn(),
   } as unknown as EditorApi;
   const editor = new OverlayEditor(mine('board'), api);

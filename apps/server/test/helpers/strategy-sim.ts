@@ -68,6 +68,7 @@ export function sessionFrame(p: Partial<SessionFrame> & { ts: number }): Session
     carIdxOnPitRoad: [],
     carIdxTireCompound: [],
     carIdxFastRepairsUsed: [],
+    carIdxSessionFlags: [],
     ...p,
   };
 }

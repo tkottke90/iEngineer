@@ -8,7 +8,7 @@ describe('CLIENT_ROUTES', () => {
   });
 
   it('leaves server pages under /api to the browser', () => {
-    for (const path of ['/api', '/api/v1/auth/logout', '/api/v1/auth/login'])
+    for (const path of ['/api', '/api/v1/auth/logout', '/api/v1/auth/login', '/mcp'])
       expect(CLIENT_ROUTES.test(path)).toBe(false);
   });
 });

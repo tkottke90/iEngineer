@@ -16,10 +16,10 @@ import {
   type EditorFile,
   type PreviewResult,
   type StyleEditorData,
+  renderPreview,
+  requireAttachableStyle,
 } from '../entities/overlays/editor-api.js';
-import { servedFromPreview, type PreviewInput } from '../entities/overlays/previews.js';
-import { isRenderError, type RenderErrorInfo } from '../entities/overlays/render.js';
-import { sampleContext } from '../entities/overlays/sample.js';
+import type { PreviewInput } from '../entities/overlays/previews.js';
 import { pathFrom, serveData, serveFile } from './overlays.js';
 import { itemPath, uploadHandlers } from './overlay-upload.js';
 import { publicUrlOf } from '../config.js';
@@ -64,6 +64,7 @@ const SaveBody = z.object({
   force: z.boolean().optional(),
 });
 const RenameBody = z.object({ to: z.string() });
+const RestoreBody = z.object({ path: z.string().optional() });
 const ViewersBody = z.object({
   userIds: z.array(z.number().int()),
   groups: z.array(z.string().min(1)),
@@ -158,6 +159,23 @@ function fileRoutes(router: Router, kind: Kind, ops: FileOps, upload: RequestHan
     serveFile(req, res, (p) => ops.file(store, itemPath(req), p), pathFrom(req.params.path));
   });
 
+  // What an agent changed, and putting back what was last saved (Docs/Specs/mcp-server.md, Saves and restore).
+  router.get('/:owner/:slug/backups', can(kind, 'owner'), async (req, res) => {
+    res.json({ changes: await storeOf(req).agentChanges(kind, itemPath(req)) });
+  });
+
+  router.post('/:owner/:slug/restore', can(kind, 'owner'), async (req, res) => {
+    const store = storeOf(req);
+    const { path } = parseBody(RestoreBody, req);
+    const item = itemPath(req);
+    const restored = await store.restore(kind, item, path);
+    res.json({
+      restored,
+      files: ops.list(store, item),
+      changes: await store.agentChanges(kind, item),
+    });
+  });
+
   // Checked before the upload is parsed, so a refused upload is never read.
   router.post('/:owner/:slug/files', can(kind, 'owner'), ...uploadHandlers(upload, ops.save));
 
@@ -194,27 +212,18 @@ function fileRoutes(router: Router, kind: Kind, ops: FileOps, upload: RequestHan
  * Put a preview session and render it once with sample data, so the editor can point at a template error. A template
  * error is still a 200: the editor shows it inline.
  */
-async function preview(
-  req: Request,
-  input: PreviewInput,
-  previewId?: string,
-): Promise<PreviewResult> {
-  const store = storeOf(req);
-  const bundle = store.require(input.path);
-  const style = input.style ? store.requireStyle(input.style.path) : undefined;
+function preview(req: Request, input: PreviewInput, previewId?: string): Promise<PreviewResult> {
   const userId = (req.user as { id?: number } | undefined)?.id ?? null;
-  const session = req.app.overlays.previews.put({ ...input, userId }, previewId);
-  let error: RenderErrorInfo | null = null;
-  try {
-    await req.app.overlays.renderer.render(
-      servedFromPreview(session, bundle, style).source,
-      sampleContext(0, Date.now(), await req.app.overlays.metricsList(bundle.grants.ownerId)),
-    );
-  } catch (err) {
-    if (!isRenderError(err)) throw err;
-    error = err.info;
-  }
-  return { id: session.id, url: `/o/_preview/${session.id}/`, error };
+  return renderPreview(
+    {
+      store: storeOf(req),
+      previews: req.app.overlays.previews,
+      renderer: req.app.overlays.renderer,
+      metricsList: (ownerId) => req.app.overlays.metricsList(ownerId),
+    },
+    { ...input, userId },
+    previewId,
+  );
 }
 
 /** `/api/v1/overlays`. */
@@ -298,14 +307,7 @@ export function createOverlayEditorRouter({ requireUser, upload }: EditorRouterD
     const store = storeOf(req);
     const path = itemPath(req);
     const patch = parseBody(SettingsBody, req);
-    // Attaching a style needs access to it; keeping the attached one does not.
-    const style = patch.stylePath;
-    if (style && style !== store.require(path).meta.stylePath) {
-      const grants = store.getStyle(style)?.grants;
-      if (!grants || !accessOf(callerOf(req), grants)) {
-        throw new OverlayError('invalid', `Style "${style}" does not exist`);
-      }
-    }
+    requireAttachableStyle(store, callerOf(req), path, patch.stylePath);
     const meta = await store.updateSettings(path, patch);
     res.json(owned(store, meta.path, req));
   });

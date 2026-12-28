@@ -4,6 +4,7 @@ import { DataExplorer } from '@/routes/data-explorer/data-explorer';
 import { MetricFieldPage } from '@/routes/data-explorer/metric-field-page';
 import { MetricsPage } from '@/routes/data-explorer/metrics-page';
 import { ReferencePage } from '@/routes/data-explorer/reference-page';
+import { AgentsPage } from '@/routes/preferences/agents-page';
 import { DiscordPage } from '@/routes/preferences/discord-page';
 import { DrivingPage } from '@/routes/preferences/driving-page';
 import { GeneralPage } from '@/routes/preferences/general-page';
@@ -26,8 +27,8 @@ import { StyleEditorPage } from '@/routes/stream-control/styles/style-editor';
 import { StreamStyles } from '@/routes/stream-control/styles/styles';
 import { sections } from '@/sections';
 
-// Links under /api (sign in, log out) are server pages: preact-iso must let the browser navigate to them.
-export const CLIENT_ROUTES = /^\/(?!api(\/|$))/;
+// /mcp is the agents' endpoint. Links under /api (sign in, log out) are server pages: preact-iso must let the browser navigate to them.
+export const CLIENT_ROUTES = /^\/(?!(api|mcp)(\/|$))/;
 
 /** Sections with pages of their own; the others render NotFound inside the shell. */
 const BUILT = ['/race-control', '/stream-control', '/data-explorer', '/schedule'];
@@ -66,6 +67,7 @@ export function App() {
         <Route path="/preferences/streaming" component={StreamingPage} />
         <Route path="/preferences/driving" component={DrivingPage} />
         <Route path="/preferences/discord" component={DiscordPage} />
+        <Route path="/preferences/agents" component={AgentsPage} />
         <Route default component={NotFound} />
       </Router>
     </LocationProvider>

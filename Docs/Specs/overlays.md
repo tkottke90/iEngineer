@@ -257,9 +257,10 @@ hono-preact pages (unauthenticated, §10):
 ## 10. Security
 
 - **No editor auth.** The editor, upload endpoint and metric definition API are unauthenticated and LAN-only until RBAC lands (`Docs/plans/remove-editor-auth-design.md`). Do not expose the hub beyond a trusted network: overlay writers run template code on it.
-- **Overlay pages are operator-authored code** served from the hub's origin. CSP on `/o/*`:
+- **Overlay pages are users' code.** `sandbox allow-scripts` gives each page an opaque origin, so a script in it cannot use the sign-in of whoever opens it. Served files carry the same directive, since an SVG opened by itself runs scripts. CSP on `/o/*` pages:
 
   ```
+  sandbox allow-scripts;
   default-src 'self';
   script-src 'self' 'unsafe-inline';
   style-src 'self' 'unsafe-inline' https:;
@@ -270,7 +271,9 @@ hono-preact pages (unauthenticated, §10):
 
   The extra sources are configurable with `OVERLAY_CSP_EXTRA`. The `https:` style and font sources let overlays use web fonts (e.g. Google Fonts).
 
-- **Nunjucks** renders with autoescape, a plain-data context, and no globals but the two chart functions (`overlay-charts.md`), which only write an `<img>` tag. Templates cannot reach hub objects.
+- **Nunjucks** renders with autoescape, a plain-data context, and the chart functions (`overlay-charts.md`), which only write an `<img>` tag, as its only added globals.
+- **Nunjucks is not a sandbox**, and templates are users' text, so the server adds one (`apps/server/src/entities/overlays/sandbox.ts`). Members are an object's own, plus the built-in methods of strings, numbers and arrays; `constructor`, `prototype` and `__proto__` are never given. A name the compiler would paste into its JavaScript must be a plain identifier, else the template fails with `invalid name`.
+- **Rendering on the server is limited.** It runs in a child process with an empty environment (`render-process-host.ts`): 1 s, a 128 MB heap, a 5 MB page, and 50 renders running or waiting (10 of one template). A template past a limit fails like any render error, and the process is replaced. Up to 4 processes render at once (one fewer than the cores, at least 2), and one template renders in one of them at a time, so a slow template holds one process. A separate process, not a thread, because V8 aborts the whole process on one huge allocation (`"x".repeat(2e8).split("")`). The live page's re-renders in the browser are not limited.
 - **Upload validation:** paths are validated (no `..`, no leading `/`), and content types come from an allowlist.
 - **Known gap, out of scope:** the race-control dashboard and its camera action stay unauthenticated on the LAN. Putting them behind the same guard is a one-line follow-up once this lands.
 

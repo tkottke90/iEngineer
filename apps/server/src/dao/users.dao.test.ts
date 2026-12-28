@@ -18,6 +18,7 @@ const EXISTING_USER: User = {
   groups: [],
   chosenName: null,
   preferences: {},
+  lastWebUse: null,
   createdAt: new Date('2026-11-01T10:00:00.000Z'),
   updatedAt: new Date('2026-11-01T10:00:00.000Z'),
 };
@@ -35,6 +36,7 @@ const CREATED_USER: User = {
   groups: [],
   chosenName: null,
   preferences: {},
+  lastWebUse: null,
   createdAt: new Date('2026-12-12T09:30:00.000Z'),
   updatedAt: new Date('2026-12-12T09:30:00.000Z'),
 };

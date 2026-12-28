@@ -1,0 +1,562 @@
+[
+  {
+    "id": "table.mcp_tokens",
+    "label": "Create table \"mcp_tokens\"",
+    "summary": "Creates table \"mcp_tokens\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "mcp_tokens"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"mcp_tokens\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"mcp_tokens\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"mcp_tokens\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"mcp_tokens\"",
+        "sql": "CREATE TABLE \"public\".\"mcp_tokens\" (\n  \"created_at\" timestamptz(6) DEFAULT (now()) NOT NULL,\n  \"expires_at\" timestamptz(6) NOT NULL,\n  \"id\" SERIAL NOT NULL,\n  \"last_used_at\" timestamptz(6),\n  \"name\" text NOT NULL,\n  \"scopes\" text[] NOT NULL,\n  \"token_hash\" text NOT NULL,\n  \"user_id\" int4 NOT NULL,\n  CONSTRAINT \"mcp_tokens_pkey\" PRIMARY KEY (\"id\"),\n  CONSTRAINT \"mcp_tokens_scopes_elem_not_null_de6fcc8e\" CHECK (array_position(\"scopes\", NULL) IS NULL)\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"mcp_tokens\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"mcp_tokens\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"mcp_tokens\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.mcp_webhooks",
+    "label": "Create table \"mcp_webhooks\"",
+    "summary": "Creates table \"mcp_webhooks\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "mcp_webhooks"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"mcp_webhooks\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"mcp_webhooks\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"mcp_webhooks\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"mcp_webhooks\"",
+        "sql": "CREATE TABLE \"public\".\"mcp_webhooks\" (\n  \"created_at\" timestamptz(6) DEFAULT (now()) NOT NULL,\n  \"last_delivery_at\" timestamptz(6),\n  \"last_status\" text,\n  \"secret\" text NOT NULL,\n  \"token_id\" int4 NOT NULL,\n  \"types\" text[] NOT NULL,\n  \"url\" text NOT NULL,\n  CONSTRAINT \"mcp_webhooks_pkey\" PRIMARY KEY (\"token_id\"),\n  CONSTRAINT \"mcp_webhooks_types_elem_not_null_5125500c\" CHECK (array_position(\"types\", NULL) IS NULL)\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"mcp_webhooks\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"mcp_webhooks\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"mcp_webhooks\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.overlay_file_backups",
+    "label": "Create table \"overlay_file_backups\"",
+    "summary": "Creates table \"overlay_file_backups\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "overlay_file_backups"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"overlay_file_backups\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"overlay_file_backups\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"overlay_file_backups\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"overlay_file_backups\"",
+        "sql": "CREATE TABLE \"public\".\"overlay_file_backups\" (\n  \"content\" bytea,\n  \"created_at\" timestamptz(6) DEFAULT (now()) NOT NULL,\n  \"overlay_id\" int8 NOT NULL,\n  \"path\" text NOT NULL,\n  CONSTRAINT \"overlay_file_backups_pkey\" PRIMARY KEY (\"overlay_id\", \"path\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"overlay_file_backups\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"overlay_file_backups\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"overlay_file_backups\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.overlay_style_file_backups",
+    "label": "Create table \"overlay_style_file_backups\"",
+    "summary": "Creates table \"overlay_style_file_backups\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "overlay_style_file_backups"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"overlay_style_file_backups\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"overlay_style_file_backups\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"overlay_style_file_backups\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"overlay_style_file_backups\"",
+        "sql": "CREATE TABLE \"public\".\"overlay_style_file_backups\" (\n  \"content\" bytea,\n  \"created_at\" timestamptz(6) DEFAULT (now()) NOT NULL,\n  \"path\" text NOT NULL,\n  \"style_id\" int8 NOT NULL,\n  CONSTRAINT \"overlay_style_file_backups_pkey\" PRIMARY KEY (\"style_id\", \"path\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"overlay_style_file_backups\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"overlay_style_file_backups\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"overlay_style_file_backups\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "column.public.users.last_web_use",
+    "label": "Add column \"last_web_use\" to \"users\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "last_web_use",
+        "table": "users"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"last_web_use\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "users",
+          "last_web_use"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"last_web_use\" on \"users\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"last_web_use\"",
+        "sql": "ALTER TABLE \"public\".\"users\" ADD COLUMN \"last_web_use\" timestamptz(6)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"last_web_use\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "users",
+          "last_web_use"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"last_web_use\" on \"users\""
+        }
+      },
+      {
+        "description": "verify column \"last_web_use\" has type \"timestamp(6) with time zone\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "users",
+          "last_web_use",
+          "timestamp(6) with time zone"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.mcp_tokens.mcp_tokens_hash_key",
+    "label": "Add unique constraint on \"mcp_tokens\" (token_hash)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "mcp_tokens_hash_key",
+        "table": "mcp_tokens"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"mcp_tokens_hash_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "mcp_tokens_hash_key",
+          "public",
+          "\"public\".\"mcp_tokens\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"mcp_tokens_hash_key\" on \"mcp_tokens\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"mcp_tokens_hash_key\"",
+        "sql": "ALTER TABLE \"public\".\"mcp_tokens\" ADD CONSTRAINT \"mcp_tokens_hash_key\" UNIQUE (\"token_hash\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"mcp_tokens_hash_key\" exists on (token_hash)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "mcp_tokens_hash_key",
+          "public",
+          "\"public\".\"mcp_tokens\"",
+          "u",
+          "[\"token_hash\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.mcp_tokens.mcp_tokens_user_id_idx",
+    "label": "Create index \"mcp_tokens_user_id_idx\" on \"mcp_tokens\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "mcp_tokens_user_id_idx",
+        "table": "mcp_tokens"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"mcp_tokens_user_id_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"mcp_tokens_user_id_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"mcp_tokens_user_id_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"mcp_tokens_user_id_idx\"",
+        "sql": "CREATE INDEX \"mcp_tokens_user_id_idx\" ON \"public\".\"mcp_tokens\" (\"user_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"mcp_tokens_user_id_idx\" exists on \"mcp_tokens\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"mcp_tokens_user_id_idx\"",
+          "i",
+          "I",
+          "\"public\".\"mcp_tokens\"",
+          "btree",
+          "[\"user_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.mcp_tokens.mcp_tokens_user_id_fkey",
+    "label": "Add foreign key \"mcp_tokens_user_id_fkey\" on \"mcp_tokens\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "mcp_tokens_user_id_fkey",
+        "table": "mcp_tokens"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"mcp_tokens_user_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "mcp_tokens_user_id_fkey",
+          "public",
+          "\"public\".\"mcp_tokens\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"mcp_tokens_user_id_fkey\" on \"mcp_tokens\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"mcp_tokens_user_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"mcp_tokens\"\nADD CONSTRAINT \"mcp_tokens_user_id_fkey\"\nFOREIGN KEY (\"user_id\")\nREFERENCES \"public\".\"users\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"mcp_tokens_user_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "mcp_tokens_user_id_fkey",
+          "public",
+          "\"public\".\"mcp_tokens\"",
+          "f",
+          "[\"user_id\"]",
+          "\"public\".\"users\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.mcp_webhooks.mcp_webhooks_token_id_fkey",
+    "label": "Add foreign key \"mcp_webhooks_token_id_fkey\" on \"mcp_webhooks\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "mcp_webhooks_token_id_fkey",
+        "table": "mcp_webhooks"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"mcp_webhooks_token_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "mcp_webhooks_token_id_fkey",
+          "public",
+          "\"public\".\"mcp_webhooks\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"mcp_webhooks_token_id_fkey\" on \"mcp_webhooks\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"mcp_webhooks_token_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"mcp_webhooks\"\nADD CONSTRAINT \"mcp_webhooks_token_id_fkey\"\nFOREIGN KEY (\"token_id\")\nREFERENCES \"public\".\"mcp_tokens\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"mcp_webhooks_token_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "mcp_webhooks_token_id_fkey",
+          "public",
+          "\"public\".\"mcp_webhooks\"",
+          "f",
+          "[\"token_id\"]",
+          "\"public\".\"mcp_tokens\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.overlay_file_backups.overlay_file_backups_overlay_id_fkey",
+    "label": "Add foreign key \"overlay_file_backups_overlay_id_fkey\" on \"overlay_file_backups\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "overlay_file_backups_overlay_id_fkey",
+        "table": "overlay_file_backups"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"overlay_file_backups_overlay_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "overlay_file_backups_overlay_id_fkey",
+          "public",
+          "\"public\".\"overlay_file_backups\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"overlay_file_backups_overlay_id_fkey\" on \"overlay_file_backups\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"overlay_file_backups_overlay_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"overlay_file_backups\"\nADD CONSTRAINT \"overlay_file_backups_overlay_id_fkey\"\nFOREIGN KEY (\"overlay_id\")\nREFERENCES \"public\".\"overlays\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"overlay_file_backups_overlay_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "overlay_file_backups_overlay_id_fkey",
+          "public",
+          "\"public\".\"overlay_file_backups\"",
+          "f",
+          "[\"overlay_id\"]",
+          "\"public\".\"overlays\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.overlay_style_file_backups.overlay_style_file_backups_style_id_fkey",
+    "label": "Add foreign key \"overlay_style_file_backups_style_id_fkey\" on \"overlay_style_file_backups\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "overlay_style_file_backups_style_id_fkey",
+        "table": "overlay_style_file_backups"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"overlay_style_file_backups_style_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "overlay_style_file_backups_style_id_fkey",
+          "public",
+          "\"public\".\"overlay_style_file_backups\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"overlay_style_file_backups_style_id_fkey\" on \"overlay_style_file_backups\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"overlay_style_file_backups_style_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"overlay_style_file_backups\"\nADD CONSTRAINT \"overlay_style_file_backups_style_id_fkey\"\nFOREIGN KEY (\"style_id\")\nREFERENCES \"public\".\"overlay_styles\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"overlay_style_file_backups_style_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "overlay_style_file_backups_style_id_fkey",
+          "public",
+          "\"public\".\"overlay_style_file_backups\"",
+          "f",
+          "[\"style_id\"]",
+          "\"public\".\"overlay_styles\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  }
+]

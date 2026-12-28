@@ -184,6 +184,7 @@ model OverlayStyles {
   updatedAt         DateTime(precision: 6) @default(now()) @map("updated_at")
   ownerId           Int?                   @map("owner_id")
   overlayStyleFiles OverlayStyleFiles[]
+  fileBackups       OverlayStyleFileBackups[]
   overlays          Overlays[]
   viewers           OverlayStyleViewers[]
   owner             Users?                 @relation(fields: [ownerId], references: [id], onDelete: SetNull, map: "overlay_styles_owner_id_fkey")
@@ -207,6 +208,7 @@ model Overlays {
   styleId      BigInt?                @map("style_id")
   ownerId      Int?                   @map("owner_id")
   overlayFiles OverlayFiles[]
+  fileBackups  OverlayFileBackups[]
   viewers      OverlayViewers[]
   keys         OverlayKeys[]
   style        OverlayStyles?         @relation(fields: [styleId], references: [id], onDelete: Restrict, map: "overlays_style_id_fkey", index: false)
@@ -486,7 +488,11 @@ model Users {
   chosenName  String?                @map("chosen_name")
   // Only the preferences the user changed; read against the defaults in packages/types/src/preferences.ts.
   preferences Json(storage: jsonb)   @default(json`{}`)
+  // The last signed-in request from a browser, written at most hourly: agent tokens stop without it
+  // (Docs/Specs/mcp-server.md).
+  lastWebUse  DateTime(precision: 6)? @map("last_web_use")
 
+  mcpTokens           McpTokens[]
   overlays            Overlays[]
   overlayStyles       OverlayStyles[]
   overlayViewers      OverlayViewers[]
@@ -512,6 +518,37 @@ model Users {
   updatedAt   DateTime(precision: 6) @default(now()) @map("updated_at") @onUpdate(now())
 
   @@map("users")
+}
+
+// A user's token for their LLM agent (Docs/Specs/mcp-server.md). Only the SHA-256 of the value is kept.
+model McpTokens {
+  id         Int                     @id(map: "mcp_tokens_pkey") @default(autoincrement())
+  userId     Int                     @map("user_id")
+  name       String
+  tokenHash  String                  @unique(map: "mcp_tokens_hash_key") @map("token_hash")
+  scopes     String[]
+  createdAt  DateTime(precision: 6)  @default(now()) @map("created_at")
+  expiresAt  DateTime(precision: 6)  @map("expires_at")
+  lastUsedAt DateTime(precision: 6)? @map("last_used_at")
+  user       Users                   @relation(fields: [userId], references: [id], onDelete: Cascade, map: "mcp_tokens_user_id_fkey", index: false)
+  webhooks   McpWebhooks[]
+
+  @@index([userId], map: "mcp_tokens_user_id_idx")
+  @@map("mcp_tokens")
+}
+
+// Where a token's events are POSTed (Docs/Specs/mcp-server.md, Webhooks). One per token.
+model McpWebhooks {
+  tokenId        Int                     @id(map: "mcp_webhooks_pkey") @map("token_id")
+  url            String
+  secret         String
+  types          String[]
+  createdAt      DateTime(precision: 6)  @default(now()) @map("created_at")
+  lastDeliveryAt DateTime(precision: 6)? @map("last_delivery_at")
+  lastStatus     String?                 @map("last_status")
+  token          McpTokens               @relation(fields: [tokenId], references: [id], onDelete: Cascade, map: "mcp_webhooks_token_id_fkey", index: false)
+
+  @@map("mcp_webhooks")
 }
 
 // An endurance race schedule (Docs/Specs/schedule-core.md §1). Rules are null when off (their default value).
@@ -781,4 +818,28 @@ model ShotComputers {
   user           Users   @relation(fields: [userId], references: [id], onDelete: Cascade, map: "shot_computers_user_id_fkey", index: false)
 
   @@map("shot_computers")
+}
+
+// A file as a person last saved it, kept while an agent's changes to it stand (Docs/Specs/mcp-server.md, Saves and
+// restore). Null content: the agent created the file.
+model OverlayFileBackups {
+  overlayId BigInt                 @map("overlay_id")
+  path      String
+  content   Bytes?
+  createdAt DateTime(precision: 6) @default(now()) @map("created_at")
+  overlay   Overlays               @relation(fields: [overlayId], references: [id], onDelete: Cascade, map: "overlay_file_backups_overlay_id_fkey", index: "overlay_file_backups_pkey")
+
+  @@id([overlayId, path], map: "overlay_file_backups_pkey")
+  @@map("overlay_file_backups")
+}
+
+model OverlayStyleFileBackups {
+  styleId   BigInt                 @map("style_id")
+  path      String
+  content   Bytes?
+  createdAt DateTime(precision: 6) @default(now()) @map("created_at")
+  style     OverlayStyles          @relation(fields: [styleId], references: [id], onDelete: Cascade, map: "overlay_style_file_backups_style_id_fkey", index: "overlay_style_file_backups_pkey")
+
+  @@id([styleId, path], map: "overlay_style_file_backups_pkey")
+  @@map("overlay_style_file_backups")
 }

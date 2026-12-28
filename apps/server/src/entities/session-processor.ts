@@ -76,6 +76,7 @@ export class SessionProcessor {
   private prevStatus: Record<number, CarStatus> = {};
   private prevPosition: Record<number, number> = {};
   private prevFlags = 0;
+  private prevBlue: Record<number, boolean> = {};
 
   constructor(
     private readonly race: RaceState,
@@ -106,6 +107,7 @@ export class SessionProcessor {
     this.carStatus.reset();
     this.prevPosition = {};
     this.prevFlags = 0;
+    this.prevBlue = {};
   }
 
   /**
@@ -296,8 +298,15 @@ export class SessionProcessor {
     if (newPhase !== prevPhase) {
       await emit('session:phase_change', heroLap, null, { from: prevPhase, to: newPhase });
     }
-    if (flags & SessionFlags.caution && !(this.prevFlags & SessionFlags.caution))
+    // A full-course caution is the safety car.
+    const caution = Boolean(flags & SessionFlags.caution);
+    const wasCaution = Boolean(this.prevFlags & SessionFlags.caution);
+    if (caution && !wasCaution) {
       await emit('session:flag_yellow', heroLap, null, {});
+      await emit('session:safety_car_deployed', heroLap, null, {});
+    } else if (!caution && wasCaution) {
+      await emit('session:safety_car_cleared', heroLap, null, {});
+    }
     // Not the green bit: it can show after the caution bits have cleared, or not at all.
     if (prevPhase === 'Caution' && newPhase === 'Racing')
       await emit('session:flag_green', heroLap, null, {});
@@ -312,6 +321,22 @@ export class SessionProcessor {
       const analysis = this.cars.get(carIdx);
       if (analysis && field[carIdx])
         this.race.setCarState(carIdx, analysis.heroState(field[carIdx]));
+    }
+
+    // Blue flags, for each analysed car. A client that does not send per-car flags raises none.
+    for (const carIdx of analysed) {
+      const carFlags = frame.carIdxSessionFlags?.[carIdx];
+      if (carFlags === undefined) continue;
+      const blue = Boolean(carFlags & SessionFlags.blue);
+      if (blue !== (this.prevBlue[carIdx] ?? false)) {
+        await emit(
+          blue ? 'hero:blue_flag' : 'hero:blue_flag_cleared',
+          lapCompleted[carIdx] ?? null,
+          lapDistPcts[carIdx] ?? null,
+          { carIdx },
+        );
+      }
+      this.prevBlue[carIdx] = blue;
     }
 
     // Gaps / battles.

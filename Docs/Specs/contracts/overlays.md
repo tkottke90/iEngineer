@@ -49,7 +49,7 @@ Groups come from a snapshot written when the user signs in and refreshed by each
 - Deleting the overlay.
 - Leaving an OIDC group: takes effect at the user's next sign-in or request.
 
-**Headers.** Every `/o/` response carries `Access-Control-Allow-Origin: *`. Rendered pages and error pages carry the overlay CSP and `Referrer-Policy: no-referrer`, so external resources a template loads never receive the key; files, scripts and the feed carry neither. The CSP allows `'self'` plus inline scripts and styles, `https:` styles, fonts and images, and `data:` fonts and images. The `overlays.cspExtra` config value appends sources (`"connect-src https://api.example.com; img-src https://cdn.example.com"`).
+**Headers.** Every `/o/` response carries `Access-Control-Allow-Origin: *`. Rendered pages and error pages carry the overlay CSP and `Referrer-Policy: no-referrer`, so external resources a template loads never receive the key. Served files (and the editor's `raw/` route) carry `Content-Security-Policy: sandbox allow-scripts`; the feed and the runtime scripts carry neither. The CSP sandboxes the page (`sandbox allow-scripts`): it has an opaque origin, so its scripts have no cookies, `localStorage`, `sessionStorage` or IndexedDB, cannot open windows or submit forms, and cannot use the sign-in of whoever opens it. It allows `'self'` plus inline scripts and styles, `https:` styles, fonts and images, and `data:` fonts and images. The `overlays.cspExtra` config value appends sources (`"connect-src https://api.example.com; img-src https://cdn.example.com"`).
 
 **Errors.**
 
@@ -156,7 +156,7 @@ Overlays and styles are named by path, `<owner public id>/<slug>` (`Docs/Specs/o
 Each overlay and style has one owner and may be shared with users and OIDC groups as viewers (`Docs/Specs/overlay-ownership.md`). The caller's role comes from their user id and their token's current `groups`:
 
 - **Viewer** (the owner too): `GET /:owner/:slug`, `GET …/files`, `GET …/raw/<path>`, `POST …/preview`, `POST …/duplicate` (the copy belongs to the caller, with no viewers), `PUT …/url` and `POST …/url/reset` (the caller's own URL).
-- **Owner only**: `PATCH /:owner/:slug`, `DELETE /:owner/:slug`, the file `PUT`, `PATCH`, `DELETE` and upload, `PUT …/viewers`. A viewer gets `403 forbidden`; an upload is refused before it is parsed.
+- **Owner only**: `PATCH /:owner/:slug`, `DELETE /:owner/:slug`, the file `PUT`, `PATCH`, `DELETE` and upload, `PUT …/viewers`, `GET …/backups`, `POST …/restore`. A viewer gets `403 forbidden`; an upload is refused before it is parsed.
 - **No access**: `404 not_found`, the same answer as an unknown path. `GET /` lists only what the caller owns or views.
 - Every meta (`OverlayMeta`, `StyleMeta`) and list item carries `owner: { id, displayName } | null` and the caller's `access: 'owner' | 'viewer'`; the owner's meta also carries `viewers: { users: [{ id, displayName }], groups }`.
 - Attaching a style (`PATCH { stylePath }`) needs viewer access to it (else `400 invalid`, as for a missing style); keeping the attached one does not. The overlay editor's `styles` are the styles the caller can view, plus the attached one (`access: null` when the caller cannot view it). A style's `overlays` (preview targets) and a list item's `usedBy` hold only overlays the caller can see; a refused style delete names those and counts the rest.
@@ -185,6 +185,8 @@ Each overlay and style has one owner and may be shared with users and OIDC group
 | `GET /:owner/:slug/raw/<path>` |  | the saved file's bytes and content type (never a template), for the editor's own views |
 | `PUT /:owner/:slug/viewers` | `{ userIds: number[], groups: string[] }` | `200 OverlayMeta` with `viewers`; replaces the set. `400 invalid` for an unknown user, the owner's own id, or an added group the owner is not in (a group already shared may stay) |
 
+`GET /:owner/:slug/backups` answers `{ changes: [{ path, created, at }] }`, the files an agent changed (`mcp.md`). `POST /:owner/:slug/restore` takes `{ path? }` (one file, else all), puts back the version a person last saved, removes a file the agent created, and answers `{ restored: string[], files, changes }`; `404 not_found` when the named file has nothing to restore.
+
 `/api/v1/styles` has the same routes for styles (without `/url`, `/_data` and `/metrics`): `GET /` answers `{ styles: StyleListItem[] }`, `POST /` takes `{ slug, name }`, `GET /:owner/:slug` answers `{ meta, files, overlays: PreviewTarget[] }` (overlays using the style first, each with its `path`), `PATCH /:owner/:slug` takes `{ slug?, name? }`, `GET …/raw/<path>` serves a saved file, and `POST /:owner/:slug/preview` takes `{ overlay: <overlay path>, buffers, previewId? }` and renders the style's unsaved buffers on that overlay. Style files are CSS and assets only, and a style in use cannot be deleted (`409 in_use`).
 
 - **Saves.** `expectedEtag` is the last etag the editor saw; a mismatch is `409 conflict`. `null` means the file must not exist yet. `force: true` skips the check. Uploads overwrite without a check.
@@ -194,6 +196,10 @@ Each overlay and style has one owner and may be shared with users and OIDC group
 - **Users.** `GET /api/v1/users` (signed in) answers `{ users: [{ id, displayName }] }`, everyone who has signed in, by name: who an item can be shared with.
 - **Errors.** `{ message, details: { code } }`, with the status from the code: `invalid` 400, `forbidden` 403, `not_found` 404, `exists`, `conflict` and `in_use` 409, `limit` 413, `unavailable` 503 (storage not loaded yet). A body of the wrong type is `400 invalid` naming the field.
 - **Body size.** JSON bodies on these routes may be up to 10 MB.
+
+## What a template may reach
+
+A template reads the data it is given: an object's own keys, and the methods of strings, numbers and arrays. Inherited members (`constructor`, `__proto__`, `toString` on an object) are empty. Variable, macro, import and test names must be plain identifiers (`invalid name`). On the server a render has 1 s, a 128 MB heap and a 5 MB page; past that it is a render error.
 
 ## Template filters
 

@@ -109,6 +109,7 @@ function sessionFrame(p: Partial<SessionFrame> & { ts: number }): SessionFrame {
     carIdxOnPitRoad: [],
     carIdxTireCompound: [],
     carIdxFastRepairsUsed: [],
+    carIdxSessionFlags: [],
     ...p,
   };
 }
@@ -381,6 +382,28 @@ describe('SessionProcessor', () => {
       });
     });
 
+    it(`should publish the safety car coming out and going in with the caution ${TestTypes.ORCHESTRATION}`, async () => {
+      const at = (ts: number, sessionFlags: number) =>
+        proc.onSessionFrame(twoCars(), liveFrame({ ts, sessionFlags }));
+      await at(1, 0);
+      await at(2, SessionFlags.caution);
+      await at(3, SessionFlags.caution);
+      await at(4, 0);
+
+      expect(publishedTypes().filter((t) => t.startsWith('session:safety_car'))).to.deep.equal([
+        'session:safety_car_deployed',
+        'session:safety_car_cleared',
+      ]);
+    });
+
+    it(`should publish the blue flag of an analysed car only ${TestTypes.ORCHESTRATION}`, async () => {
+      const blue = SessionFlags.blue;
+      for (const carIdxSessionFlags of [[0, 0], [blue, 0], [blue, blue], [blue, blue], [0, 0], []])
+        await proc.onSessionFrame(twoCars({ carIdxSessionFlags }), null);
+
+      expect(publishedTypes()).to.deep.equal(['hero:blue_flag', 'hero:blue_flag_cleared']);
+    });
+
     it(`should publish hero:pit_entry when the player's car enters pit road ${TestTypes.ORCHESTRATION}`, async () => {
       await proc.onSessionFrame(twoCars(), null);
 
@@ -613,7 +636,11 @@ describe('SessionProcessor', () => {
         liveFrame({ ts: 1, sessionFlags: SessionFlags.caution }),
       );
 
-      expect(publishedTypes()).to.deep.equal(['session:phase_change', 'session:flag_yellow']);
+      expect(publishedTypes()).to.deep.equal([
+        'session:phase_change',
+        'session:flag_yellow',
+        'session:safety_car_deployed',
+      ]);
       expect(race.getSnapshot().session.sessionPhase).to.equal('Caution');
     });
 
@@ -627,7 +654,11 @@ describe('SessionProcessor', () => {
 
       await proc.onSessionFrame(twoCars(), liveFrame({ ts: 2, sessionFlags: SessionFlags.green }));
 
-      expect(publishedTypes()).to.deep.equal(['session:phase_change', 'session:flag_green']);
+      expect(publishedTypes()).to.deep.equal([
+        'session:phase_change',
+        'session:safety_car_cleared',
+        'session:flag_green',
+      ]);
     });
 
     it(`should not publish the green flag at the start of the race ${TestTypes.ORCHESTRATION}`, async () => {
