@@ -63,11 +63,11 @@ npm run sim -- --weekend
 
 One sub-session, `SessionNum` 0, 1 and 2, with a session event on each change:
 
-| Session  | States, in order                                            |
-| -------- | ----------------------------------------------------------- |
-| Practice | get in car → racing → checkered                             |
-| Qualify  | get in car → racing → checkered                             |
-| Race     | get in car → parade → racing → caution → racing → checkered |
+| Session  | States, in order                                                                            |
+| -------- | ------------------------------------------------------------------------------------------- |
+| Practice | get in car → racing → checkered                                                             |
+| Qualify  | get in car → racing → checkered                                                             |
+| Race     | get in car → parade → racing → caution → racing → black flag (our car) → racing → checkered |
 
 - **No frame carries the green or a start bit.** This stands for a server that missed the start, the reported failure.
 - Each state lasts `--state-s` real seconds (default 10), and the terminal prints the session, the state and the
