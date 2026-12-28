@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'97c76512c8eb8fa0e51671fbb792d0db7589e64661d9f72e9742f115fac20610'>;
+  StorageHashBase<'b33317876444609ea5ae47df15b57238e145713ad812cb4037d8a064c8f75cc6'>;
 export type ExecutionHash =
   ExecutionHashBase<'18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d'>;
 export type ProfileHash =
@@ -422,6 +422,7 @@ export namespace Models {
   export type public_FuelSettings = {
     carName: FieldOutputTypes['public']['FuelSettings']['carName'];
     fuelPerLap: FieldOutputTypes['public']['FuelSettings']['fuelPerLap'];
+    lapTime: FieldOutputTypes['public']['FuelSettings']['lapTime'];
     stopFill: FieldOutputTypes['public']['FuelSettings']['stopFill'];
     trackName: FieldOutputTypes['public']['FuelSettings']['trackName'];
     updatedAt: FieldOutputTypes['public']['FuelSettings']['updatedAt'];
@@ -1684,6 +1685,12 @@ type ContractBase = Omit<
                   readonly many: false;
                 };
                 readonly fuel_per_lap: {
+                  readonly dataType: 'pg/float8';
+                  readonly codecId: 'pg/float8@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly lap_time: {
                   readonly dataType: 'pg/float8';
                   readonly codecId: 'pg/float8@1';
                   readonly nullable: true;
@@ -5329,6 +5336,10 @@ type ContractBase = Omit<
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
               };
+              readonly lapTime: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
+              };
               readonly stopFill: {
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
@@ -5357,6 +5368,7 @@ type ContractBase = Omit<
               readonly fields: {
                 readonly carName: { readonly column: 'car_name' };
                 readonly fuelPerLap: { readonly column: 'fuel_per_lap' };
+                readonly lapTime: { readonly column: 'lap_time' };
                 readonly stopFill: { readonly column: 'stop_fill' };
                 readonly trackName: { readonly column: 'track_name' };
                 readonly updatedAt: { readonly column: 'updated_at' };

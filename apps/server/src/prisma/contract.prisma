@@ -321,6 +321,8 @@ model FuelSettings {
   trackName  String                 @map("track_name")
   fuelPerLap Float?                 @map("fuel_per_lap")
   stopFill   Float?                 @map("stop_fill")
+  /// Seconds; stands in for pace until clean laps are seen (Docs/Specs/pit-plan-next-stop.md).
+  lapTime    Float?                 @map("lap_time")
   updatedAt  DateTime(precision: 6) @default(now()) @map("updated_at")
   updatedBy  String?                @map("updated_by")
 

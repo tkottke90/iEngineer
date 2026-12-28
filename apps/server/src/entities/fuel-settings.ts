@@ -32,6 +32,12 @@ export type FuelSettingsListener = (
   settings: FuelSettings,
 ) => void;
 
+const toSettings = (row: FuelSettings): FuelSettings => ({
+  fuelPerLap: row.fuelPerLap,
+  stopFill: row.stopFill,
+  ...(row.lapTime === null || row.lapTime === undefined ? {} : { lapTime: row.lapTime }),
+});
+
 const keyOf = (carName: string, trackName: string) => `${carName}\u0000${trackName}`;
 
 /**
@@ -61,7 +67,7 @@ export class FuelSettingsStore {
         this.#cache.delete(keyOf(carName, trackName));
         return null;
       }
-      const settings = { fuelPerLap: row.fuelPerLap, stopFill: row.stopFill };
+      const settings = toSettings(row);
       this.#cache.set(keyOf(carName, trackName), settings);
       return settings;
     } catch (error) {
@@ -87,7 +93,7 @@ export class FuelSettingsStore {
     let saved: FuelSettings;
     try {
       const row = await this.dao.upsert(carName, trackName, values, updatedBy);
-      saved = { fuelPerLap: row.fuelPerLap, stopFill: row.stopFill };
+      saved = toSettings(row);
     } catch (error) {
       // A missing table or column: the server started while PostgreSQL was down, so the migration gate could not run.
       if (isSchemaNotReady(error)) {

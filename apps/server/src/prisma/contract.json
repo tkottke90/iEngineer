@@ -1241,6 +1241,13 @@
                   "kind": "scalar"
                 }
               },
+              "lapTime": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/float8@1",
+                  "kind": "scalar"
+                }
+              },
               "stopFill": {
                 "nullable": true,
                 "type": {
@@ -1281,6 +1288,9 @@
                 },
                 "fuelPerLap": {
                   "column": "fuel_per_lap"
+                },
+                "lapTime": {
+                  "column": "lap_time"
                 },
                 "stopFill": {
                   "column": "stop_fill"
@@ -6310,6 +6320,11 @@
                   "dataType": "pg/float8",
                   "nullable": true
                 },
+                "lap_time": {
+                  "codecId": "pg/float8@1",
+                  "dataType": "pg/float8",
+                  "nullable": true
+                },
                 "stop_fill": {
                   "codecId": "pg/float8@1",
                   "dataType": "pg/float8",
@@ -9686,7 +9701,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "97c76512c8eb8fa0e51671fbb792d0db7589e64661d9f72e9742f115fac20610"
+    "storageHash": "b33317876444609ea5ae47df15b57238e145713ad812cb4037d8a064c8f75cc6"
   },
   "execution": {
     "executionHash": "18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d",

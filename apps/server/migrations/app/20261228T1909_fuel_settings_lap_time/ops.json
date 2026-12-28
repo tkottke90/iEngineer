@@ -1,0 +1,62 @@
+[
+  {
+    "id": "column.public.fuel_settings.lap_time",
+    "label": "Add column \"lap_time\" to \"fuel_settings\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "lap_time",
+        "table": "fuel_settings"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"lap_time\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "fuel_settings",
+          "lap_time"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"lap_time\" on \"fuel_settings\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"lap_time\"",
+        "sql": "ALTER TABLE \"public\".\"fuel_settings\" ADD COLUMN \"lap_time\" float8"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"lap_time\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "fuel_settings",
+          "lap_time"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"lap_time\" on \"fuel_settings\""
+        }
+      },
+      {
+        "description": "verify column \"lap_time\" has type \"double precision\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "fuel_settings",
+          "lap_time",
+          "double precision"
+        ]
+      }
+    ]
+  }
+]

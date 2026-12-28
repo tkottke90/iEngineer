@@ -103,6 +103,8 @@ export interface FuelSettings {
   fuelPerLap: number | null;
   /** Litres a stop leaves in the tank; null means a full tank. */
   stopFill: number | null;
+  /** Lap time in seconds; stands in until clean laps are seen. */
+  lapTime?: number | null;
 }
 
 /** `GET/PUT /api/v1/fuel-settings/current`: the current session's car and track, and their setting. */
