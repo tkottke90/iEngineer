@@ -1,6 +1,5 @@
 import type {
   EarlierSessionLaps,
-  LapRecord,
   LiveScope,
   SessionLap,
   StrategySnapshot,
@@ -9,7 +8,6 @@ import { useComputed, type ReadonlySignal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
 import type { LapHistoryModel } from '@/models/lap-history.model';
 import { cn } from '@/utilities/cn';
-import { useStableComputed } from '@/utilities/signals';
 import { formatLapTime, UNKNOWN } from './driver-view.utils';
 import {
   countedLabel,
@@ -28,19 +26,12 @@ interface LapHistoryProps {
   scope: ReadonlySignal<LiveScope | null>;
 }
 
-const NO_LAPS: LapRecord[] = [];
-
 /** Our car's laps by stint, newest first (Docs/Specs/race-control-lap-history.md §3). */
 export function LapHistory({ model, strategy, scope }: LapHistoryProps) {
-  // The push carries the last 20 laps several times a second; they change once a lap, so keep the same array until then.
-  const live = useStableComputed(() => {
-    const s = strategy.value;
-    return s && s.sessionKey === scope.value?.sessionKey ? s.laps : NO_LAPS;
-  });
   const groups = useComputed(() => {
     if (model.status.value === 'not-yours') return [];
     const fetched = model.fetched.value;
-    return groupByStint(fetched?.stints ?? [], mergeLaps(fetched?.laps ?? [], live.value));
+    return groupByStint(fetched?.stints ?? [], mergeLaps(fetched?.laps ?? [], model.live.value));
   });
   const hasCar = useComputed(() => scope.value !== null && scope.value.carIdx !== null);
 

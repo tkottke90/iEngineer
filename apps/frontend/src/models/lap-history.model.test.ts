@@ -1,4 +1,4 @@
-import type { LiveScope, SessionLaps } from '@iracing-engineer/types';
+import type { LapRecord, LiveScope, SessionLaps, StrategySnapshot } from '@iracing-engineer/types';
 import { signal, type Signal } from '@preact/signals';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { ApiError, UnauthorizedError } from '@/services/api';
@@ -34,13 +34,21 @@ describe('LapHistoryModel', () => {
   let scope: Signal<LiveScope | null>;
   let connection: Signal<SocketStatus>;
   let heroStint: Signal<number | null>;
+  let strategy: Signal<StrategySnapshot | null>;
   let fetchLaps: Mock;
   let fetchEarlier: Mock;
   let model: LapHistoryModel;
   let stop: () => void;
 
   const begin = () => {
-    model = new LapHistoryModel({ scope, connection, heroStint, fetchLaps, fetchEarlier });
+    model = new LapHistoryModel({
+      scope,
+      connection,
+      heroStint,
+      strategy,
+      fetchLaps,
+      fetchEarlier,
+    });
     stop = model.start();
   };
 
@@ -49,6 +57,7 @@ describe('LapHistoryModel', () => {
     scope = signal<LiveScope | null>(SEBRING);
     connection = signal<SocketStatus>('connecting');
     heroStint = signal<number | null>(1);
+    strategy = signal<StrategySnapshot | null>(null);
     fetchLaps = vi.fn().mockResolvedValue(laps());
     fetchEarlier = vi.fn().mockResolvedValue({ sessions: [], pending: false });
   });
@@ -56,6 +65,51 @@ describe('LapHistoryModel', () => {
   afterEach(() => {
     stop?.();
     vi.useRealTimers();
+  });
+
+  /** A push as the server sends it: the newest 20 laps up to `last`. */
+  const push = (last: number, sessionKey = SEBRING.sessionKey) =>
+    ({
+      sessionKey,
+      laps: Array.from(
+        { length: Math.min(last, 20) },
+        (_, i) => ({ lap: last - i, lapTime: 100 }) as LapRecord,
+      ).reverse(),
+    }) as StrategySnapshot;
+  const liveLaps = () => model.live.value.map((l) => l.lap).sort((a, b) => a - b);
+  const through = (last: number) => Array.from({ length: last }, (_, i) => i + 1);
+
+  it('keeps laps that have rolled off the push, with the tab hidden', () => {
+    begin();
+    for (let lap = 1; lap <= 35; lap++) strategy.value = push(lap);
+
+    expect(liveLaps()).toEqual(through(35));
+  });
+
+  it('does not notify for a push that repeats its laps', () => {
+    begin();
+    strategy.value = push(3);
+    const kept = model.live.value;
+    strategy.value = push(3);
+
+    expect(model.live.value).toBe(kept);
+  });
+
+  it("drops the collected laps for another car, and the previous car's push still held", () => {
+    begin();
+    strategy.value = push(5);
+    scope.value = { ...SEBRING, carIdx: 7 };
+    expect(liveLaps()).toEqual([]);
+
+    strategy.value = push(2);
+    expect(liveLaps()).toEqual([1, 2]);
+  });
+
+  it('collects nothing from a push for another session', () => {
+    begin();
+    strategy.value = push(5, '90000002:0');
+
+    expect(liveLaps()).toEqual([]);
   });
 
   it('reads earlier sessions when the tab is first shown, not again for a new stint', async () => {

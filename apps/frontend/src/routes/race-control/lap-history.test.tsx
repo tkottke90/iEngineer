@@ -95,6 +95,7 @@ describe('LapHistory', () => {
       scope,
       connection: signal('open'),
       heroStint: signal(null),
+      strategy,
       fetchLaps: opts.fetchLaps ?? (() => Promise.resolve(SESSION)),
       fetchEarlier: opts.fetchEarlier ?? (() => Promise.resolve({ sessions: [], pending: false })),
     });
