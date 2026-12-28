@@ -12,14 +12,14 @@ The spotter reads the plate at a glance. A gap of more than a lap is shown in la
 ```
 BEHIND
 ▼ #13 Devin Sandoz                      −01 Lap
-L05 01:41.2 · 00.4 s/lap faster than us
+L05 01:41.2 · 0.4 s/lap faster than us
 Steady
 ```
 
 - **Gap:** once the cars are a whole lap or more apart by track position (`lapCompleted + lapDistPct`, as Standings does): `+01 Lap` / `−02 Laps` (whole laps, rounded down). Otherwise seconds, as today.
 - **Pace line:** their average, then the difference from ours: `faster than us` or `slower than us`, `same as us` within 0.05 s. Toned as the live trend is (a threat behind is red, a gain ahead is lime).
-- **Live trend line:** same wording and rules, numbers padded (`Catching 00.2 s/lap · ~07 laps`, `<01 lap`).
-- **Padding:** every number on this plate has at least two digits before any decimal point: gap (`+01.4s`), laps, lap count, lap time (`01:41.2`), difference and trend. Car numbers are identifiers and stay as they are (`#7` and `#07` can be different cars). The Driver view's Gaps plate is not padded.
+- **Live trend line:** same wording and rules, numbers padded (`Catching 0.2 s/lap · ~07 laps`, `<01 lap`).
+- **Padding:** every number on this plate has at least two digits before any decimal point: gap (`+01.4s`), laps, lap count, lap time (`01:41.2`), lap counts to contact. The `s/lap` values (pace difference and trend rate) are not padded. Car numbers are identifiers and stay as they are (`#7` and `#07` can be different cars). The Driver view's Gaps plate is not padded.
 
 ## Non-goals
 

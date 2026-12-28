@@ -29,8 +29,8 @@ Test (`car-tracker` suite): frames in, `field[carIdx].paceAvg` out.
 
 - `battle.utils.ts`:
   - `gapLabel(side, hero, car, gapSeconds)`: whole laps = `floor(|progress difference|)`; 1 or more gives `+01 Lap` / `−02 Laps`, else `+01.4s` / `−00.6s`.
-  - `pace(side, hero, car)`: `{ text, tone }`. `L05 01:41.2 · 00.4 s/lap faster than us` (`L<paceLaps>`, padded), `same as us` within 0.05, no difference if ours is null, `L05 —` if theirs is null. Behind and faster: bad. Ahead and slower: good. Else muted.
-- A padding helper (at least two integer digits) used by both, and by the plate's trend line: `trend` takes a `padded` flag so the Driver view's output is unchanged. Car numbers are not padded.
+  - `pace(side, hero, car)`: `{ text, tone }`. `L05 01:41.2 · 0.4 s/lap faster than us` (`L<paceLaps>`, padded), `same as us` within 0.05, no difference if ours is null, `L05 —` if theirs is null. Behind and faster: bad. Ahead and slower: good. Else muted.
+- A padding helper (at least two integer digits, never on `s/lap` values) used by both, and by the plate's trend line: `trend` takes a `padded` flag so the Driver view's output is unchanged. Car numbers are not padded.
 - `spotter-view.tsx` `BattleSide`: use `gapLabel`; add the pace line between the driver row and the trend line.
 
 Tests: `battle.utils.test.ts` for both helpers; `spotter-view.test.tsx` for the plate.
