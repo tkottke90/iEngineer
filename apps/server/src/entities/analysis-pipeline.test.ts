@@ -1326,4 +1326,75 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
       expect(of('session_start')).to.have.length(1);
     });
   });
+
+  describe('the next stop of a car whose driver sends no car data', () => {
+    /** Ten-second laps: stints of 6 laps (the second ends at lap 13), each stop 60 s on pit road. */
+    async function raceTwoStints(p: AnalysisPipeline & Fed) {
+      await p.sessionEvent(sessionEvent());
+      await p.live(wire({ _ts: 1000, SessionTime: 1, SessionNum: 0, PlayerCarIdx: 0 }));
+      let ts = 1000;
+      const at = async (lap: number, pit: boolean, seconds: number) => {
+        ts += seconds * 1000;
+        clock.tick(seconds * 1000);
+        await p.session(
+          wire({
+            _ts: ts,
+            SessionTime: ts / 1000,
+            SessionLapsRemain: 100 - lap,
+            CarIdxLapCompleted: [lap],
+            CarIdxPosition: [1],
+            CarIdxOnPitRoad: [pit],
+          }),
+        );
+      };
+      for (let lap = 0; lap <= 18; lap++) {
+        await at(lap, false, 10);
+        if (lap === 6 || lap === 13) {
+          await at(lap, true, 2);
+          await at(lap, true, 60);
+          await at(lap, false, 2);
+        }
+      }
+    }
+    const nextStopOf = (p: AnalysisPipeline) => p.analysisOf(0)!.strategy.snapshot().pit.nextStop!;
+
+    it(`should predict it from the stints it watched ${TestTypes.ORCHESTRATION}`, async () => {
+      await raceTwoStints(pipeline);
+      expect(nextStopOf(pipeline)).to.include({
+        stintSource: 'seen',
+        fromLap: 13,
+        currentLap: 18,
+        basis: 'stint',
+      });
+      expect(nextStopOf(pipeline).pitLap).to.be.within(19, 20);
+    });
+
+    it(`should pick the stints up from the database after a restart ${TestTypes.ORCHESTRATION}`, async () => {
+      const stopHistory = stub().resolves({
+        stints: [
+          { stintNo: 1, startLap: 0, endLap: 6, closedReason: 'pit_entry' },
+          { stintNo: 2, startLap: 6, endLap: 13, closedReason: 'pit_entry' },
+        ],
+        stopDurations: new Map(),
+        marks: new Map(),
+        earlier: { fuelPerLap: null, lapTime: null },
+      });
+      // The seed keeps new stints numbered after the stored ones, so neither overwrites the other.
+      const stintSeed = stub().resolves(new Map([[0, 2]]));
+      const restarted = build(checkpoints, { stopHistory, stintSeed });
+      await restarted.sessionEvent(sessionEvent());
+      await restarted.live(wire({ _ts: 1000, SessionTime: 1, SessionNum: 0, PlayerCarIdx: 0 }));
+      await restarted.session(
+        wire({ _ts: 2000, CarIdxLapCompleted: [15], CarIdxOnPitRoad: [false] }),
+      );
+      assert.calledWith(stopHistory, '4242:0', 0);
+      expect(nextStopOf(restarted)).to.include({ stintSource: 'seen', fromLap: 13 });
+    });
+
+    it(`should carry on from memory when the database is down ${TestTypes.ORCHESTRATION}`, async () => {
+      const down = build(checkpoints, { stopHistory: stub().rejects(new Error('down')) });
+      await raceTwoStints(down);
+      expect(nextStopOf(down)).to.include({ stintSource: 'seen', fromLap: 13 });
+    });
+  });
 });
