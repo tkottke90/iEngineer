@@ -48,7 +48,7 @@ export function referenceLapTime(car: CarState): number | null {
 const inWorld = (car: CarState) => car.status !== 'out';
 /** On track somewhere: in the world and not being towed (a towed car's lap position is where it was, not where it is). */
 const onTrack = (car: CarState) => inWorld(car) && car.status !== 'towing';
-const progress = (car: CarState) => car.lapCompleted + car.lapDistPct;
+export const progress = (car: CarState) => car.lapCompleted + car.lapDistPct;
 
 /** On-track distance from `from` to `car` in laps, wrapped into (−0.5, 0.5]: positive is ahead. */
 export function trackOffset(
