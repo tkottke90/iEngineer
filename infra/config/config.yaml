@@ -46,6 +46,13 @@ discord:
   # api.publicUrl, the address Discord reaches the server at.
   # secretKey: ${DISCORD_SECRET_KEY}
 
+# AI agents connected with a token (Preferences, Agents).
+# mcp:
+#   # Hosts an agent's event webhook may reach though they are on your own network, as name or name:port. Plain http is
+#   # allowed to these only. Public HTTPS addresses need no entry.
+#   webhookAllowedHosts:
+#     - agent.local:8080
+
 redis:
   # Overridden by REDIS_URL, which the compose file sets for the server's own Redis user.
   url: redis://redis:6379

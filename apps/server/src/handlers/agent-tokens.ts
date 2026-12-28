@@ -48,7 +48,12 @@ export function createAgentTokensRouter({ requireUser }: AgentTokensRouterDeps):
   const tokensOf = (app: Application) => new AgentTokens(app.dao.mcpTokens, app.dao.users);
 
   router.get('/', async (req, res) => {
-    const body: AgentTokenList = { tokens: await tokensOf(req.app).list(req.user!.id) };
+    const tokens = await tokensOf(req.app).list(req.user!.id);
+    const body: AgentTokenList = {
+      tokens: await Promise.all(
+        tokens.map(async (t) => ({ ...t, webhook: await req.app.agentWebhooks.get(t.id) })),
+      ),
+    };
     res.json(body);
   });
 
@@ -61,6 +66,17 @@ export function createAgentTokensRouter({ requireUser }: AgentTokensRouterDeps):
   router.delete('/:id', ZodParamValidator(TokenParams), async (req, res) => {
     if (!(await tokensOf(req.app).revoke(req.user!.id, Number(req.params.id))))
       throw new HTTPError('No such token', 404);
+    // The webhook's row goes with the token; this ends a wait and drops what is queued at once.
+    req.app.agentEvents.release(Number(req.params.id));
+    req.app.agentWebhooks.forget(Number(req.params.id));
+    res.status(204).end();
+  });
+
+  router.delete('/:id/webhook', ZodParamValidator(TokenParams), async (req, res) => {
+    const id = Number(req.params.id);
+    const own = (await tokensOf(req.app).list(req.user!.id)).some((t) => t.id === id);
+    if (!own || !(await req.app.agentWebhooks.remove(id)))
+      throw new HTTPError('No such webhook', 404);
     res.status(204).end();
   });
 

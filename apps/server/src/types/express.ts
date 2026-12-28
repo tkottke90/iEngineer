@@ -68,6 +68,8 @@ declare module 'express-serve-static-core' {
     scheduleOffPlan: import('../entities/schedules/off-plan-watcher.js').ScheduleOffPlan;
     /** Each live socket's view of the live session (Docs/Specs/live-views.md). */
     liveViewers: import('../entities/live-viewers.js').LiveViewers;
+    agentEvents: import('../mcp/events.js').AgentEventLog;
+    agentWebhooks: import('../mcp/webhooks.js').AgentWebhooks;
     /** Users' Discord bots and the features on them (Docs/Specs/discord-core.md); null while Discord is off. */
     discord: {
       bots: import('../entities/discord/bots.js').DiscordBots;

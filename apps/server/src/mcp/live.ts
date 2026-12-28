@@ -107,14 +107,18 @@ export function liveSections(
   };
 }
 
+/** The view a user's dashboard shows; null without one. */
+export function liveViewOf(app: Application, userId: number) {
+  return app.liveViewers.viewFor(app.overlays.store.callerOf(userId) ?? { id: userId, groups: [] });
+}
+
 /**
  * The user's live view, the one their dashboard shows (a Live schedule's car, else their own), with their metrics; null
  * without one. Never sample data.
  */
 export function createLiveReader(app: Application): (userId: number) => Promise<LiveRead | null> {
   return async (userId) => {
-    const user = app.overlays.store.callerOf(userId) ?? { id: userId, groups: [] };
-    const view = await app.liveViewers.viewFor(user);
+    const view = await liveViewOf(app, userId);
     const session = view && app.sessions.get(view.sessionKey);
     if (!view || !session) return null;
     const context = app.overlays.feedFor(view, userId, userId).current().context;

@@ -38,6 +38,10 @@ export class McpTokensDao {
     return (await this.db.orm.public.McpTokens.where({ id, userId }).delete()) !== null;
   }
 
+  findById(id: number): Promise<McpTokenRow | null> {
+    return this.db.orm.public.McpTokens.first({ id });
+  }
+
   findByHash(tokenHash: string): Promise<McpTokenRow | null> {
     return this.db.orm.public.McpTokens.first({ tokenHash });
   }

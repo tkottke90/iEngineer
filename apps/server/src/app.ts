@@ -12,6 +12,7 @@ import { isAuthConfigured, setupAuth } from './entities/auth-strategies.js';
 import { AgentTokens } from './entities/mcp/tokens.js';
 import { createLiveReader } from './mcp/live.js';
 import { createMcpRouter } from './mcp/router.js';
+import { setupAgents } from './mcp/setup.js';
 import { setupDatabase } from './database.js';
 import { setupDao } from './dao/index.js';
 import { setupRedis } from './redis.js';
@@ -73,6 +74,7 @@ export async function createApp() {
   setupExplore(app);
   setupRetention(app);
   setupOverlays(app);
+  setupAgents(app);
   // A saved metric reaches its owner's overlays at once (Docs/Specs/metric-builder.md §5).
   app.metrics.onChange((ownerId) => app.overlays.metricsChanged(ownerId));
   setupCamera(app);
@@ -102,6 +104,8 @@ export async function createApp() {
       renderer: app.overlays.renderer,
       metricsList: (ownerId) => app.overlays.metricsList(ownerId),
       live: createLiveReader(app),
+      events: app.agentEvents,
+      webhooks: app.agentWebhooks,
       publicUrl: () => publicUrlOf(app.config),
       logger: app.logger.createChildLogger('mcp'),
     }),
@@ -148,6 +152,7 @@ export async function createApp() {
       void app.metrics.seed();
       app.rollup.start();
       void app.overlays.start();
+      app.agentWebhooks.start();
 
       app.persistence.start({
         sources: () =>
@@ -212,6 +217,8 @@ export async function createApp() {
       app.scheduleLinks.stop();
       app.scheduleOffPlan.stop();
       app.liveViewers.stop();
+      app.agentEvents.stop();
+      app.agentWebhooks.stop();
       app.sessions.stop();
       stopRaceEventsFeed();
       app.dashboard.stop();

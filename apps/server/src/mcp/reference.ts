@@ -5,6 +5,7 @@ import {
   CHART_NOTES,
   CONCEPTS,
   DIMENSION_DOCS,
+  AGENT_EVENT_TYPES,
   EXPLORE_SOURCE_DOCS,
   LIVE_STRATEGY_FIELDS,
   overlayFieldGroups,
@@ -23,7 +24,7 @@ export const TOPIC_SUMMARIES: Record<ReferenceTopic, string> = {
   concepts: 'The rules behind the numbers: no data vs 0, car data, stints and more',
   explorer: 'The sources and fields behind metrics',
   authoring: 'How to write an overlay: template syntax, filters, charts, the page script API',
-  live: 'What get_live answers, and the pit strategy values',
+  live: 'What get_live answers, the pit strategy values, events and webhooks',
 };
 
 /** `authoring` only makes sense to a token that can see overlays, `live` to one that can read the session. */
@@ -117,6 +118,16 @@ function live(): string {
     'Every answer has `meta`: `ageMs` since the last data and `stale` when it is old. No data is null, never 0.',
     '## Strategy values',
     LIVE_STRATEGY_FIELDS.map((f) => `- \`${f.path}\`: ${f.description}.`).join('\n'),
+    '## Events',
+    'Each has `type`, `lap`, `sessionTime`, `carNumber`, `driver` and a `message`. `hero:*` is about your car. ' +
+      'Without `types` you get `session:*` and `hero:*`.',
+    AGENT_EVENT_TYPES.map((type) => `- \`${type}\``).join('\n'),
+    '## Webhooks',
+    '`set_event_webhook` has the server POST each event as JSON, with `id` and `sessionKey`, plus `session:started` ' +
+      'and `session:ended`. A restart of the server can send `session:started` again. Check every request: ' +
+      '`x-iengineer-signature` is `sha256=` and the hex HMAC-SHA256, keyed with your secret, of ' +
+      '`<x-iengineer-timestamp>.<body>`. Refuse an old timestamp. Answer 2xx within 5 seconds; a failed delivery is ' +
+      'tried twice more.',
   ].join('\n\n');
 }
 

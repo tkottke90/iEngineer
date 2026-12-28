@@ -59,4 +59,34 @@ describe('agent tokens router', () => {
     expect(result.status).to.equal(404);
     assert.calledOnceWithExactly(remove, 7, 3);
   });
+
+  it(`should end a revoked token's wait and drop its queued events ${TestTypes.ORCHESTRATION}`, async () => {
+    const release = stub();
+    const forget = stub();
+
+    const result = await callRouter(
+      router(signedIn),
+      {
+        ...daos({ delete: stub().resolves(true) }),
+        agentEvents: { release },
+        agentWebhooks: { forget },
+      },
+      'DELETE',
+      '/3',
+    );
+
+    expect(result.status).to.equal(204);
+    assert.calledOnceWithExactly(release, 3);
+    assert.calledOnceWithExactly(forget, 3);
+  });
+
+  it(`should remove only the caller's own webhook ${TestTypes.ORCHESTRATION}`, async () => {
+    const remove = stub().resolves(true);
+    const app = { ...daos({ listByUser: stub().resolves([]) }), agentWebhooks: { remove } };
+
+    const result = await callRouter(router(signedIn), app, 'DELETE', '/3/webhook');
+
+    expect(result.status).to.equal(404);
+    assert.notCalled(remove);
+  });
 });

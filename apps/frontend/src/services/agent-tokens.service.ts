@@ -20,10 +20,15 @@ export function revokeAgentToken(id: number, send: Requester = request): Promise
   return send('DELETE', `${BASE}/${id}`);
 }
 
+export function removeAgentWebhook(id: number, send: Requester = request): Promise<void> {
+  return send('DELETE', `${BASE}/${id}/webhook`);
+}
+
 export const agentTokensApi = {
   list: listAgentTokens,
   create: createAgentToken,
   revoke: revokeAgentToken,
+  removeWebhook: removeAgentWebhook,
 };
 
 export type AgentTokensApi = typeof agentTokensApi;

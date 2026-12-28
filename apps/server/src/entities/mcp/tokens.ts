@@ -7,6 +7,7 @@ import {
   type AgentToken,
   type AgentTokenCreated,
   type AgentTokenRequest,
+  type AgentWebhook,
 } from '@iracing-engineer/types';
 import type { McpTokenRow, McpTokensDao } from '../../dao/mcp-tokens.dao.js';
 import type { UserDao } from '../../dao/users.dao.js';
@@ -25,7 +26,7 @@ export interface AgentCaller {
   scopes: AgentScope[];
 }
 
-export function toAgentToken(row: McpTokenRow): AgentToken {
+export function toAgentToken(row: McpTokenRow, webhook: AgentWebhook | null = null): AgentToken {
   return {
     id: row.id,
     name: row.name,
@@ -33,6 +34,7 @@ export function toAgentToken(row: McpTokenRow): AgentToken {
     createdAt: row.createdAt.toISOString(),
     expiresAt: row.expiresAt.toISOString(),
     lastUsedAt: row.lastUsedAt?.toISOString() ?? null,
+    webhook,
   };
 }
 
@@ -45,7 +47,7 @@ export class AgentTokens {
   ) {}
 
   async list(userId: number): Promise<AgentToken[]> {
-    return (await this.tokens.listByUser(userId)).map(toAgentToken);
+    return (await this.tokens.listByUser(userId)).map((row) => toAgentToken(row));
   }
 
   /** `limit` when the user already holds the most they may; expired tokens count until revoked. */
@@ -65,18 +67,27 @@ export class AgentTokens {
     return this.tokens.delete(userId, id);
   }
 
-  /** Null for a token that is unknown, revoked or expired, or whose user has not used the web app lately. */
-  async verify(value: string): Promise<AgentCaller | null> {
-    if (!TOKEN_RE.test(value)) return null;
-    const row = await this.tokens.findByHash(hashToken(value));
+  private async working(row: McpTokenRow | null): Promise<McpTokenRow | null> {
     const now = this.clock();
     if (!row || row.expiresAt.getTime() <= now) return null;
-
     const user = await this.users.findById(row.userId);
     if (!user?.lastWebUse || now - user.lastWebUse.getTime() > AGENT_IDLE_DAYS * DAY_MS)
       return null;
+    return row;
+  }
 
-    await this.tokens.touch(row.id, new Date(now));
+  /** The user of a token that `verify` would accept, by id; null otherwise. Does not count as use. */
+  async userOfWorking(tokenId: number): Promise<number | null> {
+    return (await this.working(await this.tokens.findById(tokenId)))?.userId ?? null;
+  }
+
+  /** Null for a token that is unknown, revoked or expired, or whose user has not used the web app lately. */
+  async verify(value: string): Promise<AgentCaller | null> {
+    if (!TOKEN_RE.test(value)) return null;
+    const row = await this.working(await this.tokens.findByHash(hashToken(value)));
+    if (!row) return null;
+
+    await this.tokens.touch(row.id, new Date(this.clock()));
     return { tokenId: row.id, userId: row.userId, scopes: toAgentToken(row).scopes };
   }
 }

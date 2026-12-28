@@ -56,6 +56,17 @@ export const AppUrlSchema = z.url().refine((v) => {
   return (u.protocol === 'http:' || u.protocol === 'https:') && !u.search && !u.hash;
 }, 'redirectUrl must be an http(s) URL with no query or fragment');
 
+/** Agents (Docs/Specs/mcp-server.md). */
+export const McpConfigSchema = z
+  .object({
+    /**
+     * Hosts (`name` or `name:port`) a webhook may reach though their addresses are private, such as an agent service
+     * on the same network; plain HTTP is allowed to these only.
+     */
+    webhookAllowedHosts: z.array(z.string().trim().min(1)).default([]),
+  })
+  .default({ webhookAllowedHosts: [] });
+
 /** The public OIDC provider the desktop client signs in with (Docs/Specs/iracing-account-link.md §2). */
 export const DesktopAuthSchema = z.object({
   /** Its issuer URL: Authentik gives each application its own, so it is not open_id_config. */
@@ -271,6 +282,7 @@ const ConfigSchema = z.object({
   auth: AuthConfigSchema,
   database: DatabaseConfigSchema,
   discord: DiscordConfigSchema,
+  mcp: McpConfigSchema,
   redis: RedisConfigSchema,
   pipeline: PipelineConfigSchema,
   overlays: OverlaysConfigSchema,

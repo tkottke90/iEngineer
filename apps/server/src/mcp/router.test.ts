@@ -95,6 +95,8 @@ describe('MCP endpoint', () => {
   const logged: Record<string, unknown>[] = [];
   let live: LiveRead | null;
   const liveAsked: number[] = [];
+  const waits: Record<string, unknown>[] = [];
+  const hooks: number[] = [];
   const clients: Client[] = [];
 
   before((done) => {
@@ -113,6 +115,23 @@ describe('MCP endpoint', () => {
         live: async (userId) => {
           liveAsked.push(userId);
           return live;
+        },
+        events: {
+          wait: async (request) => {
+            waits.push({ ...request });
+            return { events: [], cursor: 'c1' };
+          },
+        },
+        webhooks: {
+          set: async (tokenId, url, types) => {
+            hooks.push(tokenId);
+            return {
+              webhook: { url, types: [...types], lastDeliveryAt: null, lastStatus: null },
+              secret: 's',
+            };
+          },
+          get: async () => null,
+          remove: async (tokenId) => hooks.includes(tokenId),
         },
         publicUrl: () => publicUrl,
         logger: {
@@ -139,6 +158,8 @@ describe('MCP endpoint', () => {
     writes.length = 0;
     live = null;
     liveAsked.length = 0;
+    waits.length = 0;
+    hooks.length = 0;
   });
 
   afterEach(async () => {
@@ -188,7 +209,14 @@ describe('MCP endpoint', () => {
     scopes = ['live:read'];
     const client = await connect();
 
-    expect(await toolNames(client)).to.deep.equal(['get_reference', 'get_live']);
+    expect(await toolNames(client)).to.have.members([
+      'get_event_webhook',
+      'get_live',
+      'get_reference',
+      'remove_event_webhook',
+      'set_event_webhook',
+      'wait_for_events',
+    ]);
     expect((await call(client, 'list_items')).isError).to.equal(true);
     expect((await call(client, 'get_reference', { topic: 'authoring' })).isError).to.equal(true);
     expect((await call(client, 'get_reference', { topic: 'fields' })).text).to.contain(
@@ -430,6 +458,20 @@ describe('MCP endpoint', () => {
     expect(await toolNames(client)).to.not.include('get_live');
     expect((await call(client, 'get_live')).isError).to.equal(true);
     expect(liveAsked).to.deep.equal([]);
+  });
+
+  it(`should wait and set a webhook for the calling token only ${TestTypes.ORCHESTRATION}`, async () => {
+    scopes = ['live:read'];
+    const client = await connect();
+
+    expect(
+      JSON.parse((await call(client, 'wait_for_events', { cursor: 'c0', userId: 99 })).text),
+    ).to.deep.equal({ events: [], cursor: 'c1' });
+    expect(waits[0]).to.include({ userId: ME, cursor: 'c0', seconds: 50 });
+
+    const set = await call(client, 'set_event_webhook', { url: 'https://agent.example/h' });
+    expect(JSON.parse(set.text)).to.include({ secret: 's' });
+    expect(hooks).to.deep.equal([waits[0]!.tokenId]);
   });
 
   it(`should limit previews and calls per token ${TestTypes.ORCHESTRATION}`, async () => {

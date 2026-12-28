@@ -65,6 +65,7 @@ export const APP_FIELDS = new Set([
   'CarIdxOnPitRoad',
   'CarIdxTireCompound',
   'CarIdxFastRepairsUsed',
+  'CarIdxSessionFlags',
 ]);
 
 /** Per-car arrays the crash cases do not use. A fixture leaves them out; the decoder reads an absent array as empty. */
@@ -77,6 +78,7 @@ const BULKY = new Set([
   'CarIdxF2Time',
   'CarIdxTireCompound',
   'CarIdxFastRepairsUsed',
+  'CarIdxSessionFlags',
 ]);
 
 /** What a committed fixture keeps: the fields the server decodes, less the bulky arrays above. */

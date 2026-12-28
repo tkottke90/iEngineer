@@ -84,6 +84,28 @@ export function AgentsPage({ api = agentTokensApi }: { api?: AgentTokensApi }) {
                     {dateOf(t.expiresAt)} ·{' '}
                     {t.lastUsedAt ? `last used ${dateOf(t.lastUsedAt)}` : 'never used'}
                   </span>
+                  {t.webhook && (
+                    <span class="mt-1 flex flex-wrap items-center gap-2 text-xs text-text-muted">
+                      <span class="min-w-0 break-all">
+                        Sends your live events to {t.webhook.url} ·{' '}
+                        {t.webhook.lastDeliveryAt
+                          ? `last delivery ${dateOf(t.webhook.lastDeliveryAt)}: ${t.webhook.lastStatus}`
+                          : 'nothing sent yet'}
+                      </span>
+                      <button
+                        type="button"
+                        class={KEY}
+                        aria-label={`Remove the webhook of ${t.name}`}
+                        onClick={async () => {
+                          const outcome = await attempt(() => api.removeWebhook(t.id), 'account');
+                          if (!outcome.ok) error.value = outcome.message;
+                          else await load();
+                        }}
+                      >
+                        Remove webhook
+                      </button>
+                    </span>
+                  )}
                 </span>
                 <button
                   type="button"

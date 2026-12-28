@@ -52,13 +52,16 @@ Built. `get_live` follows the car the user's dashboard shows (decided 2026-12-28
 
 ## Stage 5: events
 
-1. **`wait_for_events(cursor, types?, seconds)`:** `app.raceEvents.onPublish` plus the ring for catch-up, filtered by `eventVisible`, formatted, 50 s at most, one waiter a token.
+Built. Run end to end against a local server and `npm run sim`. Still to check on a real car: that `CarIdxSessionFlags` carries the blue bit, which needs a client release.
+
+1. **`wait_for_events(cursor, types?, seconds)`:** `app.raceEvents.onPublish` into a small in-memory log for catch-up, filtered by `eventVisible`, formatted, 50 s at most, one waiter a token.
 2. Publish the two alerts the server declares but never sends (added 2026-12-28), so the dashboard gets them too:
    - `session:safety_car_deployed` and `session:safety_car_cleared`: the `caution` bit of `SessionFlags` rising and falling. Server only. They fire with `session:flag_yellow` and the return to green.
    - `hero:blue_flag` and `hero:blue_flag_cleared`: the client publishes `CarIdxSessionFlags` (additive to `redis-streams.md`), and each analysed car's `blue` bit is watched. Needs a client release; older clients send no blue flag. **First check on a real car** that the bit appears there during a blue flag.
 3. Offer only published types. A test fails if a type offered has no publisher.
 4. A session change is reported and ends the old cursor. Waiters are released on `stop()` and when the token is revoked.
-5. **End to end:** a real MCP client against `npm run sim`: read, write, restore, live, wait.
+5. **Webhooks** (added 2026-12-28): the `mcp_webhooks` table, the delivery service, the three tools, the address rules and `mcp.webhookAllowedHosts`, and the webhook on the Agents page.
+6. **End to end:** a real MCP client against `npm run sim`: read, write, restore, live, wait.
 
 ## Release
 

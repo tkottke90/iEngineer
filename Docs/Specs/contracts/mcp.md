@@ -32,7 +32,7 @@ A token's server has only its scopes' tools: the rest are neither listed nor cal
 | any                                 | `get_reference(topic)`: `fields`, `concepts`, `explorer`                                                                                                                                                                                |
 | `overlays:read` or `overlays:write` | the `authoring` topic, `list_items`, `get_item(kind, path)`, `read_file(kind, path, file)`, `preview(overlay, buffers?, style?)`                                                                                                        |
 | `overlays:write`                    | `create_item(kind, slug, name, width?, height?)`, `duplicate_item(kind, path, slug, name)`, `write_file(kind, path, file, content, expectedEtag)`, `edit_file(kind, path, file, edits, expectedEtag)`, `update_settings(kind, path, …)` |
-| `live:read`                         | the `live` topic, `get_live(sections?, nearby?)`                                                                                                                                                                                        |
+| `live:read`                         | the `live` topic, `get_live`, `wait_for_events`, `set_event_webhook`, `get_event_webhook`, `remove_event_webhook`                                                                                                                       |
 
 The reference topics are also resources, `iengineer://reference/<topic>`.
 
@@ -41,6 +41,14 @@ A tool answers one text block: JSON, or Markdown for `get_reference`. A failure 
 ## Live data
 
 `get_live` reads the view the caller's dashboard shows (`browser-feed.md`): a Live schedule's car, else their own. It answers `meta { generatedAt, ageMs, stale }` and the sections asked for (default `session`, `player`): the overlay data of `overlays.md` with the user's own metrics, `nearby` (cars ahead and behind by overall position, default 3 each way), and `strategy` (`LiveStrategy` in `packages/types`). Without a view it answers `{ "status": "no_session" }`, never sample data. Car data is null for a car that sends none.
+
+## Events
+
+`wait_for_events(cursor?, types?, seconds?)` answers `{ events, cursor, sessionChanged? }` or `{ status: "no_session" }`: at once when there are events after the cursor, else when one arrives or after `seconds` (at most 50). One wait a token. An event is `AgentEvent` in `packages/types`; only the types in `AGENT_EVENT_TYPES` are offered, and `hero:*` only for the car of the caller's view. The log is in memory.
+
+## Webhooks
+
+One per token (`mcp_webhooks`, removed with it). `set_event_webhook(url, types?)` answers the signing secret once. Each delivery is one `POST` of an `AgentEvent` with `id` and `sessionKey`, or `session:started` / `session:ended`. Headers: `x-iengineer-timestamp` (seconds) and `x-iengineer-signature` (`sha256=<hex HMAC-SHA256 of "<timestamp>.<body>">`). 2xx within 5 s is delivered; else two more tries (after 1 s and 5 s). Queue of 100 a webhook, oldest dropped; redirects not followed. A public HTTPS address, or a host in `mcp.webhookAllowedHosts`; checked at set and at every delivery, and the checked address is the one connected to. Nothing is sent for a token `verify` would refuse. The browser reads a token's webhook in `GET /api/v1/agent-tokens` and removes it with `DELETE /api/v1/agent-tokens/:id/webhook`.
 
 ## Rules
 

@@ -139,12 +139,24 @@ The write tool descriptions tell the agent that saving goes on air and to previe
 
 ## Events
 
-- Only types the server actually publishes are offered and documented (**call**). `session:safety_car_*`, `hero:blue_flag*`, `hero:pit_limiter_active` and `source:upgraded` are declared but never published.
-- From the race events the server already publishes, filtered as the browser feed filters them (`eventVisible`): `hero:*` only for the user's own car.
-- `wait_for_events` answers at once when there are events after `cursor`, else waits up to 50 seconds (**call**) and answers empty. It also answers a new cursor. Without a cursor it starts from now.
-- `types` narrows what wakes it, so an agent can sleep until, say, `hero:fuel_critical` or `hero:pit_window_open`.
+Changed 2026-12-28 (approved): webhooks were added beside `wait_for_events`, and the safety car and blue flag alerts are now published.
+
+- Only types the server actually publishes are offered and documented (**call**). `hero:pit_limiter_active` and `source:upgraded` are declared but never published.
+- Events are those the caller's dashboard view shows (`eventVisible`): `hero:*` only for the viewed car.
+- Without `types`, both paths carry `session:*` and `hero:*`; `competitor:*` and `gap:*` only when asked for.
 - Each event is formatted: type, lap, session time, car number, driver name and a short sentence. Internal payloads are not passed through.
-- A change of session is reported, and the old cursor stops applying.
+- **`wait_for_events`** answers at once when there are events after `cursor`, else waits up to 50 seconds and answers empty, with a new cursor. Without a cursor it starts from now. One wait a token: a newer one ends the older. A change of session is reported and the old cursor stops applying.
+
+### Webhooks
+
+For an agent service of the user's own that can receive HTTP requests. Chat agents (Claude and the like) cannot.
+
+- A `live:read` token sets, reads and removes one webhook with `set_event_webhook`, `get_event_webhook` and `remove_event_webhook`. Setting replaces it and makes a new signing secret, answered once.
+- It lasts as long as its token, across sessions and restarts (a change from removing it at session end, which would have the service register before every session). It goes with the token. Nothing is sent while the token would be refused.
+- The server sends one signed JSON POST per event, plus `session:started` and `session:ended` as the caller's view gains and loses a session.
+- In order for each webhook, with a few retries, from a bounded queue that drops the oldest. Delivery never delays the analysis.
+- **Where it may point:** a public address over HTTPS. Private, loopback and link-local addresses are refused unless the operator lists the host in `mcp.webhookAllowedHosts`, which also allows plain HTTP. Redirects are not followed, and the address connected to is the one that was checked.
+- The Agents page shows each token's webhook and last delivery, and removes it.
 
 ## Reference
 
@@ -156,7 +168,7 @@ The write tool descriptions tell the agent that saving goes on air and to previe
 | concepts  | The rules behind the numbers (no data vs 0, car data, stints…)           | any scope    |
 | explorer  | Sources and fields behind metrics                                        | any scope    |
 | authoring | Template syntax, filters, charts, the page API, styles, a worked example | read         |
-| live      | The live sections and event types                                        | live         |
+| live      | The live sections, event types and webhook deliveries                    | live         |
 
 **authoring** is new writing (**call**). The field list alone does not teach anyone to write an overlay. It is checked against the code where possible (filter and chart names).
 

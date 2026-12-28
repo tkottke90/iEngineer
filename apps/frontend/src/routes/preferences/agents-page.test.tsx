@@ -16,6 +16,7 @@ const token = (patch: Partial<AgentToken> = {}): AgentToken => ({
   createdAt: '2026-12-01T00:00:00.000Z',
   expiresAt: '2099-01-01T00:00:00.000Z',
   lastUsedAt: null,
+  webhook: null,
   ...patch,
 });
 
@@ -32,6 +33,9 @@ function fakeApi(held: AgentToken[]) {
         held.findIndex((t) => t.id === id),
         1,
       );
+    }),
+    removeWebhook: vi.fn(async (id: number) => {
+      held.find((t) => t.id === id)!.webhook = null;
     }),
   };
 }
@@ -65,6 +69,26 @@ describe('Preferences Agents page', () => {
   afterEach(() => {
     act(() => render(null, host));
     host.remove();
+  });
+
+  it("shows where a token's events are sent and removes it", async () => {
+    const api = await mount([
+      token({
+        webhook: {
+          url: 'https://agent.example/hook',
+          types: [],
+          lastDeliveryAt: null,
+          lastStatus: null,
+        },
+      }),
+    ]);
+    expect(text()).toContain('https://agent.example/hook');
+
+    await act(async () => button('Remove the webhook of Desktop').click());
+    await settle();
+
+    expect(api.removeWebhook).toHaveBeenCalledWith(1);
+    expect(text()).not.toContain('agent.example');
   });
 
   it('makes a read-only, 90 day token by default and shows its value once', async () => {

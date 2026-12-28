@@ -22,6 +22,7 @@ export interface AgentToken {
   createdAt: string;
   expiresAt: string;
   lastUsedAt: string | null;
+  webhook: AgentWebhook | null;
 }
 
 export interface AgentTokenList {
@@ -54,4 +55,55 @@ export interface Restored<File> {
   restored: string[];
   files: File[];
   changes: AgentChange[];
+}
+
+/** The race events an agent can wait for or be sent (Docs/Specs/mcp-server.md, Events): only ones the server publishes. */
+export const AGENT_EVENT_TYPES = [
+  'session:phase_change',
+  'session:flag_yellow',
+  'session:flag_green',
+  'session:flag_checkered',
+  'session:safety_car_deployed',
+  'session:safety_car_cleared',
+  'hero:lap_complete',
+  'hero:pit_entry',
+  'hero:pit_exit',
+  'hero:position_change',
+  'hero:incident',
+  'hero:status_change',
+  'hero:blue_flag',
+  'hero:blue_flag_cleared',
+  'hero:fuel_critical',
+  'hero:pit_window_open',
+  'hero:pace_degradation',
+  'hero:tow',
+  'hero:repair_cleared',
+  'competitor:pit_entry',
+  'competitor:pit_exit',
+  'competitor:position_change',
+  'competitor:status_change',
+  'gap:closing',
+  'gap:battle',
+  'gap:resolved',
+  'gap:pulling_away',
+] as const;
+export type AgentEventType = (typeof AGENT_EVENT_TYPES)[number];
+
+/** What an agent gets about an event: no internal payload. */
+export interface AgentEvent {
+  type: AgentEventType | 'session:started' | 'session:ended';
+  lap: number | null;
+  sessionTime: number | null;
+  carNumber: string | null;
+  driver: string | null;
+  message: string;
+}
+
+/** A token's event webhook, as its owner sees it. The signing secret is never read back. */
+export interface AgentWebhook {
+  url: string;
+  types: AgentEventType[];
+  lastDeliveryAt: string | null;
+  /** `ok`, or why the last delivery failed; null before the first. */
+  lastStatus: string | null;
 }

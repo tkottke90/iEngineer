@@ -514,9 +514,24 @@ model McpTokens {
   expiresAt  DateTime(precision: 6)  @map("expires_at")
   lastUsedAt DateTime(precision: 6)? @map("last_used_at")
   user       Users                   @relation(fields: [userId], references: [id], onDelete: Cascade, map: "mcp_tokens_user_id_fkey", index: false)
+  webhooks   McpWebhooks[]
 
   @@index([userId], map: "mcp_tokens_user_id_idx")
   @@map("mcp_tokens")
+}
+
+// Where a token's events are POSTed (Docs/Specs/mcp-server.md, Webhooks). One per token.
+model McpWebhooks {
+  tokenId        Int                     @id(map: "mcp_webhooks_pkey") @map("token_id")
+  url            String
+  secret         String
+  types          String[]
+  createdAt      DateTime(precision: 6)  @default(now()) @map("created_at")
+  lastDeliveryAt DateTime(precision: 6)? @map("last_delivery_at")
+  lastStatus     String?                 @map("last_status")
+  token          McpTokens               @relation(fields: [tokenId], references: [id], onDelete: Cascade, map: "mcp_webhooks_token_id_fkey", index: false)
+
+  @@map("mcp_webhooks")
 }
 
 // An endurance race schedule (Docs/Specs/schedule-core.md §1). Rules are null when off (their default value).

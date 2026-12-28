@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'07df64839f556cfa793798ac4f2d082b3c04774b247b6d2c4ab6ad64201f1404'>;
+  StorageHashBase<'82e92e2ee982f26f37376e92852f7d4a2e364fd6e875c7cf65c99de254c27f8d'>;
 export type ExecutionHash =
   ExecutionHashBase<'18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d'>;
 export type ProfileHash =
@@ -453,7 +453,19 @@ export namespace Models {
     tokenHash: FieldOutputTypes['public']['McpTokens']['tokenHash'];
     userId: FieldOutputTypes['public']['McpTokens']['userId'];
     user: public_Users;
-    readonly [RelationKeys]?: 'user';
+    webhooks: public_McpWebhooks[];
+    readonly [RelationKeys]?: 'user' | 'webhooks';
+  };
+  export type public_McpWebhooks = {
+    createdAt: FieldOutputTypes['public']['McpWebhooks']['createdAt'];
+    lastDeliveryAt: FieldOutputTypes['public']['McpWebhooks']['lastDeliveryAt'];
+    lastStatus: FieldOutputTypes['public']['McpWebhooks']['lastStatus'];
+    secret: FieldOutputTypes['public']['McpWebhooks']['secret'];
+    tokenId: FieldOutputTypes['public']['McpWebhooks']['tokenId'];
+    types: FieldOutputTypes['public']['McpWebhooks']['types'];
+    url: FieldOutputTypes['public']['McpWebhooks']['url'];
+    token: public_McpTokens;
+    readonly [RelationKeys]?: 'token';
   };
   export type public_Metrics = {
     builtin: FieldOutputTypes['public']['Metrics']['builtin'];
@@ -933,6 +945,7 @@ export declare const models: {
     FuelSettings: Models.public_FuelSettings;
     Laps: Models.public_Laps;
     McpTokens: Models.public_McpTokens;
+    McpWebhooks: Models.public_McpWebhooks;
     Metrics: Models.public_Metrics;
     Migrations: Models.public_Migrations;
     OverlayFileBackups: Models.public_OverlayFileBackups;
@@ -1933,6 +1946,76 @@ type ContractBase = Omit<
                     readonly columns: readonly ['id'];
                   };
                   readonly name: 'mcp_tokens_user_id_fkey';
+                },
+              ];
+            };
+            readonly mcp_webhooks: {
+              columns: {
+                readonly created_at: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                  readonly typeParams: { readonly precision: 6 };
+                  readonly many: false;
+                };
+                readonly last_delivery_at: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: true;
+                  readonly typeParams: { readonly precision: 6 };
+                  readonly many: false;
+                };
+                readonly last_status: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly secret: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly token_id: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly types: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: { readonly elementNullable: false };
+                };
+                readonly url: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+              };
+              primaryKey: {
+                readonly columns: readonly ['token_id'];
+                readonly name: 'mcp_webhooks_pkey';
+              };
+              uniques: readonly [];
+              indexes: readonly [];
+              foreignKeys: readonly [
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'mcp_webhooks';
+                    readonly columns: readonly ['token_id'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'mcp_tokens';
+                    readonly columns: readonly ['id'];
+                  };
+                  readonly name: 'mcp_webhooks_token_id_fkey';
                 },
               ];
             };
@@ -4840,6 +4923,10 @@ type ContractBase = Omit<
       readonly namespace: 'public' & NamespaceId;
       readonly model: 'McpTokens';
     };
+    readonly mcp_webhooks: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'McpWebhooks';
+    };
     readonly metrics: { readonly namespace: 'public' & NamespaceId; readonly model: 'Metrics' };
     readonly overlay_file_backups: {
       readonly namespace: 'public' & NamespaceId;
@@ -5746,6 +5833,17 @@ type ContractBase = Omit<
                   readonly targetFields: readonly ['id'];
                 };
               };
+              readonly webhooks: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'McpWebhooks';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['tokenId'];
+                };
+              };
             };
             readonly storage: {
               readonly table: 'mcp_tokens';
@@ -5759,6 +5857,74 @@ type ContractBase = Omit<
                 readonly scopes: { readonly column: 'scopes' };
                 readonly tokenHash: { readonly column: 'token_hash' };
                 readonly userId: { readonly column: 'user_id' };
+              };
+            };
+          };
+          readonly McpWebhooks: {
+            readonly fields: {
+              readonly createdAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 6 };
+                };
+              };
+              readonly lastDeliveryAt: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 6 };
+                };
+              };
+              readonly lastStatus: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly secret: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly tokenId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly types: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+                readonly many: { readonly elementNullable: false };
+              };
+              readonly url: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+            };
+            readonly relations: {
+              readonly token: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'McpTokens';
+                };
+                readonly cardinality: 'N:1';
+                readonly nullable: false;
+                readonly on: {
+                  readonly localFields: readonly ['tokenId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+            };
+            readonly storage: {
+              readonly table: 'mcp_webhooks';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly createdAt: { readonly column: 'created_at' };
+                readonly lastDeliveryAt: { readonly column: 'last_delivery_at' };
+                readonly lastStatus: { readonly column: 'last_status' };
+                readonly secret: { readonly column: 'secret' };
+                readonly tokenId: { readonly column: 'token_id' };
+                readonly types: { readonly column: 'types' };
+                readonly url: { readonly column: 'url' };
               };
             };
           };

@@ -52,6 +52,10 @@
       "model": "McpTokens",
       "namespace": "public"
     },
+    "mcp_webhooks": {
+      "model": "McpWebhooks",
+      "namespace": "public"
+    },
     "metrics": {
       "model": "Metrics",
       "namespace": "public"
@@ -1535,6 +1539,21 @@
                   "model": "Users",
                   "namespace": "public"
                 }
+              },
+              "webhooks": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "tokenId"
+                  ]
+                },
+                "to": {
+                  "model": "McpWebhooks",
+                  "namespace": "public"
+                }
               }
             },
             "storage": {
@@ -1566,6 +1585,113 @@
               },
               "namespaceId": "public",
               "table": "mcp_tokens"
+            }
+          },
+          "McpWebhooks": {
+            "fields": {
+              "createdAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 6
+                  }
+                }
+              },
+              "lastDeliveryAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 6
+                  }
+                }
+              },
+              "lastStatus": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "secret": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "tokenId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "types": {
+                "many": {
+                  "elementNullable": false
+                },
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "url": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {
+              "token": {
+                "cardinality": "N:1",
+                "nullable": false,
+                "on": {
+                  "localFields": [
+                    "tokenId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "McpTokens",
+                  "namespace": "public"
+                }
+              }
+            },
+            "storage": {
+              "fields": {
+                "createdAt": {
+                  "column": "created_at"
+                },
+                "lastDeliveryAt": {
+                  "column": "last_delivery_at"
+                },
+                "lastStatus": {
+                  "column": "last_status"
+                },
+                "secret": {
+                  "column": "secret"
+                },
+                "tokenId": {
+                  "column": "token_id"
+                },
+                "types": {
+                  "column": "types"
+                },
+                "url": {
+                  "column": "url"
+                }
+              },
+              "namespaceId": "public",
+              "table": "mcp_webhooks"
             }
           },
           "Metrics": {
@@ -6880,6 +7006,93 @@
                 }
               ]
             },
+            "mcp_webhooks": {
+              "checks": [
+                {
+                  "expression": "array_position(\"types\", NULL) IS NULL",
+                  "name": "mcp_webhooks_types_elem_not_null_5125500c",
+                  "prefix": "mcp_webhooks_types_elem_not_null"
+                }
+              ],
+              "columns": {
+                "created_at": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 6
+                  }
+                },
+                "last_delivery_at": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": true,
+                  "typeParams": {
+                    "precision": 6
+                  }
+                },
+                "last_status": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "secret": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "token_id": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": false
+                },
+                "types": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "many": {
+                    "elementNullable": false
+                  },
+                  "nullable": false
+                },
+                "url": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                }
+              },
+              "foreignKeys": [
+                {
+                  "name": "mcp_webhooks_token_id_fkey",
+                  "onDelete": "cascade",
+                  "source": {
+                    "columns": [
+                      "token_id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "mcp_webhooks"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "mcp_tokens"
+                  }
+                }
+              ],
+              "indexes": [],
+              "primaryKey": {
+                "columns": [
+                  "token_id"
+                ],
+                "name": "mcp_webhooks_pkey"
+              },
+              "uniques": []
+            },
             "metrics": {
               "checks": [
                 {
@@ -10266,7 +10479,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "07df64839f556cfa793798ac4f2d082b3c04774b247b6d2c4ab6ad64201f1404"
+    "storageHash": "82e92e2ee982f26f37376e92852f7d4a2e364fd6e875c7cf65c99de254c27f8d"
   },
   "execution": {
     "executionHash": "18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d",

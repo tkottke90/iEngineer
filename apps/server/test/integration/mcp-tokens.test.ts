@@ -15,6 +15,7 @@ import contractJson from '../../src/prisma/contract.json' with { type: 'json' };
 import type { Contract } from '../../src/prisma/contract.js';
 import type { Db } from '../../src/prisma/db.js';
 import { McpTokensDao } from '../../src/dao/mcp-tokens.dao.js';
+import { McpWebhooksDao } from '../../src/dao/mcp-webhooks.dao.js';
 import { UserDao } from '../../src/dao/users.dao.js';
 import { AgentTokens } from '../../src/entities/mcp/tokens.js';
 import { publicIdOf } from '../../src/entities/public-id.js';
@@ -118,5 +119,27 @@ describe('Agent tokens (PostgreSQL)', function () {
     await pool.query('DELETE FROM users WHERE id = $1', [jane]);
 
     expect((await pool.query('SELECT 1 FROM mcp_tokens')).rowCount).to.equal(0);
+  });
+
+  it(`should keep one webhook a token and delete it with the token ${TestTypes.EXTERNAL}`, async () => {
+    const made = await tokens.create(jane, request);
+    if (made === 'limit') throw new Error('limit');
+    const webhooks = McpWebhooksDao.createInstance(db);
+    const hook = { tokenId: made.token.id, secret: 's', types: [] };
+
+    await webhooks.set({ ...hook, url: 'https://a.example/' });
+    await webhooks.delivered(hook.tokenId, new Date(), 'ok');
+    await Promise.all([
+      webhooks.set({ ...hook, url: 'https://b.example/', types: ['gap:battle'] }),
+      webhooks.set({ ...hook, url: 'https://b.example/', types: ['gap:battle'] }),
+    ]);
+
+    expect(await webhooks.list()).to.have.length(1);
+    expect(await webhooks.find(hook.tokenId)).to.include({
+      url: 'https://b.example/',
+      lastStatus: null,
+    });
+    await tokens.revoke(jane, hook.tokenId);
+    expect(await webhooks.list()).to.deep.equal([]);
   });
 });

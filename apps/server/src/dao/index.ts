@@ -11,6 +11,7 @@ import { LapsDao } from './laps.dao.js';
 import { ShotsDao } from './shots.dao.js';
 import { TriggersDao } from './triggers.dao.js';
 import { McpTokensDao } from './mcp-tokens.dao.js';
+import { McpWebhooksDao } from './mcp-webhooks.dao.js';
 
 export function DaoList(db: Db) {
   return {
@@ -25,6 +26,7 @@ export function DaoList(db: Db) {
     shots: ShotsDao.createInstance(db),
     triggers: TriggersDao.createInstance(db),
     mcpTokens: McpTokensDao.createInstance(db),
+    mcpWebhooks: McpWebhooksDao.createInstance(db),
   } as const;
 }
 

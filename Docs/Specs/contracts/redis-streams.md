@@ -139,6 +139,7 @@ It is emitted whenever iRacing's session-info update counter changes, which can 
 - **v1.3 addition (additive):** `client_id` on both event payloads, the publishing client's id. Every event of a client carries it, including the inactive one.
 - **v1.4 addition (additive, 2026-12):** `tire_compounds` on the event: `DriverInfo.DriverTires`, one `{ index, name }` per compound (`TireIndex`, `TireCompoundType`). `CarIdxTireCompound` on the session stream holds the index. An entry without an index or a name is left out. Consumers must tolerate its absence (an older client); without it a compound has no name, which the server reports as `null`.
 - When `active` is false, the payload is exactly `{ "active": false, "ts": …, "client_id": … }`.
+- **Additive (2026-12):** `CarIdxSessionFlags` on the session stream, `irsdk_Flags` bits per car. The server raises `hero:blue_flag` from an analysed car's `blue` bit. Consumers must tolerate its absence (an older client).
 - `player_car_name` is the player's car (`DriverCarIdx`), not `Drivers[0]`.
 - `session_type` is the type of the session that is running (`Practice`, `Open Qualify`, `Race`, ...), taken from `SessionInfo.Sessions[]` for the live `SessionNum`. It falls back to the event type (`WeekendInfo.EventType`), then `unknown`. Clients before 2026-12 sent the event type only, so a practice or qualifying session in a race weekend read "Race".
 - `car_number` is a string. Leading zeros are significant to iRacing (`"007"` is not `"7"`).
