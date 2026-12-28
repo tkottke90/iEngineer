@@ -317,12 +317,29 @@ model PitStops {
   @@map("pit_stops")
 }
 
+/// A user's say about one stop of one car (Docs/Specs/pit-plan-next-stop.md): it added some fuel, none, or a fill,
+/// or (`entered`) the lap of a stop made before the server saw the session.
+model StopMarks {
+  sessionKey String                  @map("session_key")
+  carIdx     Int                     @map("car_idx")
+  lap        Int
+  mark       String
+  litres     Float(storage: float4)?
+  updatedAt  DateTime(precision: 6)  @default(now()) @map("updated_at")
+  updatedBy  String?                 @map("updated_by")
+
+  @@id([sessionKey, carIdx, lap], map: "stop_marks_pkey")
+  @@map("stop_marks")
+}
+
 /// What the hub assumes for a car and track when no in-car fuel data arrives (Docs/Specs/pit-plan-fuel-estimate.md).
 model FuelSettings {
   carName    String                 @map("car_name")
   trackName  String                 @map("track_name")
   fuelPerLap Float?                 @map("fuel_per_lap")
   stopFill   Float?                 @map("stop_fill")
+  /// Seconds; stands in for pace until clean laps are seen (Docs/Specs/pit-plan-next-stop.md).
+  lapTime    Float?                 @map("lap_time")
   updatedAt  DateTime(precision: 6) @default(now()) @map("updated_at")
   updatedBy  String?                @map("updated_by")
 

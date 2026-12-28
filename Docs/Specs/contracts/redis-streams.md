@@ -90,6 +90,7 @@ It is emitted whenever iRacing's session-info update counter changes, which can 
   "player_car_name": "Porsche 911 GT3 R",
   "player_car_idx": 1,
   "session_type": "Race",
+  "session_num": 2,
   "wall_clock_time": "14:32:07",
   "session_id": 123456,
   "sub_session_id": 7890123,
@@ -124,6 +125,7 @@ It is emitted whenever iRacing's session-info update counter changes, which can 
 
 - **v0 fields:** `active`, `ts`, `track_name`, `player_car_name`, `player_car_idx`, `session_type`, `wall_clock_time`.
 - **v1 additions (additive):** `session_id`, `sub_session_id`, `fuel_max_ltr`, `max_fuel_pct`, `drivers`, `camera_groups`. Consumers must tolerate their absence, since an older client may send v0 only.
+- **v1.4 addition (additive):** `session_num`, the `SessionNum` that `session_type` describes. The client sends a new event when `SessionNum` changes. The server writes a session's type only from an event whose `session_num` matches its key; without the field (an older client) it takes the latest event's type, which can be the previous session's.
 - **v1.1 additions (additive, 2026-12):**
   - `track_display_name` and `track_config_name` on the event;
   - `abbrev_name`, `irating`, `license_string` and `license_sub_level` on each driver.

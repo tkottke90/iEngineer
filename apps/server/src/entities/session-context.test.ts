@@ -6,6 +6,7 @@ import type {
   LiveFrame,
   SessionEvent,
   SessionFrame,
+  SessionState,
 } from '@iracing-engineer/types';
 import { TestTypes } from '../../test/helpers/test-types.js';
 import { CheckpointStore } from './checkpoint-store.js';
@@ -344,6 +345,22 @@ describe('SessionContext', () => {
 
       assert.calledOnce(dispose);
       assert.notCalled(changed);
+    });
+  });
+
+  it(`takes the weather from the field client's live frames and keeps it through a gap ${TestTypes.UNIT}`, async () => {
+    context.race.setSession({ weather: null } as SessionState);
+    const weather = { airTemp: 23.5, relativeHumidity: 0.55, windVel: 2.1, skies: 1 };
+
+    await context.live('jane', live(weather), NOW);
+    await context.live('john', live({ ...weather, airTemp: 40 }), NOW);
+    await context.live('jane', live(), NOW);
+
+    expect(context.race.getSnapshot().session?.weather).to.deep.equal({
+      tempCelsius: 23.5,
+      humidity: 0.55,
+      windSpeedMs: 2.1,
+      skies: 'Partly cloudy',
     });
   });
 });

@@ -1,4 +1,10 @@
-import type { LapRecord, LiveScope, SessionLap, StrategySnapshot } from '@iracing-engineer/types';
+import type {
+  EarlierSessionLaps,
+  LapRecord,
+  LiveScope,
+  SessionLap,
+  StrategySnapshot,
+} from '@iracing-engineer/types';
 import { useComputed, type ReadonlySignal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
 import type { LapHistoryModel } from '@/models/lap-history.model';
@@ -44,8 +50,18 @@ export function LapHistory({ model, strategy, scope }: LapHistoryProps) {
 
   const failed = status === 'error';
   if (groups.value.length === 0) {
-    if (failed) return <Message>Older laps unavailable, retrying.</Message>;
-    return <Message>{status === 'ready' ? 'No completed laps yet.' : 'Loading laps…'}</Message>;
+    return (
+      <div class="flex flex-col gap-3">
+        <Message>
+          {failed
+            ? 'Older laps unavailable, retrying.'
+            : status === 'ready'
+              ? 'No completed laps yet.'
+              : 'Loading laps…'}
+        </Message>
+        <Earlier model={model} />
+      </div>
+    );
   }
 
   return (
@@ -53,8 +69,56 @@ export function LapHistory({ model, strategy, scope }: LapHistoryProps) {
       <Summary strategy={strategy} />
       {failed && <p class="m-0 text-xs text-warning-500">Older laps unavailable, retrying.</p>}
       <Stints model={model} groups={groups} />
+      <Earlier model={model} />
     </div>
   );
+}
+
+/** The event's earlier sessions, each closed until opened (Docs/Specs/race-control-earlier-laps.md). */
+function Earlier({ model }: { model: LapHistoryModel }) {
+  const open = model.earlierOpen.value;
+  return (
+    <>
+      {model.earlierFailed.value && (
+        <p class="m-0 text-xs text-warning-500">Earlier sessions unavailable, retrying.</p>
+      )}
+      {model.earlier.value.map((session) => {
+        const key = session.sessionKey;
+        const name = sessionTitle(session);
+        const shown = open.get(key) ?? false;
+        return (
+          <Section
+            key={key}
+            open={shown}
+            onToggle={(next) => model.toggleEarlier(key, next)}
+            title={name}
+            detail={`${session.laps.length} ${session.laps.length === 1 ? 'lap' : 'laps'}`}
+          >
+            <div class="mt-2 ml-3 flex flex-col gap-2">
+              {groupByStint(session.stints, session.laps).map((group, index) => {
+                const stint = `${key}#${group.stint?.stintNo ?? ''}`;
+                return (
+                  <StintGroup
+                    key={stint}
+                    group={group}
+                    session={name}
+                    open={open.get(stint) ?? index === 0}
+                    onToggle={(next) => model.toggleEarlier(stint, next)}
+                  />
+                );
+              })}
+            </div>
+          </Section>
+        );
+      })}
+    </>
+  );
+}
+
+function sessionTitle({ sessionType, sessionNum }: EarlierSessionLaps): string {
+  return sessionType && sessionType.toLowerCase() !== 'unknown'
+    ? sessionType
+    : `Session ${sessionNum + 1}`;
 }
 
 function Summary({ strategy }: { strategy: ReadonlySignal<StrategySnapshot | null> }) {
@@ -92,10 +156,13 @@ function Stints({ model, groups }: { model: LapHistoryModel; groups: ReadonlySig
 
 function StintGroup({
   group,
+  session,
   open,
   onToggle,
 }: {
   group: LapGroup;
+  /** Names an earlier session's tables for screen readers. */
+  session?: string;
   open: boolean;
   onToggle: (open: boolean) => void;
 }) {
@@ -103,26 +170,19 @@ function StintGroup({
   const averages = stintAverages(laps);
   const title = stint === null ? 'Laps' : stintTitle(stint);
   return (
-    <details
+    <Section
       open={open}
-      class="border-t border-border-lo pt-2"
-      onToggle={(e) => {
-        // The browser also fires toggle when `open` is first set: record only a change the user made.
-        const now = e.currentTarget.open;
-        if (now !== open) onToggle(now);
-      }}
+      onToggle={onToggle}
+      title={title}
+      detail={`avg ${formatLapTime(averages.lapTime)} · ${formatLitres(averages.fuelPerLap)} L/lap`}
     >
-      <summary class="cursor-pointer text-sm font-semibold">
-        {title}{' '}
-        <span class="ml-1 text-xs font-normal whitespace-nowrap text-text-muted tabular-nums">
-          avg {formatLapTime(averages.lapTime)} · {formatLitres(averages.fuelPerLap)} L/lap
-        </span>
-      </summary>
       {laps.length === 0 ? (
         <p class="mt-2 mb-0 text-xs text-text-muted">No completed laps yet.</p>
       ) : (
         <table class="mt-2 w-full text-sm tabular-nums">
-          <caption class="sr-only">{title}: laps, newest first</caption>
+          <caption class="sr-only">
+            {session ? `${session}, ${title}` : title}: laps, newest first
+          </caption>
           <thead>
             <tr class="text-left text-xs text-text-muted">
               <th scope="col" class="py-1 pr-2 font-semibold">
@@ -146,6 +206,42 @@ function StintGroup({
           </tbody>
         </table>
       )}
+    </Section>
+  );
+}
+
+function Section({
+  open,
+  onToggle,
+  title,
+  detail,
+  children,
+}: {
+  open: boolean;
+  onToggle: (open: boolean) => void;
+  title: string;
+  detail: string;
+  children: ComponentChildren;
+}) {
+  return (
+    <details
+      open={open}
+      class="border-t border-border-lo pt-2"
+      onToggle={(e) => {
+        // A nested section's toggle is its own.
+        if (e.target !== e.currentTarget) return;
+        // The browser also fires toggle when `open` is first set: record only a change the user made.
+        const now = e.currentTarget.open;
+        if (now !== open) onToggle(now);
+      }}
+    >
+      <summary class="cursor-pointer text-sm font-semibold">
+        {title}{' '}
+        <span class="ml-1 text-xs font-normal whitespace-nowrap text-text-muted tabular-nums">
+          {detail}
+        </span>
+      </summary>
+      {children}
     </details>
   );
 }

@@ -268,7 +268,7 @@ describe('SessionProcessor', () => {
       assert.notCalled(events.writeRaceState);
     });
 
-    it(`should add a placeholder car for each telemetry slot missing from the field ${TestTypes.ORCHESTRATION}`, async () => {
+    it(`should add a placeholder for a classified car missing from the field ${TestTypes.ORCHESTRATION}`, async () => {
       await proc.onSessionFrame(twoCars(), null);
 
       expect(race.getSnapshot().field[0]).to.deep.include({
@@ -278,6 +278,24 @@ describe('SessionProcessor', () => {
         teamName: '',
         carClassId: 0,
       });
+    });
+
+    it(`should add no car for an empty slot, the pace car or a spectator ${TestTypes.ORCHESTRATION}`, async () => {
+      const info = {
+        drivers: [
+          { car_idx: 1, is_pace_car: true },
+          { car_idx: 2, is_spectator: true },
+        ],
+      } as unknown as SessionEvent;
+      const live = { carIdxTrackSurface: [-1, 3, 3, 3, -1], carIdxLapDistPct: [] };
+
+      await proc.onSessionFrame(
+        sessionFrame({ ts: 1, carIdxPosition: [0, 0, 0, 0, 0] }),
+        live as unknown as LiveFrame,
+        info,
+      );
+
+      expect(Object.keys(race.getSnapshot().field)).to.deep.equal(['3']);
     });
 
     it(`should keep the seeded identity of a known car ${TestTypes.ORCHESTRATION}`, async () => {
@@ -333,6 +351,7 @@ describe('SessionProcessor', () => {
     });
 
     it(`should publish competitor:pit_entry and record the stop when another car enters pit road ${TestTypes.ORCHESTRATION}`, async () => {
+      race.setSession(session({ sessionPhase: 'Racing' }));
       await proc.onSessionFrame(twoCars(), liveFrame({ ts: 1, sessionTime: 199 }));
 
       await proc.onSessionFrame(
@@ -539,6 +558,17 @@ describe('SessionProcessor', () => {
       expect(publishedTypes()).to.deep.equal([]);
     });
 
+    it(`should publish session:flag_green when the caution ends before the green bit shows ${TestTypes.ORCHESTRATION}`, async () => {
+      await proc.onSessionFrame(
+        twoCars(),
+        liveFrame({ ts: 1, sessionFlags: SessionFlags.caution }),
+      );
+
+      await proc.onSessionFrame(twoCars(), liveFrame({ ts: 2, sessionFlags: 0 }));
+
+      expect(events.publish.getCalls().map((c) => c.args[0].type)).to.include('session:flag_green');
+    });
+
     it(`should move to Racing and publish session:phase_change on the green flag ${TestTypes.ORCHESTRATION}`, async () => {
       await proc.onSessionFrame(
         twoCars({ carIdxLapCompleted: [5, 4] }),
@@ -642,7 +672,7 @@ describe('SessionProcessor', () => {
 
       await proc.onSessionFrame(
         twoCars(),
-        liveFrame({ ts: 1, sessionFlags: SessionFlags.checkered }),
+        liveFrame({ ts: 1, sessionState: 5, sessionFlags: SessionFlags.checkered }),
       );
 
       expect(publishedTypes()).to.deep.equal(['session:phase_change', 'session:flag_checkered']);
@@ -746,6 +776,7 @@ describe('SessionProcessor', () => {
     });
 
     it(`should list a battle in the signals and publish its gap event with no lap or position ${TestTypes.ORCHESTRATION}`, async () => {
+      race.setSession(session({ sessionPhase: 'Racing' }));
       await proc.onSessionFrame(
         twoCars({ carIdxF2Time: [0, 0.5] }),
         liveFrame({ ts: 1, sessionTime: 200 }),
@@ -929,7 +960,7 @@ describe('SessionProcessor', () => {
         tracker.update,
         0,
         match({ lapDistPct: 0.2, trackSurface: 3, onPitRoad: false, lastLapTime: 101 }),
-        { trackLengthMeters: 4_000, phase: 'Racing' },
+        { trackLengthMeters: 4_000, phase: 'Racing', sessionType: 'Race' },
         42,
       );
     });
@@ -1029,33 +1060,26 @@ describe('SessionProcessor', () => {
   });
 
   describe('derivePhase', () => {
-    const cases: Array<[SessionPhase, string, number, SessionPhase]> = [
-      ['PreSession', 'startReady', SessionFlags.startReady, 'Formation'],
-      ['PreSession', 'startGo', SessionFlags.startGo, 'Formation'],
-      ['PreSession', 'green', SessionFlags.green, 'Racing'],
-      ['PreSession', 'startGo and green', SessionFlags.startGo | SessionFlags.green, 'Formation'],
-      ['PreSession', 'no flags', 0, 'PreSession'],
-      ['Formation', 'green', SessionFlags.green, 'Racing'],
-      ['Formation', 'caution', SessionFlags.caution, 'Formation'],
-      ['Racing', 'checkered', SessionFlags.checkered, 'PostRace'],
-      ['Racing', 'caution', SessionFlags.caution, 'Caution'],
-      ['Racing', 'cautionWaving', SessionFlags.cautionWaving, 'Caution'],
-      [
-        'Racing',
-        'checkered and caution',
-        SessionFlags.checkered | SessionFlags.caution,
-        'PostRace',
-      ],
-      ['Racing', 'yellow only', SessionFlags.yellow, 'Racing'],
-      ['Caution', 'green', SessionFlags.green, 'Racing'],
-      ['Caution', 'checkered', SessionFlags.checkered, 'PostRace'],
-      ['Caution', 'caution', SessionFlags.caution, 'Caution'],
-      ['PostRace', 'green', SessionFlags.green, 'PostRace'],
+    const { caution, cautionWaving, green, checkered } = SessionFlags;
+    const cases: Array<[SessionPhase, number | null, number, SessionPhase]> = [
+      ['Racing', 1, 0, 'PreSession'],
+      ['PostRace', 2, 0, 'PreSession'],
+      ['PreSession', 3, 0, 'Formation'],
+      // Joined mid-session: no start or green bit was ever seen.
+      ['PreSession', 4, 0, 'Racing'],
+      ['PreSession', 4, caution, 'Caution'],
+      ['Racing', 4, cautionWaving, 'Caution'],
+      ['Caution', 4, 0, 'Racing'],
+      ['Racing', 4, checkered, 'Racing'],
+      ['Racing', 5, green, 'PostRace'],
+      ['Racing', 6, 0, 'PostRace'],
+      ['Racing', 0, green, 'Racing'],
+      ['Caution', null, 0, 'Caution'],
     ];
 
-    for (const [from, label, flags, to] of cases) {
-      it(`should go from ${from} to ${to} on ${label} ${TestTypes.UNIT}`, () => {
-        expect(derivePhase(from, flags)).to.equal(to);
+    for (const [from, state, flags, to] of cases) {
+      it(`should go from ${from} to ${to} on SessionState ${state} and flags ${flags} ${TestTypes.UNIT}`, () => {
+        expect(derivePhase(from, state, flags)).to.equal(to);
       });
     }
   });

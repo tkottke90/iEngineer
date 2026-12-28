@@ -45,6 +45,7 @@ export interface CarStatusInput {
 export interface CarStatusSession {
   trackLengthMeters: number;
   phase: SessionPhase;
+  sessionType: string;
 }
 
 interface Sample {
@@ -86,6 +87,8 @@ export class CarStatusTracker {
   update(carIdx: number, car: CarStatusInput, session: CarStatusSession, ts: number): CarStatus {
     const h = this.history(carIdx);
     const racingPhase = session.phase === 'Racing' || session.phase === 'Caution';
+    // Practice and qualifying also run as Racing, but slow laps are normal there and leaving for the garage is no tow.
+    const race = session.sessionType === 'Race';
     const prev = { surface: h.prevSurface, onPit: h.prevOnPit, ts: h.prevTs };
     h.prevSurface = car.trackSurface;
     h.prevOnPit = car.onPitRoad;
@@ -97,7 +100,7 @@ export class CarStatusTracker {
       if (prev.surface === IN_PIT_STALL) h.towing = false;
       // A car that drops out of the world from the track mid-race is being towed; from pit road, or before it ever
       // raced, it has simply left (garage, disconnected).
-      if (!h.towing && racingPhase && h.lastInWorldOnPit === false) h.towing = true;
+      if (!h.towing && race && racingPhase && h.lastInWorldOnPit === false) h.towing = true;
       return h.towing ? 'towing' : 'out';
     }
 
@@ -106,6 +109,7 @@ export class CarStatusTracker {
     if (car.trackSurface !== IN_PIT_STALL) h.towing = false;
     else if (
       !h.towing &&
+      race &&
       racingPhase &&
       h.lastInWorldOnPit === false &&
       prev.surface !== null &&
@@ -141,7 +145,7 @@ export class CarStatusTracker {
 
     const lapTime = referenceLapTime(car);
     const inGrace = h.leftPitAt !== null && ts - h.leftPitAt < PIT_EXIT_GRACE_MS;
-    if (session.phase === 'Racing' && lapTime !== null && !inGrace) {
+    if (race && session.phase === 'Racing' && lapTime !== null && !inGrace) {
       const speed = metres / (window.spanMs / 1000);
       const normal = session.trackLengthMeters / lapTime;
       if (speed < SLOW_FRACTION * normal) return 'slow';

@@ -79,9 +79,13 @@ export interface PitIn {
 
 /** Whole laps until the fuel runs out, FINISH when no stop is needed. */
 export function pitIn(strategy: StrategySnapshot | null): PitIn {
-  if (strategy?.pit.recommendation.canFinishWithoutStop)
+  // The pit plan's next stop (Docs/Specs/pit-plan-next-stop.md), so every view shows one number. Laps of fuel stand in
+  // only where there is none.
+  const next = strategy?.pit.nextStop;
+  if (next ? next.noMoreStops : strategy?.pit.recommendation.canFinishWithoutStop)
     return { value: 'FINISH', unit: 'no stop needed', tone: 'good' };
-  const laps = strategy?.fuel.lapsOfFuel ?? null;
+  if (next?.lapsToGo === 0) return { value: 'NOW', unit: 'due', tone: 'bad' };
+  const laps = next ? next.lapsToGo : (strategy?.fuel.lapsOfFuel ?? null);
   if (laps === null) return { value: UNKNOWN, unit: 'laps', tone: null };
   const whole = Math.max(0, Math.floor(laps));
   return {
@@ -141,6 +145,17 @@ export interface StintProgress {
 }
 
 export function stintProgress(hero: HeroState, strategy: StrategySnapshot | null): StintProgress {
+  // The pit plan's stint, so the bar agrees with Pit in.
+  const next = strategy?.pit.nextStop;
+  if (next) {
+    const { fromLap, currentLap, pitLap, noMoreStops } = next;
+    if (fromLap === null || currentLap === null)
+      return { done: hero.lapsSinceLastPit, total: null, fraction: null };
+    const run = Math.max(0, currentLap - fromLap);
+    const length = pitLap === null || noMoreStops ? null : pitLap - fromLap;
+    if (length === null || length <= 0) return { done: run, total: null, fraction: null };
+    return { done: run, total: length, fraction: Math.min(1, run / length) };
+  }
   const done = hero.lapsSinceLastPit;
   const left = strategy?.fuel.lapsOfFuel ?? null;
   if (done === null || left === null) return { done, total: null, fraction: null };

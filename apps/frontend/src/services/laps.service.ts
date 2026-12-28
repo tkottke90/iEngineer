@@ -1,4 +1,4 @@
-import type { SessionLaps } from '@iracing-engineer/types';
+import type { SessionEarlierLaps, SessionLaps } from '@iracing-engineer/types';
 import { apiFetch } from './api';
 
 type Fetcher = <T>(path: string, init?: RequestInit) => Promise<T>;
@@ -15,6 +15,19 @@ export function fetchSessionLaps(
 ): Promise<SessionLaps> {
   return fetcher<SessionLaps>(
     `/api/v1/sessions/${encodeURIComponent(sessionKey)}/laps?carIdx=${carIdx}`,
+    { signal },
+  );
+}
+
+/** The same car's laps in the event's earlier sessions (Docs/Specs/race-control-earlier-laps.md). */
+export function fetchEarlierLaps(
+  sessionKey: string,
+  carIdx: number,
+  signal?: AbortSignal,
+  fetcher: Fetcher = apiFetch,
+): Promise<SessionEarlierLaps> {
+  return fetcher<SessionEarlierLaps>(
+    `/api/v1/sessions/${encodeURIComponent(sessionKey)}/laps/earlier?carIdx=${carIdx}`,
     { signal },
   );
 }

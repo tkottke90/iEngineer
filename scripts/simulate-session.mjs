@@ -98,6 +98,11 @@
  *                       apply: --speed [1, not 10: a fixture plays in real time], --client-id (replaces the
  *                       recorded one), --sub-session (makes the replay a new session) and --end
  *
+ *   --weekend           Practice, Qualify and Race (SessionNum 0 to 2) walking through SessionState, printing the chip
+ *                       Race Control should show. No green or start flag is ever sent. The drive options above are
+ *                       ignored; --cars, --sub-session, --client-id, --player-id and --end apply
+ *   --state-s S         real seconds each --weekend state lasts [10]
+ *
  * Every flag state: --race-laps 6 --caution-lap 2 --yellow-lap 4 --blue-lap 5
  */
 import { readFileSync } from 'node:fs';
@@ -105,6 +110,7 @@ import Redis from 'ioredis';
 import { accidentState, KINDS, repairStartS, INCIDENT_POINTS } from './lib/accident-scenario.mjs';
 import { PLAYER_LIVE, PLAYER_SESSION } from './lib/car-scope.mjs';
 import { planReplay } from './lib/fixture-replay.mjs';
+import { WEEKEND } from './lib/weekend-scenario.mjs';
 
 const args = process.argv.slice(2);
 const opt = (name, def) => {
@@ -289,7 +295,7 @@ const swapDriver = {
 const playerDriver = { ...drivers[playerCar] };
 if (inCarFromLap > 0) Object.assign(drivers[playerCar], swapDriver);
 
-function sessionEvent() {
+function sessionEvent(session = { session_type: 'Race' }) {
   return JSON.stringify({
     active: true,
     ts: Date.now(),
@@ -300,7 +306,7 @@ function sessionEvent() {
     player_car_name: 'Sim Car GT3',
     player_car_idx: playerCar,
     player_user_id: PLAYER_USER_ID,
-    session_type: 'Race',
+    ...session,
     wall_clock_time: new Date().toTimeString().slice(0, 8),
     session_id: subSession ? 1 : 0,
     sub_session_id: subSession,
@@ -352,8 +358,105 @@ async function replayFixture(file) {
   await redis.quit();
 }
 
+/** --weekend: each state held for --state-s real seconds, the cars lapping whenever the state has them moving. */
+async function runWeekend() {
+  const stateS = Number(opt('state-s', 10));
+  const publish = (stream, maxLen, obj) =>
+    redis.xadd(stream, 'MAXLEN', '~', maxLen, '*', ...columns(obj));
+  await redis.xadd(
+    'iracing:events:connection',
+    '*',
+    'payload',
+    JSON.stringify({ status: 'Connected', ts: Date.now(), client_id: clientId }),
+  );
+  console.log(`[sim] weekend: sub_session=${subSession}, ${stateS}s per state`);
+  for (const [sessionNum, { sessionType, steps }] of WEEKEND.entries()) {
+    let sessionTime = 0;
+    let distance = 0; // laps
+    let announced = false;
+    for (const { state, name, chip, flags, moving } of steps) {
+      console.log(`[sim] ${sessionType}: ${name} (SessionState ${state}) → expect "${chip}"`);
+      const ticks = Math.round(stateS * LIVE_HZ);
+      for (let tick = 0; tick < ticks; tick++) {
+        const pct = distance % 1;
+        const completed = Math.floor(distance);
+        const dist = drivers.map((_, c) => Number(((pct + 1 - c * 0.03) % 1).toFixed(4)));
+        await publish('iracing:telemetry:live', '3600', {
+          _ts: Date.now(),
+          SessionTime: sessionTime.toFixed(3),
+          SessionNum: sessionNum,
+          SessionState: state,
+          SessionFlags: flags,
+          PlayerCarIdx: playerCar,
+          IsOnTrack: true,
+          PlayerCarMyIncidentCount: 0,
+          PlayerCarTeamIncidentCount: 0,
+          PlayerCarDriverIncidentCount: 0,
+          Lap: completed + 1,
+          LapCompleted: completed,
+          LapDistPct: pct.toFixed(4),
+          OnPitRoad: false,
+          Speed: moving ? 55 : 0,
+          Gear: moving ? 5 : 0,
+          RPM: moving ? 7200 : 900,
+          AirTemp: 23.5,
+          RelativeHumidity: 0.55,
+          WindVel: 2.1,
+          Skies: 1,
+          CamCarIdx: playerCar,
+          CamGroupNumber: 9,
+          CamCameraNumber: 1,
+          CarIdxLapDistPct: dist,
+          CarIdxTrackSurface: drivers.map(() => 3),
+        });
+        // After the first frame of the new SessionNum, as the client does: the number moves before the YAML does.
+        if (!announced) {
+          announced = true;
+          await redis.xadd(
+            'iracing:events:session',
+            '*',
+            'payload',
+            sessionEvent({ session_type: sessionType, session_num: sessionNum }),
+          );
+        }
+        if (tick % SESSION_EVERY === 0)
+          await publish('iracing:telemetry:session', '900', {
+            _ts: Date.now(),
+            FuelLevel: fuel.toFixed(3),
+            FuelLevelPct: (fuel / tank).toFixed(4),
+            SessionLapsRemain: 32767,
+            SessionTimeRemain: Math.max(0, 1800 - sessionTime).toFixed(1),
+            PlayerCarPosition: playerCar + 1,
+            PlayerCarClassPosition: playerCar + 1,
+            CarIdxPosition: drivers.map((_, c) => c + 1),
+            CarIdxClassPosition: drivers.map((_, c) => c + 1),
+            CarIdxLapCompleted: drivers.map(() => completed),
+            CarIdxLastLapTime: drivers.map(() => lapTime),
+            CarIdxBestLapTime: drivers.map(() => lapTime),
+            CarIdxEstTime: drivers.map(() => lapTime),
+            CarIdxF2Time: drivers.map((_, c) => c * 1.5),
+            CarIdxOnPitRoad: drivers.map(() => false),
+          });
+        sessionTime += 1 / LIVE_HZ;
+        if (moving) distance += 1 / (LIVE_HZ * lapTime);
+        if (tick % 6 === 5) await sleep(100);
+      }
+    }
+  }
+  if (has('end'))
+    await redis.xadd(
+      'iracing:events:session',
+      '*',
+      'payload',
+      JSON.stringify({ active: false, ts: Date.now(), client_id: clientId }),
+    );
+  console.log('[sim] weekend done');
+  await redis.quit();
+}
+
 async function main() {
   if (opt('fixture')) return replayFixture(opt('fixture'));
+  if (has('weekend')) return runWeekend();
   console.log(
     `[sim] sub_session=${subSession} laps=${laps} lap=${lapTime}s burn=${burn}L fuel=${fuel}L speed=${speed}x`,
   );
@@ -527,6 +630,10 @@ async function main() {
                 Brake: 0,
                 LatAccel: 1.2,
                 LongAccel: 0.4,
+                AirTemp: 23.5,
+                RelativeHumidity: 0.55,
+                WindVel: 2.1,
+                Skies: 1,
                 CamCarIdx: playerCar,
                 CamGroupNumber: 9,
                 CamCameraNumber: 1,

@@ -33,6 +33,7 @@ import { RaceEventsDao } from '../../src/dao/race-events.dao.js';
 import { LapsDao } from '../../src/dao/laps.dao.js';
 import { MAX_SESSION_LAPS } from '@iracing-engineer/types';
 import { FuelSettingsDao } from '../../src/dao/fuel-settings.dao.js';
+import { StopsDao } from '../../src/dao/stops.dao.js';
 import { createSessionsRouter } from '../../src/handlers/sessions.js';
 import { callRouter, passUser } from '../helpers/router-harness.js';
 import type { PersistRecord } from '../../src/types/persist-records.js';
@@ -629,6 +630,81 @@ describe('PostgreSQL persistence', function () {
     expect(capped.laps[0].lap).to.equal(6);
     expect(capped.stints.map((s) => s.stintNo)).to.deep.equal([2]);
 
+    await db.runtime().close();
+  });
+
+  it(`should find a car by number in the event's earlier sessions ${TestTypes.EXTERNAL}`, async () => {
+    await pool.query(
+      `INSERT INTO sessions (session_key, session_type, started_at)
+       VALUES ('it-9100:0', 'Practice', now()), ('it-9100:2', 'Race', now())`,
+    );
+    await pool.query(
+      `INSERT INTO session_cars (session_key, car_idx, car_number, team_name)
+       VALUES ('it-9100:0', 9, '14', 'Ours'), ('it-9100:0', 3, '15', 'Ours'), ('it-9100:2', 3, '14', 'Ours')`,
+    );
+    const db = postgres({
+      contract: contractFromJson<Contract>(contractJson),
+      url: DATABASE_URL!,
+    }) as unknown as Db;
+    const dao = LapsDao.createInstance(db);
+
+    expect(await dao.earlierCars('it-9100:2', 3)).to.deep.equal([
+      { sessionKey: 'it-9100:0', sessionNum: 0, sessionType: 'Practice', carIdx: 9 },
+    ]);
+    expect(await dao.earlierCars('it-9100:2', 4)).to.equal(null);
+
+    await db.runtime().close();
+  });
+
+  it(`should read back a car's stints, stops and marks, and keep one typed-in last stop ${TestTypes.EXTERNAL}`, async () => {
+    const db = postgres({
+      contract: contractFromJson<Contract>(contractJson),
+      url: DATABASE_URL!,
+    }) as unknown as Db;
+    const dao = StopsDao.createInstance(db);
+    const { Stints, PitStops } = db.orm.public;
+    const at = new Date('2026-06-01T12:00:00Z');
+    await Stints.create({
+      sessionKey: 'stops:0',
+      carIdx: 3,
+      stintNo: 1,
+      driverId: null,
+      startedAt: at,
+      endedAt: at,
+      startLap: 0,
+      endLap: 24,
+      laps: 24,
+      closedReason: 'pit_entry',
+    });
+    await PitStops.create({
+      sessionKey: 'stops:0',
+      carIdx: 3,
+      driverId: null,
+      lap: 24,
+      enteredAt: at,
+      exitedAt: at,
+      durationS: 45,
+      fuelBefore: null,
+      fuelAfter: null,
+      fuelAdded: null,
+      serviced: null,
+      repairLeftAtEntry: null,
+      optRepairLeftAtEntry: null,
+    });
+    await dao.setMark('stops:0', 3, 10, { lap: 10, mark: 'entered', litres: null }, 'Jane');
+    await dao.setMark('stops:0', 3, 12, { lap: 12, mark: 'entered', litres: null }, 'Jane');
+    await dao.setMark('stops:0', 3, 24, { lap: 24, mark: 'splash', litres: 12 }, 'Jane');
+    await dao.setMark('stops:0', 3, 30, { lap: 30, mark: 'none', litres: null }, 'Jane');
+    await dao.setMark('stops:0', 3, 30, null, 'Jane');
+
+    const got = await dao.history('stops:0', 3);
+    expect(got.stints).to.deep.equal([
+      { stintNo: 1, startLap: 0, endLap: 24, closedReason: 'pit_entry' },
+    ]);
+    expect([...got.stopDurations]).to.deep.equal([[24, 45]]);
+    expect([...got.marks.keys()].sort((a, b) => a - b)).to.deep.equal([12, 24]);
+    expect(got.marks.get(24)).to.deep.equal({ lap: 24, mark: 'splash', litres: 12 });
+    expect(got.earlier).to.deep.equal({ fuelPerLap: null, lapTime: null });
     await db.runtime().close();
   });
 

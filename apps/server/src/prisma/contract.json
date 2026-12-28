@@ -152,6 +152,10 @@
       "model": "Stints",
       "namespace": "public"
     },
+    "stop_marks": {
+      "model": "StopMarks",
+      "namespace": "public"
+    },
     "telemetry_sample_stats": {
       "model": "TelemetrySampleStats",
       "namespace": "public"
@@ -1257,6 +1261,13 @@
                   "kind": "scalar"
                 }
               },
+              "lapTime": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/float8@1",
+                  "kind": "scalar"
+                }
+              },
               "stopFill": {
                 "nullable": true,
                 "type": {
@@ -1297,6 +1308,9 @@
                 },
                 "fuelPerLap": {
                   "column": "fuel_per_lap"
+                },
+                "lapTime": {
+                  "column": "lap_time"
                 },
                 "stopFill": {
                   "column": "stop_fill"
@@ -4903,6 +4917,90 @@
               "table": "stints"
             }
           },
+          "StopMarks": {
+            "fields": {
+              "carIdx": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "lap": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "litres": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/float4@1",
+                  "kind": "scalar"
+                }
+              },
+              "mark": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "sessionKey": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "updatedAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 6
+                  }
+                }
+              },
+              "updatedBy": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {},
+            "storage": {
+              "fields": {
+                "carIdx": {
+                  "column": "car_idx"
+                },
+                "lap": {
+                  "column": "lap"
+                },
+                "litres": {
+                  "column": "litres"
+                },
+                "mark": {
+                  "column": "mark"
+                },
+                "sessionKey": {
+                  "column": "session_key"
+                },
+                "updatedAt": {
+                  "column": "updated_at"
+                },
+                "updatedBy": {
+                  "column": "updated_by"
+                }
+              },
+              "namespaceId": "public",
+              "table": "stop_marks"
+            }
+          },
           "TelemetrySampleStats": {
             "fields": {
               "brakeMax": {
@@ -6764,6 +6862,11 @@
                   "nullable": false
                 },
                 "fuel_per_lap": {
+                  "codecId": "pg/float8@1",
+                  "dataType": "pg/float8",
+                  "nullable": true
+                },
+                "lap_time": {
                   "codecId": "pg/float8@1",
                   "dataType": "pg/float8",
                   "nullable": true
@@ -9895,6 +9998,63 @@
               },
               "uniques": []
             },
+            "stop_marks": {
+              "columns": {
+                "car_idx": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": false
+                },
+                "lap": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": false
+                },
+                "litres": {
+                  "codecId": "pg/float4@1",
+                  "dataType": "pg/float4",
+                  "nullable": true
+                },
+                "mark": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "session_key": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "updated_at": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 6
+                  }
+                },
+                "updated_by": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                }
+              },
+              "foreignKeys": [],
+              "indexes": [],
+              "primaryKey": {
+                "columns": [
+                  "session_key",
+                  "car_idx",
+                  "lap"
+                ],
+                "name": "stop_marks_pkey"
+              },
+              "uniques": []
+            },
             "telemetry_sample_stats": {
               "columns": {
                 "brake_max": {
@@ -10479,7 +10639,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "82e92e2ee982f26f37376e92852f7d4a2e364fd6e875c7cf65c99de254c27f8d"
+    "storageHash": "92faf606f2569775ac5dfb4127b456fb73aae2b395fb2771fae1c0f1174554fb"
   },
   "execution": {
     "executionHash": "18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d",

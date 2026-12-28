@@ -1,0 +1,51 @@
+[
+  {
+    "id": "table.stop_marks",
+    "label": "Create table \"stop_marks\"",
+    "summary": "Creates table \"stop_marks\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "stop_marks"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"stop_marks\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"stop_marks\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"stop_marks\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"stop_marks\"",
+        "sql": "CREATE TABLE \"public\".\"stop_marks\" (\n  \"car_idx\" int4 NOT NULL,\n  \"lap\" int4 NOT NULL,\n  \"litres\" float4,\n  \"mark\" text NOT NULL,\n  \"session_key\" text NOT NULL,\n  \"updated_at\" timestamptz(6) DEFAULT (now()) NOT NULL,\n  \"updated_by\" text,\n  CONSTRAINT \"stop_marks_pkey\" PRIMARY KEY (\"session_key\", \"car_idx\", \"lap\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"stop_marks\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"stop_marks\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"stop_marks\""
+        }
+      }
+    ]
+  }
+]

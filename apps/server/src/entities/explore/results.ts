@@ -40,7 +40,8 @@ export function sessionLabel(row: SessionLabelRow | undefined, key: string): str
   if (!row) return key;
   const d = row.startedAt;
   const date = `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
-  return row.trackName ? `${row.trackName} · ${date}` : date;
+  const type = row.sessionType?.toLowerCase() === 'unknown' ? null : row.sessionType;
+  return [row.trackName, date, type].filter(Boolean).join(' · ');
 }
 
 /** Names one group value; a car's label is its own session's, so a row's session decides it. */
@@ -80,7 +81,7 @@ export function groupValue(
         labels.sessions.find((s) => s.sessionKey === id),
         id,
       );
-      // Two races at one track on one day read the same: the sub-session id tells them apart.
+      // Two sessions of one type at one track on one day read the same: the sub-session id tells them apart.
       const clash = labels.sessions.some(
         (s) => s.sessionKey !== id && sessionLabel(s, s.sessionKey) === label,
       );

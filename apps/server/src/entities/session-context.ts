@@ -32,6 +32,9 @@ export type CarTelemetry = Pick<
 /** A field client silent for this long gives way to the next client of its session that sends. */
 export const CLIENT_STALE_MS = 5_000;
 
+/** irsdk_Skies, by code. */
+const SKIES = ['Clear', 'Partly cloudy', 'Mostly cloudy', 'Overcast'];
+
 export type SessionContextDeps = Omit<
   AnalysisPipelineDeps,
   'telemetry' | 'race' | 'fieldClient' | 'claimedOccupant' | 'base'
@@ -147,8 +150,26 @@ export class SessionContext {
     this.lastEntryAt = receivedAt;
     this.sources.live(clientId, frame, receivedAt);
     const field = await this.#takeField(clientId, receivedAt, true);
-    if (field) this.telemetry.setLive(frame, receivedAt);
+    if (field) {
+      this.telemetry.setLive(frame, receivedAt);
+      this.#setWeather(frame);
+    }
     await this.pipeline.onLive(frame, receivedAt, this.#role(clientId, field, receivedAt));
+  }
+
+  /** A frame without the whole reading (an older replay, a lean source) keeps the last one. */
+  #setWeather({ airTemp, relativeHumidity, windVel, skies }: LiveFrame): void {
+    const session = this.race.getSnapshot().session;
+    if (!session || airTemp == null || relativeHumidity == null || windVel == null) return;
+    this.race.setSession({
+      ...session,
+      weather: {
+        tempCelsius: airTemp,
+        humidity: relativeHumidity,
+        windSpeedMs: windVel,
+        skies: skies == null ? '' : (SKIES[skies] ?? ''),
+      },
+    });
   }
 
   async session(clientId: string, frame: SessionFrame, receivedAt: number): Promise<void> {

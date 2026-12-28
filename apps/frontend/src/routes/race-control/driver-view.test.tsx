@@ -162,6 +162,26 @@ describe('DriverView', () => {
     expect(readouts().Position).toBe('P3');
   });
 
+  it("shows the server's fuel estimate for our car though its driver sends no car data", () => {
+    const hero = { ...HERO, fuelLevel: null, throttle: null, brake: null, speed: null, gear: null };
+    const strategy = {
+      ...DASHBOARD.strategy!,
+      fuel: { ...DASHBOARD.strategy!.fuel, source: 'estimated' as const, level: 53.4 },
+    };
+    render(
+      <DriverView race={ready({ ...RACE, hero })} dashboard={ready({ ...DASHBOARD, strategy })} />,
+      host,
+    );
+
+    expect(readouts().Fuel).toBe('53.4');
+    const fuel = host.querySelector('section[aria-label="Fuel"]')!.textContent;
+    expect(fuel).toContain('L est.');
+    expect(fuel).not.toContain('No telemetry from this car');
+    expect(host.querySelector('[aria-label="Stint progress"]')).not.toBeNull();
+    // Nothing estimates the inputs.
+    expect(host.querySelector('[aria-label="Throttle"]')).toBeNull();
+  });
+
   it('shows the inputs of a car with telemetry', () => {
     render(<DriverView race={ready(RACE)} dashboard={ready(DASHBOARD)} />, host);
 

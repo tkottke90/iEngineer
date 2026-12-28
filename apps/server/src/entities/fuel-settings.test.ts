@@ -10,6 +10,7 @@ const row = (fuelPerLap: number | null, stopFill: number | null): FuelSettingsRo
   trackName: 'Okayama',
   fuelPerLap,
   stopFill,
+  lapTime: null,
   updatedAt: new Date(0),
   updatedBy: null,
 });

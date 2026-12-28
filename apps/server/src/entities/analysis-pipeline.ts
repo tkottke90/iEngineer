@@ -1,3 +1,4 @@
+import type { StopHistory } from './strategy-engine.js';
 import type {
   ConnectionEvent,
   LiveFrame,
@@ -66,6 +67,8 @@ export interface AnalysisPipelineDeps {
   carSampleIntervalS?: number;
   /** Fuel settings per car and track, for the strategy's estimate without in-car fuel. */
   fuelSettings?: Pick<FuelSettingsStore, 'get' | 'load' | 'onChange'>;
+  /** A car's stored stints, stops and marks, for its next-stop prediction. */
+  stopHistory?: (sessionKey: string, carIdx: number) => Promise<StopHistory>;
   /** Who is bound to the live session (Docs/Specs/session-bindings.md §2). */
   membership?: Pick<SessionMembership, 'onSessionStarted' | 'onSessionEnded' | 'onOccupancy'>;
   /**
@@ -101,6 +104,7 @@ export class AnalysisPipeline {
   private lastCamCarIdx: number | null | undefined;
   private lastCheckpointAt = 0;
   private checkpointDue = false;
+  private persistedType: string | null = null;
   private readonly stopFuelSettings: (() => void) | undefined;
 
   /** The base of the identity checkpoint last saved, cleared when its session ends. */
@@ -159,6 +163,7 @@ export class AnalysisPipeline {
         persist: this.deps.persist,
         safetyMarginLaps: this.deps.safetyMarginLaps,
         fuelSettings: this.deps.fuelSettings,
+        history: this.deps.stopHistory,
         driverId: () => this.cars.occupantId(carIdx),
         notify: (reason) => this.notify(reason),
       });
@@ -250,6 +255,7 @@ export class AnalysisPipeline {
   /** The field client's session event, already in the store. */
   async onSessionEvent(event: SessionEvent): Promise<void> {
     this.applyTransition(this.tracker.onSessionEvent(event), event);
+    this.noteSessionType(event);
     const key = this.tracker.currentKey;
     this.deps.telemetry.setSessionKey(key);
     this.cars.onSessionEvent(event);
@@ -360,21 +366,11 @@ export class AnalysisPipeline {
           .saveIdentity({ ...identity, clientId: this.deps.fieldClient() })
           .catch((err) => logger.warn('Identity checkpoint failed', { error: String(err) }));
       }
+      this.persistedType = null;
       this.sessionProcessor.reset();
       this.gapModel.reset();
       race.reset();
-      const live = telemetry.live;
-      this.deps.persist?.({
-        kind: 'session_start',
-        sessionKey: t.started,
-        startedAt: Date.now(),
-        subSessionId: info?.sub_session_id || null,
-        sessionId: info?.session_id || null,
-        sessionNum: live?.sessionNum ?? null,
-        trackName: info?.track_name ?? null,
-        carName: info?.player_car_name ?? null,
-        sessionType: info?.session_type ?? null,
-      });
+      this.persistSession(t.started, info);
       logger.info('Session opened', { sessionKey: t.started });
       // A SessionNum change can open a session without a new session event: re-apply the last known session info
       // under the new key.
@@ -389,6 +385,36 @@ export class AnalysisPipeline {
     }
     // After the key is set and session_start is queued, so new bindings land under the new key and after its row.
     if (t.started || t.ended) void this.afterTransition(t);
+  }
+
+  /**
+   * Writes the session's row. `info` can still describe the session before this one (SessionNum moved first), so its
+   * type is left out then; the client's next event fills it in.
+   */
+  private persistSession(sessionKey: string, info: SessionEvent | null): void {
+    const num = this.tracker.identity()?.sessionNum;
+    const stale = info?.session_num !== undefined && info.session_num !== num;
+    const sessionType = stale ? null : (info?.session_type ?? null);
+    this.persistedType = sessionType;
+    this.deps.persist?.({
+      kind: 'session_start',
+      sessionKey,
+      startedAt: Date.now(),
+      subSessionId: info?.sub_session_id || null,
+      sessionId: info?.session_id || null,
+      sessionNum: this.deps.telemetry.live?.sessionNum ?? null,
+      trackName: info?.track_name ?? null,
+      carName: info?.player_car_name ?? null,
+      sessionType,
+    });
+  }
+
+  /** Corrects the row's type once an event says it is for this very session. An older client cannot say. */
+  private noteSessionType(event: SessionEvent): void {
+    const id = this.tracker.identity();
+    if (!id || !event.active || event.session_num !== id.sessionNum) return;
+    if (!event.session_type || event.session_type === this.persistedType) return;
+    this.persistSession(id.key, event);
   }
 
   /** Updates the membership, then tells the transition listeners. Never awaited: the live path does not wait. */
@@ -414,6 +440,7 @@ export class AnalysisPipeline {
       this.analyses.get(r.record.carIdx)?.takeCarRecord(r)
     )
       return;
+    if (r.kind === 'stint') this.analyses.get(r.carIdx)?.noteStint(r);
     // A linked driver taking a car joins the session's members before the occupancy is queued.
     if (r.kind === 'occupancy') void this.deps.membership?.onOccupancy(r);
     this.deps.persist?.(r);

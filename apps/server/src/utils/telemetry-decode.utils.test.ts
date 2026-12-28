@@ -108,6 +108,10 @@ describe('telemetry decode', () => {
         playerCarTowTime: null,
         carIdxLapDistPct: [0.1, 0.42],
         carIdxTrackSurface: [3, 1],
+        airTemp: null,
+        relativeHumidity: null,
+        windVel: null,
+        skies: null,
       });
     });
 
@@ -144,7 +148,19 @@ describe('telemetry decode', () => {
         playerCarTowTime: null,
         carIdxLapDistPct: [],
         carIdxTrackSurface: [],
+        airTemp: null,
+        relativeHumidity: null,
+        windVel: null,
+        skies: null,
       });
+    });
+
+    it(`should decode the weather ${TestTypes.UNIT}`, () => {
+      const frame = toLiveFrame(
+        wireFrame({ AirTemp: '23.5', RelativeHumidity: '0.55', WindVel: '2.1', Skies: '1' }),
+      );
+
+      expect(frame).to.include({ airTemp: 23.5, relativeHumidity: 0.55, windVel: 2.1, skies: 1 });
     });
 
     it(`should decode a number as null when the wire value is unavailable ${TestTypes.UNIT}`, () => {
@@ -161,12 +177,36 @@ describe('telemetry decode', () => {
       expect(toLiveFrame(wireFrame({ _ts: '1', IsOnTrack: '' })).isOnTrack).to.equal(null);
     });
 
+    it(`should decode the weather ${TestTypes.UNIT}`, () => {
+      const frame = toLiveFrame(
+        wireFrame({ AirTemp: '23.5', RelativeHumidity: '0.55', WindVel: '2.1', Skies: '1' }),
+      );
+
+      expect(frame).to.include({ airTemp: 23.5, relativeHumidity: 0.55, windVel: 2.1, skies: 1 });
+    });
+
     it(`should decode a number as null when it is a numeric string ${TestTypes.UNIT}`, () => {
       expect(toLiveFrame({ Speed: '61.2' }).speed).to.equal(null);
     });
 
+    it(`should decode the weather ${TestTypes.UNIT}`, () => {
+      const frame = toLiveFrame(
+        wireFrame({ AirTemp: '23.5', RelativeHumidity: '0.55', WindVel: '2.1', Skies: '1' }),
+      );
+
+      expect(frame).to.include({ airTemp: 23.5, relativeHumidity: 0.55, windVel: 2.1, skies: 1 });
+    });
+
     it(`should decode a number as null when it is not finite ${TestTypes.UNIT}`, () => {
       expect(toLiveFrame({ Speed: Number.POSITIVE_INFINITY }).speed).to.equal(null);
+    });
+
+    it(`should decode the weather ${TestTypes.UNIT}`, () => {
+      const frame = toLiveFrame(
+        wireFrame({ AirTemp: '23.5', RelativeHumidity: '0.55', WindVel: '2.1', Skies: '1' }),
+      );
+
+      expect(frame).to.include({ airTemp: 23.5, relativeHumidity: 0.55, windVel: 2.1, skies: 1 });
     });
 
     it(`should decode a number as null when it is NaN ${TestTypes.UNIT}`, () => {

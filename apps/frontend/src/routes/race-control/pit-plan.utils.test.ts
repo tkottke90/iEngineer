@@ -25,7 +25,6 @@ import {
   writeStoredLoss,
   estimateLine,
   menuKnown,
-  settingsLine,
   formatRepair,
   repairLine,
   tyreCorners,
@@ -497,29 +496,6 @@ describe('the estimate without in-car fuel', () => {
 
   it('is nothing without an estimate', () => {
     expect(estimateLine(fuel({ source: 'none', level: null, anchor: null }))).toBeNull();
-  });
-});
-
-describe('settingsLine', () => {
-  it('names the fuel per lap and a full-tank fill', () => {
-    expect(settingsLine({ fuelPerLap: 2.4, stopFill: null })).toBe(
-      '2.40 L/lap · stops fill the tank',
-    );
-  });
-
-  it('names a set fill', () => {
-    expect(settingsLine({ fuelPerLap: 2.4, stopFill: 50 })).toBe('2.40 L/lap · stops leave 50.0 L');
-  });
-
-  it('says when only the fill is set', () => {
-    expect(settingsLine({ fuelPerLap: null, stopFill: 50 })).toBe(
-      'fuel per lap not set · stops leave 50.0 L',
-    );
-  });
-
-  it('is nothing when nothing is set', () => {
-    expect(settingsLine({ fuelPerLap: null, stopFill: null })).toBeNull();
-    expect(settingsLine(null)).toBeNull();
   });
 });
 

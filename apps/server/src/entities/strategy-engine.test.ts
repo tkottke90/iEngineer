@@ -1068,4 +1068,36 @@ describe('StrategyEngine', () => {
       expect(rec.assumptions).to.include('Fuel per lap 2.50 L — set for this car and track');
     });
   });
+
+  describe('the next stop', () => {
+    const lean = (ts: number, lapsDone: number) =>
+      sessionFrame({ ts, carIdxLapCompleted: [lapsDone], carIdxOnPitRoad: [false] });
+    const stint = { stintNo: 1, startLap: 0, endLap: 20, closedReason: 'pit_entry' };
+    const withHistory = (marks = new Map()) => {
+      const e = build({
+        history: () => ({
+          stints: [stint, { stintNo: 2, startLap: 21, endLap: null, closedReason: null }],
+          stopDurations: new Map(),
+          marks,
+          earlier: { fuelPerLap: null, lapTime: null },
+        }),
+      });
+      e.setTankCapacity(75, 1);
+      e.setFuelSettings({ fuelPerLap: 3, stopFill: null });
+      e.setPlayerCarIdx(0);
+      e.onSession(lean(1000, 30), 1000);
+      return e;
+    };
+
+    it(`should count fuel from a stop only the stints saw ${TestTypes.UNIT}`, () => {
+      const got = withHistory().snapshot(1000);
+      expect(got.fuel).to.include({ source: 'estimated', level: 45 });
+      expect(got.pit.nextStop).to.include({ fromLap: 20, pitLap: 45 });
+    });
+
+    it(`should not count a stop marked as taking no fuel as a fill ${TestTypes.UNIT}`, () => {
+      const got = withHistory(new Map([[20, { lap: 20, mark: 'none' as const, litres: null }]]));
+      expect(got.snapshot(1000).fuel.anchor?.kind).to.not.equal('stop');
+    });
+  });
 });

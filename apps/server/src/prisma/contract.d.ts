@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'82e92e2ee982f26f37376e92852f7d4a2e364fd6e875c7cf65c99de254c27f8d'>;
+  StorageHashBase<'92faf606f2569775ac5dfb4127b456fb73aae2b395fb2771fae1c0f1174554fb'>;
 export type ExecutionHash =
   ExecutionHashBase<'18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d'>;
 export type ProfileHash =
@@ -422,6 +422,7 @@ export namespace Models {
   export type public_FuelSettings = {
     carName: FieldOutputTypes['public']['FuelSettings']['carName'];
     fuelPerLap: FieldOutputTypes['public']['FuelSettings']['fuelPerLap'];
+    lapTime: FieldOutputTypes['public']['FuelSettings']['lapTime'];
     stopFill: FieldOutputTypes['public']['FuelSettings']['stopFill'];
     trackName: FieldOutputTypes['public']['FuelSettings']['trackName'];
     updatedAt: FieldOutputTypes['public']['FuelSettings']['updatedAt'];
@@ -805,6 +806,16 @@ export namespace Models {
     stintNo: FieldOutputTypes['public']['Stints']['stintNo'];
     readonly [RelationKeys]?: never;
   };
+  export type public_StopMarks = {
+    carIdx: FieldOutputTypes['public']['StopMarks']['carIdx'];
+    lap: FieldOutputTypes['public']['StopMarks']['lap'];
+    litres: FieldOutputTypes['public']['StopMarks']['litres'];
+    mark: FieldOutputTypes['public']['StopMarks']['mark'];
+    sessionKey: FieldOutputTypes['public']['StopMarks']['sessionKey'];
+    updatedAt: FieldOutputTypes['public']['StopMarks']['updatedAt'];
+    updatedBy: FieldOutputTypes['public']['StopMarks']['updatedBy'];
+    readonly [RelationKeys]?: never;
+  };
   export type public_TelemetrySampleStats = {
     brakeMax: FieldOutputTypes['public']['TelemetrySampleStats']['brakeMax'];
     brakeMin: FieldOutputTypes['public']['TelemetrySampleStats']['brakeMin'];
@@ -971,6 +982,7 @@ export declare const models: {
     ShotComputers: Models.public_ShotComputers;
     Shots: Models.public_Shots;
     Stints: Models.public_Stints;
+    StopMarks: Models.public_StopMarks;
     TelemetrySampleStats: Models.public_TelemetrySampleStats;
     TelemetrySamples: Models.public_TelemetrySamples;
     TriggerRules: Models.public_TriggerRules;
@@ -1735,6 +1747,12 @@ type ContractBase = Omit<
                   readonly many: false;
                 };
                 readonly fuel_per_lap: {
+                  readonly dataType: 'pg/float8';
+                  readonly codecId: 'pg/float8@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly lap_time: {
                   readonly dataType: 'pg/float8';
                   readonly codecId: 'pg/float8@1';
                   readonly nullable: true;
@@ -4325,6 +4343,61 @@ type ContractBase = Omit<
               indexes: readonly [];
               foreignKeys: readonly [];
             };
+            readonly stop_marks: {
+              columns: {
+                readonly car_idx: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly lap: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly litres: {
+                  readonly dataType: 'pg/float4';
+                  readonly codecId: 'pg/float4@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly mark: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly session_key: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly updated_at: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                  readonly typeParams: { readonly precision: 6 };
+                  readonly many: false;
+                };
+                readonly updated_by: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+              };
+              primaryKey: {
+                readonly columns: readonly ['session_key', 'car_idx', 'lap'];
+                readonly name: 'stop_marks_pkey';
+              };
+              uniques: readonly [];
+              indexes: readonly [];
+              foreignKeys: readonly [];
+            };
             readonly telemetry_sample_stats: {
               columns: {
                 readonly brake_max: {
@@ -5002,6 +5075,10 @@ type ContractBase = Omit<
     };
     readonly shots: { readonly namespace: 'public' & NamespaceId; readonly model: 'Shots' };
     readonly stints: { readonly namespace: 'public' & NamespaceId; readonly model: 'Stints' };
+    readonly stop_marks: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'StopMarks';
+    };
     readonly telemetry_sample_stats: {
       readonly namespace: 'public' & NamespaceId;
       readonly model: 'TelemetrySampleStats';
@@ -5661,6 +5738,10 @@ type ContractBase = Omit<
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
               };
+              readonly lapTime: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
+              };
               readonly stopFill: {
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
@@ -5689,6 +5770,7 @@ type ContractBase = Omit<
               readonly fields: {
                 readonly carName: { readonly column: 'car_name' };
                 readonly fuelPerLap: { readonly column: 'fuel_per_lap' };
+                readonly lapTime: { readonly column: 'lap_time' };
                 readonly stopFill: { readonly column: 'stop_fill' };
                 readonly trackName: { readonly column: 'track_name' };
                 readonly updatedAt: { readonly column: 'updated_at' };
@@ -7965,6 +8047,56 @@ type ContractBase = Omit<
                 readonly startLap: { readonly column: 'start_lap' };
                 readonly startedAt: { readonly column: 'started_at' };
                 readonly stintNo: { readonly column: 'stint_no' };
+              };
+            };
+          };
+          readonly StopMarks: {
+            readonly fields: {
+              readonly carIdx: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly lap: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly litres: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float4@1' };
+              };
+              readonly mark: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly sessionKey: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly updatedAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 6 };
+                };
+              };
+              readonly updatedBy: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+            };
+            readonly relations: Record<string, never>;
+            readonly storage: {
+              readonly table: 'stop_marks';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly carIdx: { readonly column: 'car_idx' };
+                readonly lap: { readonly column: 'lap' };
+                readonly litres: { readonly column: 'litres' };
+                readonly mark: { readonly column: 'mark' };
+                readonly sessionKey: { readonly column: 'session_key' };
+                readonly updatedAt: { readonly column: 'updated_at' };
+                readonly updatedBy: { readonly column: 'updated_by' };
               };
             };
           };

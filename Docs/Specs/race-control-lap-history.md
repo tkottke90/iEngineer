@@ -35,7 +35,8 @@ Race Control shows the fuel average, the pace and the pit call, but not the laps
 - Other cars' laps, or comparing cars: they belong elsewhere (the Data Explorer).
 - Editing or excluding laps by hand.
 - Fuel units other than litres: the app has no unit preference.
-- Finished sessions: Race Control is live only, though the route serves any session the caller can see.
+- Finished events: Race Control is live only, though the route serves any session the caller can see. The live
+  event's earlier sessions are shown (`race-control-earlier-laps.md`).
 
 ## 1. Server
 

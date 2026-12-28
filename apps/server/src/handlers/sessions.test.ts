@@ -259,3 +259,74 @@ describe('GET /:key/laps', () => {
     assert.notCalled(forCar);
   });
 });
+
+describe('GET /:key/laps/earlier', () => {
+  const laps = (sessionKey: string, carIdx: number, count = 1) => ({
+    sessionKey,
+    carIdx,
+    stints: [],
+    laps: Array.from({ length: count }, (_, i) => ({ lap: i + 1 })),
+  });
+  const car = (sessionNum: number, carIdx: number) => ({
+    sessionKey: `77:${sessionNum}`,
+    sessionNum,
+    sessionType: 'Practice',
+    carIdx,
+  });
+
+  let earlierCars: SinonStub;
+  let forCar: SinonStub;
+  let carsFor: SinonStub;
+
+  beforeEach(() => {
+    earlierCars = stub().resolves([car(1, 8), car(0, 3)]);
+    forCar = stub().callsFake((key: string, carIdx: number) => Promise.resolve(laps(key, carIdx)));
+    carsFor = stub().resolves([3]);
+    carsFor.withArgs(JANE.id, '77:1').resolves([8]);
+  });
+
+  afterEach(() => {
+    restore();
+  });
+
+  const get = () => {
+    const access = accessApp(carsFor);
+    return callRouter(
+      createSessionsRouter({ requireUser: asUser(JANE) }) as unknown as RequestHandler,
+      { ...access, dao: { ...access.dao, laps: { earlierCars, forCar } } },
+      'GET',
+      '/77%3A2/laps/earlier',
+      { query: { carIdx: '3' } },
+    );
+  };
+  const keys = (body: unknown) =>
+    (body as { sessions: Array<{ sessionKey: string }> }).sessions.map((s) => s.sessionKey);
+
+  it(`should answer the car's laps in each earlier session the caller has that car in ${TestTypes.ORCHESTRATION}`, async () => {
+    const result = await get();
+
+    expect(keys(result.body)).to.deep.equal(['77:1', '77:0']);
+    expect(result.body).to.have.property('pending', false);
+  });
+
+  it(`should leave out, unread, a session where the car is not the caller's ${TestTypes.ORCHESTRATION}`, async () => {
+    carsFor.withArgs(JANE.id, '77:1').resolves([5]);
+
+    const result = await get();
+
+    expect(keys(result.body)).to.deep.equal(['77:0']);
+    assert.calledOnceWithExactly(forCar, '77:0', 3);
+  });
+
+  it(`should leave out a session without laps ${TestTypes.ORCHESTRATION}`, async () => {
+    forCar.withArgs('77:0', 3).resolves(laps('77:0', 3, 0));
+
+    expect(keys((await get()).body)).to.deep.equal(['77:1']);
+  });
+
+  it(`should say to ask again while the car has no number stored ${TestTypes.ORCHESTRATION}`, async () => {
+    earlierCars.resolves(null);
+
+    expect((await get()).body).to.deep.equal({ sessions: [], pending: true });
+  });
+});

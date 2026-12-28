@@ -26,7 +26,11 @@ track_display_name?: string,
 /**
  * v1.1 — WeekendInfo.TrackConfigName.
  */
-track_config_name?: string, player_car_name?: string, player_car_idx?: number, session_type?: string, wall_clock_time?: string, 
+track_config_name?: string, player_car_name?: string, player_car_idx?: number, session_type?: string, 
+/**
+ * v1.4: the `SessionNum` that `session_type` describes.
+ */
+session_num?: number, wall_clock_time?: string, 
 /**
  * WeekendInfo.SessionID (0 offline).
  */

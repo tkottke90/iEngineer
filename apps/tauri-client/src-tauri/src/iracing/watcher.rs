@@ -73,6 +73,8 @@ pub fn spawn_connection_watcher<R: Runtime>(handle: AppHandle<R>) {
     std::thread::spawn(move || {
         let mut was_connected = false;
         let mut last_session_update: i32 = -1;
+        // SessionNum can move without the counter, and the session type follows it.
+        let mut last_session_num: Option<i32> = None;
         let mut tick: u32 = 0;
 
         loop {
@@ -88,7 +90,7 @@ pub fn spawn_connection_watcher<R: Runtime>(handle: AppHandle<R>) {
             // Open SDK to get a fresh snapshot of shared memory.
             // On Windows this is ~4 syscalls + 1 MB copy; negligible for a dev tool.
             // On non-Windows open() always fails, so we just log + skip below.
-            let sdk = match source::open_for_watcher(&handle.state::<AppState>()) {
+            let mut sdk = match source::open_for_watcher(&handle.state::<AppState>()) {
                 Ok(s) => s,
                 Err(e) => {
                     if is_connection_poll_tick {
@@ -127,11 +129,13 @@ pub fn spawn_connection_watcher<R: Runtime>(handle: AppHandle<R>) {
 
             // ── Session / field cache ──────────────────────────────────────
             let session_update = sdk.session_info_update();
-            if session_update != last_session_update {
+            sdk.populate_var_offsets();
+            let session_num = sdk.read_var_int("SessionNum");
+            if session_update != last_session_update || session_num != last_session_num {
                 last_session_update = session_update;
+                last_session_num = session_num;
 
-                let mut sdk_mut = sdk;
-                refresh_session(&handle, &mut sdk_mut);
+                refresh_session(&handle, &mut sdk);
                 continue; // skip tick this iteration — session change is higher priority
             }
 
@@ -143,11 +147,6 @@ pub fn spawn_connection_watcher<R: Runtime>(handle: AppHandle<R>) {
                     guard.clone()
                 };
                 if !watchlist.is_empty() {
-                    // populate_var_offsets is cheap (header parse only, no value reads).
-                    // We call it every tick because each IracingSDK is a fresh snapshot —
-                    // var_offsets are not carried over from the session-update branch.
-                    let mut sdk = sdk;
-                    sdk.populate_var_offsets();
                     let values = sdk.read_watchlist_values(&watchlist);
                     let _ = handle.emit("iracing://telemetry-tick", &values);
                 }

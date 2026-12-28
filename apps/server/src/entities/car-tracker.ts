@@ -3,6 +3,7 @@ import type { PersistRecord } from '../types/persist-records.js';
 import { driverKey, OccupancyTracker, type Occupant } from './occupancy.js';
 import { StintTracker } from './stints.js';
 import { CarLapTracker } from './car-lap-tracker.js';
+import { LapPace } from './lap-pace.js';
 import { IncidentTracker } from './incidents.js';
 import type { CarCheckpointEntry } from './checkpoint-store.js';
 import type { RaceState } from './race-state.js';
@@ -33,6 +34,7 @@ interface Session {
   occupancy: OccupancyTracker;
   stints: StintTracker;
   laps: CarLapTracker;
+  pace: LapPace;
   /** One per client: each client's counters are its own driver's. */
   incidents: Map<string, IncidentTracker>;
   seen: Set<number>;
@@ -77,6 +79,7 @@ export class CarTracker {
       occupancy: new OccupancyTracker(sessionKey, w),
       stints: new StintTracker(sessionKey),
       laps: new CarLapTracker(sessionKey, w),
+      pace: new LapPace(),
       incidents: new Map(),
       seen: new Set(),
       restored: new Map(),
@@ -212,7 +215,8 @@ export class CarTracker {
       (s.lastSampleAt === null || now - s.lastSampleAt >= this.opts.sampleIntervalS * 1000);
     if (sampling) s.lastSampleAt = now;
 
-    const field = this.raceState.getSnapshot().field;
+    const { field, session } = this.raceState.getSnapshot();
+    const caution = session?.sessionPhase === 'Caution';
     const count = Math.max(frame.carIdxLapCompleted.length, frame.carIdxOnPitRoad.length);
     for (let carIdx = 0; carIdx < count; carIdx++) {
       if (!this.drivers.has(carIdx)) continue;
@@ -228,6 +232,13 @@ export class CarTracker {
       );
       for (const record of out.laps) persist({ kind: 'lap', record });
       for (const record of out.pitStops) persist({ kind: 'pit_stop', record });
+      const pace = s.pace.onCar(carIdx, {
+        lap,
+        lastLapTime: frame.carIdxLastLapTime[carIdx] ?? null,
+        onPitRoad: onPit,
+        caution,
+        now,
+      });
 
       if (out.pitEntered) for (const r of s.stints.onPitEntry(carIdx, lap, now)) persist(r);
       if (out.pitExited) {
@@ -266,6 +277,7 @@ export class CarTracker {
           driverId: driver(),
           stintNo: stint?.stintNo ?? null,
           stintStartedAt: stint?.startedAt ?? null,
+          ...pace,
         });
       }
 

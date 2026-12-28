@@ -12,12 +12,14 @@ import type {
   PitRecommendation,
   PitStopRecord,
   ServiceState,
+  StopMark,
   SessionFrame,
   StrategySnapshot,
 } from '@iracing-engineer/types';
 import { heldRepairView, SessionFlags } from '@iracing-engineer/types';
 import { FuelModelEngine } from './fuel-model.js';
 import { PitSvFlag } from '../utils/telemetry-decode.utils.js';
+import { nextStop, type NextStopResult, type StintRow } from './next-stop.js';
 import { LIVE_STALE_MS } from './telemetry-store.js';
 
 /**
@@ -30,7 +32,17 @@ import { LIVE_STALE_MS } from './telemetry-store.js';
  * `onLap` / `onPitStop` callbacks.
  */
 
+/** What the car's stints and stop marks say, seen live or read back (Docs/Specs/pit-plan-next-stop.md). */
+export interface StopHistory {
+  stints: StintRow[];
+  stopDurations: ReadonlyMap<number, number>;
+  marks: ReadonlyMap<number, StopMark>;
+  /** Measured in earlier sessions of the event: stands in until this one has its own. */
+  earlier: { fuelPerLap: number | null; lapTime: number | null };
+}
+
 export interface StrategyOptions {
+  history?: () => StopHistory;
   fuelModel?: FuelModelEngine;
   /**
    * The car this engine analyses. It reads the car's own `CarIdxOnPitRoad` while the driver is out of the car and the
@@ -107,11 +119,14 @@ const PACE_EXCLUSIONS: ReadonlySet<LapExclusion> = new Set([
 const CAUTION_MASK = SessionFlags.caution | SessionFlags.cautionWaving;
 const ROLLING_WINDOW = 5;
 const PACE_WINDOW = 10;
+/** Clean laps before a measured lap time replaces the entered one. */
+const CLEAN_LAPS = 5;
 const FIELD_LAP_HISTORY = 50;
 
 export class StrategyEngine {
   readonly fuelModel: FuelModelEngine;
-  private readonly opts: Required<Omit<StrategyOptions, 'fuelModel' | 'carIdx'>>;
+  private readonly opts: Required<Omit<StrategyOptions, 'fuelModel' | 'carIdx' | 'history'>>;
+  private readonly history: (() => StopHistory) | null;
   private readonly carIdx: number | null;
   private readonly cb: StrategyCallbacks;
 
@@ -154,6 +169,7 @@ export class StrategyEngine {
       outlierFactor: opts.outlierFactor ?? 1.07,
     };
     this.carIdx = opts.carIdx ?? null;
+    this.history = opts.history ?? null;
     this.cb = callbacks;
   }
 
@@ -569,10 +585,52 @@ export class StrategyEngine {
     };
   }
 
-  private fuelAnalysis(stats: LapStats): FuelAnalysis {
+  /** A lap time measured here (enough clean laps, in-car or from the field), else from an earlier session. */
+  private seenLapTime(stats: LapStats, history: StopHistory | null): number | null {
+    if (stats.validCount >= CLEAN_LAPS) return stats.average;
+    const clean = this.fieldLaps.filter((l) => l.lapTime !== null && !l.pit && !l.caution);
+    if (clean.length >= CLEAN_LAPS) return this.fieldPace();
+    return history?.earlier.lapTime ?? null;
+  }
+
+  /** Our car's next stop, and what its last fill makes the fuel count down from. */
+  private nextStopFor(
+    history: StopHistory,
+    stats: LapStats,
+    perLap: number | null,
+    fuel: FuelAnalysis | null,
+  ): NextStopResult {
+    const reading =
+      fuel && fuel.level !== null && fuel.anchor?.kind === 'reading'
+        ? { level: fuel.level, lap: fuel.anchor.lap }
+        : null;
+    return nextStop({
+      stints: history.stints,
+      stopDurations: history.stopDurations,
+      marks: history.marks,
+      currentLap: this.ourLap(),
+      tankCapacity: this.tankCapacity,
+      stopFill: this.settings?.stopFill ?? null,
+      fuelPerLap: { yours: this.settings?.fuelPerLap ?? null, seen: perLap },
+      lapTime: {
+        yours: this.settings?.lapTime ?? null,
+        seen: this.seenLapTime(stats, history),
+      },
+      reading,
+      raceLapsRemaining: fuel?.raceLapsRemaining ?? null,
+      sessionTime: this.live?.sessionTime ?? null,
+    });
+  }
+
+  private measuredPerLap(history: StopHistory | null): number | null {
+    const laps = this.laps.filter((l) => l.validForFuel).map((l) => l.fuelUsed!);
+    const recent = laps.slice(-ROLLING_WINDOW);
+    return recent.length ? mean(recent) : (history?.earlier.fuelPerLap ?? null);
+  }
+
+  private fuelAnalysis(stats: LapStats, history: StopHistory | null): FuelAnalysis {
     const fuelLaps = this.laps.filter((l) => l.validForFuel).map((l) => l.fuelUsed!);
-    const recent = fuelLaps.slice(-ROLLING_WINDOW);
-    const measured = recent.length ? mean(recent) : null;
+    const measured = this.measuredPerLap(history);
     const reading = this.session?.fuelLevel ?? null;
 
     let level = reading;
@@ -587,6 +645,7 @@ export class StrategyEngine {
         perLapSource = 'configured';
       }
       const lap = this.ourLap();
+      if (history) anchor = this.anchorWith(history, stats, measured, anchor);
       anchor ??= this.startAnchor(lap, perLap);
       if (perLap !== null && anchor !== null && lap !== null) {
         level = Math.max(0, anchor.litres - Math.max(0, lap - anchor.lap) * perLap);
@@ -599,7 +658,11 @@ export class StrategyEngine {
     let raceLapsRemaining: number | null = null;
     let raceLapsEstimated = false;
     const s = this.session;
-    const pace = stats.average ?? this.fieldPace();
+    const pace =
+      this.seenLapTime(stats, history) ??
+      this.settings?.lapTime ??
+      stats.average ??
+      this.fieldPace();
     if (s?.sessionLapsRemain != null) {
       raceLapsRemaining = s.sessionLapsRemain;
     } else if (s?.sessionTimeRemain != null && pace) {
@@ -621,6 +684,25 @@ export class StrategyEngine {
       confidence: source === 'estimated' ? 'low' : confidenceFor(fuelLaps.length),
       validLaps: fuelLaps.length,
     };
+  }
+
+  /**
+   * The anchor the stints and stop marks correct: a later fill than any in-car reading replaces it, and a stop marked
+   * as taking no fuel no longer counts as one.
+   */
+  private anchorWith(
+    history: StopHistory,
+    stats: LapStats,
+    perLap: number | null,
+    anchor: FuelAnchor | null,
+  ): FuelAnchor | null {
+    const { fuelAnchor, nextStop: next } = this.nextStopFor(history, stats, perLap, null);
+    const last = next.lastStop;
+    if (anchor?.kind === 'stop' && last?.mark === 'none' && Math.abs(anchor.lap - last.lap) <= 1)
+      anchor = null;
+    if (fuelAnchor && (!anchor || anchor.kind !== 'reading' || anchor.lap < fuelAnchor.lap))
+      return { kind: 'stop', ...fuelAnchor };
+    return anchor;
   }
 
   /**
@@ -746,7 +828,12 @@ export class StrategyEngine {
 
   snapshot(now = Date.now()): StrategySnapshot {
     const lapStats = this.lapStats();
-    const fuel = this.fuelAnalysis(lapStats);
+    const history = this.history?.() ?? null;
+    const fuel = this.fuelAnalysis(lapStats, history);
+    const next =
+      history && this.sessionKey
+        ? this.nextStopFor(history, lapStats, this.measuredPerLap(history), fuel).nextStop
+        : null;
     return {
       sessionKey: this.sessionKey,
       computedAt: now,
@@ -762,6 +849,7 @@ export class StrategyEngine {
         service: this.service(),
         lastStop: this.lastStop,
         heldRepair: this.heldRepair(now),
+        nextStop: next,
       },
     };
   }

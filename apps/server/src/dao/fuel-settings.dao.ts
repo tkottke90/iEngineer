@@ -30,6 +30,8 @@ export class FuelSettingsDao {
     const fields = {
       fuelPerLap: values.fuelPerLap,
       stopFill: values.stopFill,
+      // Left alone when not sent: a page from before this field must not wipe it.
+      ...(values.lapTime === undefined ? {} : { lapTime: values.lapTime }),
       updatedBy,
       updatedAt: new Date(),
     };

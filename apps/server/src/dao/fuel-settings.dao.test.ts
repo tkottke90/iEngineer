@@ -10,6 +10,7 @@ const ROW: FuelSettingsRow = {
   trackName: 'daytona 2011 road',
   fuelPerLap: 2.41,
   stopFill: null,
+  lapTime: null,
   updatedAt: new Date('2026-12-15T12:00:00.000Z'),
   updatedBy: 'Jane Racer',
 };

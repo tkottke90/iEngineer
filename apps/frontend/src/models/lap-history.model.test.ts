@@ -35,11 +35,12 @@ describe('LapHistoryModel', () => {
   let connection: Signal<SocketStatus>;
   let heroStint: Signal<number | null>;
   let fetchLaps: Mock;
+  let fetchEarlier: Mock;
   let model: LapHistoryModel;
   let stop: () => void;
 
   const begin = () => {
-    model = new LapHistoryModel({ scope, connection, heroStint, fetchLaps });
+    model = new LapHistoryModel({ scope, connection, heroStint, fetchLaps, fetchEarlier });
     stop = model.start();
   };
 
@@ -49,11 +50,50 @@ describe('LapHistoryModel', () => {
     connection = signal<SocketStatus>('connecting');
     heroStint = signal<number | null>(1);
     fetchLaps = vi.fn().mockResolvedValue(laps());
+    fetchEarlier = vi.fn().mockResolvedValue({ sessions: [], pending: false });
   });
 
   afterEach(() => {
     stop?.();
     vi.useRealTimers();
+  });
+
+  it('reads earlier sessions when the tab is first shown, not again for a new stint', async () => {
+    begin();
+    model.shown.value = true;
+    await vi.advanceTimersByTimeAsync(0);
+
+    heroStint.value = 2;
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect(fetchEarlier).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks again while the session has no car stored yet', async () => {
+    fetchEarlier.mockResolvedValueOnce({ sessions: [], pending: true });
+    begin();
+    model.shown.value = true;
+    await vi.advanceTimersByTimeAsync(5_000);
+
+    expect(fetchEarlier).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(fetchEarlier).toHaveBeenCalledTimes(2);
+  });
+
+  it('retries a failed read of earlier sessions, only while the tab is shown', async () => {
+    fetchEarlier.mockRejectedValue(new Error('offline'));
+    begin();
+    model.shown.value = true;
+    await vi.advanceTimersByTimeAsync(0);
+    expect(model.earlierFailed.value).toBe(true);
+
+    model.shown.value = false;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(fetchEarlier).toHaveBeenCalledTimes(1);
+
+    model.shown.value = true;
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(fetchEarlier).toHaveBeenCalledTimes(2);
   });
 
   it('fetches nothing until the Laps tab is shown', async () => {
