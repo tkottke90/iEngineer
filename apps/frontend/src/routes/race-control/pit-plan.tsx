@@ -243,9 +243,10 @@ function PlanBody({ race, strategy, scope }: PlanBodyProps) {
   const state = useComputed(() => {
     const hero = race.value?.hero;
     if (!hero) return 'no-car';
+    // Our car has a strategy whoever drives it, though its car data is null while the driver has no client.
+    if (strategy.value) return 'ready';
     // Another car than the player's has no fuel data to plan with (Docs/Specs/live-views.md §4).
-    if (!hasTelemetry(hero)) return 'no-telemetry';
-    return strategy.value ? 'ready' : 'no-strategy';
+    return hasTelemetry(hero) ? 'no-strategy' : 'no-telemetry';
   });
   const rec = useComputed(() => strategy.value?.pit.recommendation ?? null);
   const pit = useComputed(() => pitIn(strategy.value));
@@ -306,12 +307,6 @@ function PlanBody({ race, strategy, scope }: PlanBodyProps) {
     return (
       <>
         <Muted>No pit plan: {NO_TELEMETRY.toLowerCase()}.</Muted>
-        {held.value && (
-          <p class="mt-1 mb-0 text-sm">
-            {repairs}
-            <ClearRepair held={held} scope={scope} />
-          </p>
-        )}
       </>
     );
   }

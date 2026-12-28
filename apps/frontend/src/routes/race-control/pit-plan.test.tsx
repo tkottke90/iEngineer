@@ -277,6 +277,14 @@ describe('PitPlan', () => {
       (fuelForm()!.elements.namedItem(name) as HTMLInputElement).value = value;
     };
 
+    it('shows the estimate for our car though the driver sends no car data', () => {
+      // What the server sends while the driver has no client: every car-data field of the hero is null.
+      const hero = { ...HERO, fuelLevel: null, throttle: null, brake: null } as HeroState;
+      mount({ ...RACE, hero }, lean(ESTIMATED));
+      expect(text()).not.toContain('No pit plan');
+      expect(text()).toContain('Pit in · laps · est.');
+    });
+
     it('labels the numbers an estimate drives and says what it is based on', () => {
       mount(RACE, lean(ESTIMATED));
       expect(text()).toContain('Pit in · laps · est.');
@@ -476,12 +484,11 @@ describe('PitPlan', () => {
       };
       const held = () => mount(RACE, strategy(undefined, { service: GONE, held: HELD }));
 
-      it('keeps the held repair time and its Clear when the whole plan is gone with the driver', () => {
+      it('keeps the held repair time and its Clear when the driver has left the car', () => {
         mount(
           { ...RACE, hero: { ...HERO, fuelLevel: null, throttle: null, brake: null } as HeroState },
           strategy(undefined, { service: GONE, held: HELD }),
         );
-        expect(text()).toContain('No pit plan: no telemetry from this car.');
         expect(text()).toContain('estimated');
         expect(button('Clear')).toBeTruthy();
       });
