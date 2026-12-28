@@ -1,6 +1,6 @@
 # Design: session phase from `SessionState`
 
-Status: proposed.
+Status: built.
 
 ## Problem
 
@@ -21,35 +21,35 @@ Not a goal: any change to the top panel, or to the flag bits it shows (red, chec
 
 ## Approaches
 
-| Way | Trade-off |
-| --- | --- |
+| Way                                                             | Trade-off                                        |
+| --------------------------------------------------------------- | ------------------------------------------------ |
 | **Derive the phase from `SessionState` on the server (chosen)** | Fixes the chip, car status and triggers at once. |
-| Work around it in the panel | Fixes the label only. |
-| Guess from moving cars or counted laps | Fragile, and `SessionState` already answers it. |
+| Work around it in the panel                                     | Fixes the label only.                            |
+| Guess from moving cars or counted laps                          | Fragile, and `SessionState` already answers it.  |
 
 For the simulation:
 
-| Way | Trade-off |
-| --- | --- |
+| Way                                                       | Trade-off                                                                |
+| --------------------------------------------------------- | ------------------------------------------------------------------------ |
 | **A `--weekend` mode in `simulate-session.mjs` (chosen)** | One command; the timeline can be unit tested like the accident scenario. |
-| A hand-written `--fixture` recording | No new code, but thousands of hand-made frames that nobody can edit. |
-| A separate script | Duplicates the publisher. |
+| A hand-written `--fixture` recording                      | No new code, but thousands of hand-made frames that nobody can edit.     |
+| A separate script                                         | Duplicates the publisher.                                                |
 
 ## The phase
 
 Evaluated on every frame, so it can also go backwards.
 
-| `SessionState` | Phase |
-| --- | --- |
-| 1 get in car, 2 warmup | `PreSession` |
-| 3 parade laps | `Formation` |
-| 4 racing | `Caution` with `caution` or `cautionWaving`, else `Racing` |
-| 5 checkered, 6 cooldown | `PostRace` |
-| 0 or no live frame | unchanged |
+| `SessionState`          | Phase                                                      |
+| ----------------------- | ---------------------------------------------------------- |
+| 1 get in car, 2 warmup  | `PreSession`                                               |
+| 3 parade laps           | `Formation`                                                |
+| 4 racing                | `Caution` with `caution` or `cautionWaving`, else `Racing` |
+| 5 checkered, 6 cooldown | `PostRace`                                                 |
+| 0 or no live frame      | unchanged                                                  |
 
 Practice and qualifying therefore show `Green` while running.
 
-## Car status outside a race (proposal)
+## Car status outside a race
 
 Car status treats `Racing` as a race. Practice and qualifying will now be `Racing`, where slow laps are normal and
 leaving the track for the garage is not a tow. `slow` and `towing` are limited to race sessions;
@@ -63,11 +63,11 @@ npm run sim -- --weekend
 
 One sub-session, `SessionNum` 0, 1 and 2, with a session event on each change:
 
-| Session | States, in order |
-| --- | --- |
-| Practice | get in car → racing → checkered |
-| Qualify | get in car → racing → checkered |
-| Race | get in car → parade → racing → caution → racing → checkered |
+| Session  | States, in order                                            |
+| -------- | ----------------------------------------------------------- |
+| Practice | get in car → racing → checkered                             |
+| Qualify  | get in car → racing → checkered                             |
+| Race     | get in car → parade → racing → caution → racing → checkered |
 
 - **No frame carries the green or a start bit.** This stands for a server that missed the start, the reported failure.
 - Each state lasts `--state-s` real seconds (default 10), and the terminal prints the session, the state and the
@@ -76,11 +76,11 @@ One sub-session, `SessionNum` 0, 1 and 2, with a session event on each change:
 
 Expected in the Spotter view:
 
-| | Before the fix | After |
-| --- | --- | --- |
-| Every running state | `Pre-session` | `Green` (`Caution` under the race's caution) |
-| Parade | `Pre-session` | `Formation` |
-| Checkered | `Checkered` | `Checkered`, clock hidden |
+|                     | Before the fix | After                                        |
+| ------------------- | -------------- | -------------------------------------------- |
+| Every running state | `Pre-session`  | `Green` (`Caution` under the race's caution) |
+| Parade              | `Pre-session`  | `Formation`                                  |
+| Checkered           | `Checkered`    | `Checkered`, clock hidden                    |
 
 ## Order of work
 

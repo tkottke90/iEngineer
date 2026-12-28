@@ -237,7 +237,11 @@ export class SessionProcessor {
                 bestLapTime: frame.carIdxBestLapTime[carIdx] ?? car.bestLapTime,
                 estimatedLapTime: frame.carIdxEstTime[carIdx] ?? car.estimatedLapTime,
               },
-              { trackLengthMeters: session.trackLengthMeters, phase: session.sessionPhase },
+              {
+                trackLengthMeters: session.trackLengthMeters,
+                phase: session.sessionPhase,
+                sessionType: session.sessionType,
+              },
               frame.ts,
             );
       const prevStatus = this.prevStatus[carIdx] ?? 'racing';
@@ -275,10 +279,10 @@ export class SessionProcessor {
       });
     }
 
-    // Flags (live, 60 Hz) → phase machine.
+    // SessionState and flags (live, 60 Hz) → phase.
     const flags = live?.sessionFlags ?? this.prevFlags;
     const prevPhase = session.sessionPhase;
-    const newPhase = derivePhase(prevPhase, flags);
+    const newPhase = derivePhase(prevPhase, live?.sessionState, flags);
     this.race.setSession({
       ...this.race.getSnapshot().session!,
       sessionPhase: newPhase,
@@ -292,11 +296,8 @@ export class SessionProcessor {
     }
     if (flags & SessionFlags.caution && !(this.prevFlags & SessionFlags.caution))
       await emit('session:flag_yellow', heroLap, null, {});
-    if (
-      flags & SessionFlags.green &&
-      !(this.prevFlags & SessionFlags.green) &&
-      prevPhase === 'Caution'
-    )
+    // Not the green bit: it can show after the caution bits have cleared, or not at all.
+    if (prevPhase === 'Caution' && newPhase === 'Racing')
       await emit('session:flag_green', heroLap, null, {});
     if (flags & SessionFlags.checkered && !(this.prevFlags & SessionFlags.checkered))
       await emit('session:flag_checkered', heroLap, null, {});
@@ -340,23 +341,27 @@ export class SessionProcessor {
   }
 }
 
-export function derivePhase(current: SessionPhase, flags: number): SessionPhase {
-  switch (current) {
-    case 'PreSession':
-      if (flags & (SessionFlags.startGo | SessionFlags.startReady)) return 'Formation';
-      if (flags & SessionFlags.green) return 'Racing';
-      break;
-    case 'Formation':
-      if (flags & SessionFlags.green) return 'Racing';
-      break;
-    case 'Racing':
-      if (flags & SessionFlags.checkered) return 'PostRace';
-      if (flags & (SessionFlags.caution | SessionFlags.cautionWaving)) return 'Caution';
-      break;
-    case 'Caution':
-      if (flags & SessionFlags.checkered) return 'PostRace';
-      if (flags & SessionFlags.green) return 'Racing';
-      break;
+/**
+ * The phase from irsdk_SessionState, so a server that joins mid-session is right at once: the start and green bits are
+ * not held while cars race (Docs/Specs/session-phase-from-state.md). An unknown state keeps the current phase.
+ */
+export function derivePhase(
+  current: SessionPhase,
+  sessionState: number | null | undefined,
+  flags: number,
+): SessionPhase {
+  switch (sessionState) {
+    case 1: // get in car
+    case 2: // warmup
+      return 'PreSession';
+    case 3: // parade laps
+      return 'Formation';
+    case 4: // racing
+      return flags & (SessionFlags.caution | SessionFlags.cautionWaving) ? 'Caution' : 'Racing';
+    case 5: // checkered
+    case 6: // cooldown
+      return 'PostRace';
+    default:
+      return current;
   }
-  return current;
 }

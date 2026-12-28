@@ -64,7 +64,7 @@ function statuses(name: string): { time: number; status: CarStatus }[] {
           bestLapTime: 124,
           estimatedLapTime: 125,
         },
-        { trackLengthMeters: 5760, phase: 'Racing' },
+        { trackLengthMeters: 5760, phase: 'Racing', sessionType: 'Race' },
         ts,
       ),
     });
