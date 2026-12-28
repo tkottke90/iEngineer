@@ -135,7 +135,7 @@ describe('sample rollups (PostgreSQL)', function () {
 
   beforeEach(async () => {
     await pool.query(
-      'TRUNCATE sessions, user_sessions, session_cars, car_samples, telemetry_samples, car_sample_buckets, car_sample_stats, telemetry_sample_stats',
+      'TRUNCATE sessions, user_sessions, session_incident_limits, session_cars, car_samples, telemetry_samples, car_sample_buckets, car_sample_stats, telemetry_sample_stats',
     );
     rollupPool = new pg.Pool({ connectionString: DATABASE_URL });
     rollup = new SampleRollup(
