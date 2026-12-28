@@ -220,20 +220,6 @@ export function estimateLine(fuel: FuelAnalysis): string | null {
   return `Estimated: ${from} · ${laps} lap${laps === 1 ? '' : 's'} × ${per}`;
 }
 
-/** "2.40 L/lap · stops fill the tank", or null when nothing is set. */
-export function settingsLine(settings: FuelSettings | null): string | null {
-  if (!settings || (settings.fuelPerLap === null && settings.stopFill === null)) return null;
-  const perLap =
-    settings.fuelPerLap === null
-      ? 'fuel per lap not set'
-      : `${settings.fuelPerLap.toFixed(2)} L/lap`;
-  const fill =
-    settings.stopFill === null
-      ? 'stops fill the tank'
-      : `stops leave ${settings.stopFill.toFixed(1)} L`;
-  return `${perLap} · ${fill}`;
-}
-
 /** "Menu: 20.0 L · 4 tyres · fast repair". */
 export function menuLine(service: ServiceState): string {
   const fuel = service.pitSvFuel === null ? UNKNOWN : `${service.pitSvFuel.toFixed(1)} L`;

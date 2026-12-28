@@ -14,22 +14,14 @@ import {
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { LapHistoryModel } from '@/models/lap-history.model';
-import { useFuelSettings } from '@/services/fuel-settings.service';
 import type { SocketStatus } from '@/services/socket';
 import { cn } from '@/utilities/cn';
 import { useStableComputed } from '@/utilities/signals';
-import {
-  confidenceLine,
-  fuelLevelLine,
-  hasTelemetry,
-  lastLapPart,
-  NO_TELEMETRY,
-  pitIn,
-  UNKNOWN,
-  type Tone,
-} from './driver-view.utils';
+import { hasTelemetry, NO_TELEMETRY, pitIn, UNKNOWN, type Tone } from './driver-view.utils';
 import { ClearRepair } from './clear-repair';
+import { FiguresSection } from './figures-section';
 import { LapHistory } from './lap-history';
+import { NextStopSection } from './next-stop-section';
 import {
   estimateLine,
   finishLine,
@@ -44,7 +36,6 @@ import {
   pitRejoin,
   readStoredLoss,
   resolvePitLoss,
-  settingsLine,
   writeStoredLoss,
   type PlanTone,
   type RejoinNeighbour,
@@ -260,7 +251,8 @@ function PlanBody({ race, strategy, scope }: PlanBodyProps) {
     strategy.value ? (estimateLine(strategy.value.fuel) ?? '') : '',
   );
   const hasBasis = useComputed(() => Boolean(basis.value));
-  const needsSetting = useComputed(() => strategy.value?.fuel.source === 'none');
+  const hasNext = useComputed(() => Boolean(strategy.value?.pit.nextStop));
+  const figuresOpen = useSignal(false);
   const menuShown = useComputed(() =>
     strategy.value ? menuKnown(strategy.value.pit.service) : false,
   );
@@ -320,8 +312,19 @@ function PlanBody({ race, strategy, scope }: PlanBodyProps) {
 
   return (
     <>
-      <div class="mt-3 flex flex-wrap gap-x-8 gap-y-3">
-        <Readout label="Pit in" value={pitValue} unit={pitUnit} tone={pitTone} />
+      <NextStopSection
+        strategy={strategy}
+        scope={scope}
+        onFigures={() => {
+          figuresOpen.value = true;
+        }}
+      />
+      <FiguresSection strategy={strategy} editing={figuresOpen} />
+
+      <div class="mt-4 flex flex-wrap gap-x-8 gap-y-3 border-t border-border-lo pt-4">
+        {!hasNext.value && (
+          <Readout label="Pit in" value={pitValue} unit={pitUnit} tone={pitTone} />
+        )}
         <Readout label="Add" value={add} unit={addUnit} />
       </div>
       {hasBasis.value && <p class="mt-2 mb-0 text-xs text-text-muted">{basis}</p>}
@@ -340,8 +343,6 @@ function PlanBody({ race, strategy, scope }: PlanBodyProps) {
         </p>
       )}
       <Workings rec={rec} />
-
-      <FuelSection strategy={strategy} prompt={needsSetting} />
 
       <section aria-label="Pit now" class="mt-4 border-t border-border-lo pt-4">
         <h3 class="ht-plate-title">Pit now</h3>
@@ -415,7 +416,7 @@ function PlanBody({ race, strategy, scope }: PlanBodyProps) {
         )}
       </section>
 
-      {hasLast.value && (
+      {hasLast.value && !hasNext.value && (
         <section aria-label="Last stop" class="mt-4 border-t border-border-lo pt-4">
           <h3 class="ht-plate-title">Last stop</h3>
           <p class="mt-2 mb-0 text-sm">{last}</p>
@@ -459,184 +460,6 @@ function Workings({ rec }: { rec: ReadonlySignal<PitRecommendation | null> }) {
         ))}
       </ul>
     </details>
-  );
-}
-
-const FIELD =
-  'w-24 rounded-theme border border-border bg-surface-alt px-2 py-1 text-sm text-text focus-visible:outline-1 focus-visible:outline-brand-500';
-const KEY =
-  'ht-navkey cursor-pointer px-2.5 py-1 text-xs disabled:cursor-not-allowed disabled:opacity-50';
-
-/** Litres from a field: empty is null (not set); anything else must be a number above 0. */
-function litres(form: HTMLFormElement, name: string): number | null | 'invalid' {
-  const field = form.elements.namedItem(name);
-  const text = field instanceof HTMLInputElement ? field.value.trim() : '';
-  if (text === '') return null;
-  const value = Number.parseFloat(text);
-  return Number.isFinite(value) && value > 0 ? value : 'invalid';
-}
-
-/**
- * Fuel per lap and what a stop leaves, per car and track, shared by every browser (`/api/v1/fuel-settings/current`).
- * The estimate uses them when no in-car fuel arrives.
- */
-function FuelSection({
-  strategy,
-  prompt,
-}: {
-  strategy: ReadonlySignal<StrategySnapshot | null>;
-  /** No estimate yet: ask for fuel per lap, with the form open. */
-  prompt: ReadonlySignal<boolean>;
-}) {
-  const fuel = useFuelSettings();
-  const editing = useSignal(false);
-  const invalid = useSignal(false);
-  const perLapField = useRef<HTMLInputElement>(null);
-  const sessionKey = useComputed(() => strategy.value?.sessionKey ?? null);
-  // The setting belongs to the session's car and track: read it again when the session changes.
-  useSignalEffect(() => {
-    void sessionKey.value;
-    void fuel.reload();
-  });
-  const measured = useComputed(() => {
-    const f = strategy.value?.fuel;
-    return f?.perLapSource === 'measured' && f.perLapAverage !== null ? f.perLapAverage : null;
-  });
-  const summary = useComputed(() => settingsLine(fuel.settings.value));
-  // The fuel figures and how far to trust them (Docs/Specs/race-control-fuel-detail.md §1).
-  const detail = useComputed(() => {
-    const f = strategy.value?.fuel;
-    if (!f) return '';
-    const average = f.perLapAverage === null ? null : `${f.perLapAverage.toFixed(2)}/lap`;
-    return [fuelLevelLine(f), average, lastLapPart(f)].filter(Boolean).join(' · ');
-  });
-  const hasDetail = useComputed(() => Boolean(detail.value));
-  const confidence = useComputed(() => (strategy.value ? confidenceLine(strategy.value.fuel) : ''));
-  const hasConfidence = useComputed(() => Boolean(confidence.value));
-  const open = useComputed(() => editing.value || (prompt.value && summary.value === null));
-  const settings = fuel.settings.value;
-  const error = invalid.value ? 'Enter litres above 0, or leave it empty' : fuel.error.value;
-
-  const submit = async (form: HTMLFormElement) => {
-    const fuelPerLap = litres(form, 'fuel-per-lap');
-    const stopFill = litres(form, 'stop-fill');
-    if (fuelPerLap === 'invalid' || stopFill === 'invalid') {
-      invalid.value = true;
-      return;
-    }
-    invalid.value = false;
-    if (await fuel.save({ fuelPerLap, stopFill })) editing.value = false;
-  };
-
-  return (
-    <section aria-label="Fuel settings" class="mt-4 border-t border-border-lo pt-4">
-      <h3 class="ht-plate-title">Fuel</h3>
-      {hasDetail.value && <p class="mt-2 mb-0 text-sm tabular-nums">{detail}</p>}
-      {hasConfidence.value && <p class="mt-1 mb-0 text-xs text-text-muted">{confidence}</p>}
-      {prompt.value && (
-        <p class="mt-2 mb-0 text-sm text-warning-500">
-          Set fuel per lap to plan without in-car data
-        </p>
-      )}
-      {!open.value && (
-        <div class="mt-2 flex flex-wrap items-center gap-2 text-xs text-text-muted">
-          <span>{summary.value ?? 'Nothing set for this car and track'}</span>
-          <button
-            type="button"
-            class="cursor-pointer rounded-theme-sm text-brand-500 underline focus-visible:outline-2 focus-visible:outline-brand-500"
-            onClick={() => {
-              editing.value = true;
-            }}
-          >
-            edit
-          </button>
-        </div>
-      )}
-      {open.value && (
-        <form
-          key={`${settings?.fuelPerLap}/${settings?.stopFill}`}
-          aria-label="Fuel settings"
-          class="mt-2 flex flex-col gap-2 text-xs text-text-muted"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void submit(e.currentTarget);
-          }}
-        >
-          <label class="flex flex-wrap items-center gap-2">
-            Fuel per lap
-            <input
-              ref={perLapField}
-              type="number"
-              min="0"
-              step="0.01"
-              inputMode="decimal"
-              name="fuel-per-lap"
-              aria-label="Fuel per lap in litres"
-              placeholder="L/lap"
-              defaultValue={settings?.fuelPerLap?.toString() ?? ''}
-              class={FIELD}
-            />
-            {measured.value !== null && (
-              <button
-                type="button"
-                class={KEY}
-                onClick={() => {
-                  if (perLapField.current) perLapField.current.value = measured.peek()!.toFixed(2);
-                }}
-              >
-                Use measured ({measured.value.toFixed(2)})
-              </button>
-            )}
-          </label>
-          <label class="flex flex-wrap items-center gap-2">
-            A stop leaves
-            <input
-              type="number"
-              min="0"
-              step="0.1"
-              inputMode="decimal"
-              name="stop-fill"
-              aria-label="Litres after a stop, empty for a full tank"
-              placeholder="Full tank"
-              defaultValue={settings?.stopFill?.toString() ?? ''}
-              class={FIELD}
-            />
-          </label>
-          <div class="flex flex-wrap gap-2">
-            <button type="submit" class={KEY} disabled={fuel.saving.value}>
-              Save
-            </button>
-            {summary.value !== null && (
-              <button
-                type="button"
-                class={KEY}
-                disabled={fuel.saving.value}
-                onClick={() =>
-                  void fuel.save({ fuelPerLap: null, stopFill: null }).then((ok) => {
-                    if (ok) editing.value = false;
-                  })
-                }
-              >
-                Clear
-              </button>
-            )}
-            {editing.value && (
-              <button
-                type="button"
-                class={KEY}
-                onClick={() => {
-                  editing.value = false;
-                  invalid.value = false;
-                }}
-              >
-                Cancel
-              </button>
-            )}
-          </div>
-        </form>
-      )}
-      {error && <p class="mt-2 mb-0 text-xs text-danger-500">{error}</p>}
-    </section>
   );
 }
 
