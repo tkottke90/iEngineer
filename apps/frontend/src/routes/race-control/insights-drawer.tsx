@@ -1,13 +1,13 @@
 import type { LiveScope, RaceState } from '@iracing-engineer/types';
-import { useSignal, useSignalEffect, type ReadonlySignal } from '@preact/signals';
-import { Plus, X } from 'lucide-preact';
+import { useSignal, type ReadonlySignal } from '@preact/signals';
+import { X } from 'lucide-preact';
 import { useEffect, useRef } from 'preact/hooks';
-import { InsightsModel, PRESET_TABS, type TabId } from '@/models/insights.model';
+import { TeamReportModel } from '@/models/team-report.model';
 import { cn } from '@/utilities/cn';
-import { encodeQuery } from '../data-explorer/explore-query.utils';
-import { LivePill } from '../data-explorer/live-pill';
-import { ResultView } from '../data-explorer/results/result-view';
-import { useExploreLive } from '../data-explorer/use-explore-live';
+import { TREND_CLASS } from './battle.utils';
+import { classRows, isRace } from './insights-class.utils';
+import { CELL, DriversTab, HEAD, NUMBER, TABLE, TeamTab } from './insights-team';
+import { rowScrollTop } from './spotter-view.utils';
 
 interface InsightsDrawerProps {
   open: boolean;
@@ -16,35 +16,29 @@ interface InsightsDrawerProps {
   scope: LiveScope | null;
   race: ReadonlySignal<RaceState | null>;
   /** For tests; one per page otherwise. */
-  model?: InsightsModel;
+  model?: TeamReportModel;
 }
 
-const CHECK = 'flex items-center gap-2 text-sm text-text';
-const PICK_LABELS = { player: 'Followed car' };
+const TABS = ['Team', 'Drivers', 'Class'] as const;
+type Tab = (typeof TABS)[number];
 
 /**
- * Live Data Explorer charts beside the Spotter view, for the car Race Control follows
- * (Docs/Specs/race-control-insights-drawer.md): pinned tabs of the Live race presets and the user's saved metrics, one
- * chart at a time. Not immediate information: the trends behind what the Spotter view shows.
+ * The team's performance beside the Spotter view, for the car Race Control follows
+ * (Docs/Specs/spotter-insights-views.md): the team's contribution and risk, each driver, and the class.
  */
 export function InsightsDrawer({ open, onClose, scope, race, model: given }: InsightsDrawerProps) {
-  const ref = useRef<InsightsModel | null>(null);
-  ref.current ??= given ?? new InsightsModel();
+  const ref = useRef<TeamReportModel | null>(null);
+  ref.current ??= given ?? new TeamReportModel();
   const model = ref.current;
   const closeButton = useRef<HTMLButtonElement>(null);
-  const menu = useSignal(false);
+  const tab = useSignal<Tab>('Team');
 
+  const sessionKey = scope?.sessionKey;
+  const carIdx = scope?.carIdx ?? race.value?.hero?.carIdx;
   useEffect(() => {
-    model.scope.value = scope;
-  }, [model, scope]);
-
-  useEffect(() => {
-    model.active.value = open;
-    if (!open) menu.value = false;
-  }, [model, open, menu]);
-
-  useSignalEffect(() => model.sync());
-  useExploreLive(model.explore);
+    model.watch(open && sessionKey && carIdx != null ? { sessionKey, carIdx } : null);
+  }, [model, open, sessionKey, carIdx]);
+  useEffect(() => () => model.stop(), [model]);
 
   useEffect(() => {
     if (!open) return;
@@ -58,7 +52,7 @@ export function InsightsDrawer({ open, onClose, scope, race, model: given }: Ins
 
   if (!open) return null;
 
-  const car = scope?.carIdx != null ? race.value?.field[scope.carIdx] : undefined;
+  const car = carIdx != null ? race.value?.field[carIdx] : undefined;
   const following = car ? ['#' + car.carNumber, car.teamName].filter(Boolean).join(' ') : null;
 
   return (
@@ -67,7 +61,7 @@ export function InsightsDrawer({ open, onClose, scope, race, model: given }: Ins
       open
       id="insights-drawer"
       aria-label="Insights"
-      class="ht-plate fixed inset-y-0 right-0 left-auto z-40 m-0 flex h-auto max-h-none w-[90%] max-w-none flex-col gap-4 overflow-y-auto border-0 bg-transparent text-text md:w-[50%]"
+      class="ht-plate fixed inset-y-0 right-0 left-auto z-40 m-0 flex h-auto max-h-none w-[90%] max-w-none flex-col gap-4 overflow-hidden border-0 bg-transparent text-text md:w-[50%]"
     >
       <div class="flex items-start justify-between gap-3">
         <div class="min-w-0">
@@ -85,112 +79,110 @@ export function InsightsDrawer({ open, onClose, scope, race, model: given }: Ins
         </button>
       </div>
 
-      <div class="relative">
-        <div role="tablist" aria-label="Pinned charts" class="flex gap-2 overflow-x-auto pb-1">
-          {model.pinned.value.map((tab) => (
-            <button
-              key={tab}
-              type="button"
-              role="tab"
-              class="ht-navkey shrink-0 cursor-pointer px-2.5 py-1 text-xs"
-              aria-selected={model.open.value === tab}
-              aria-pressed={model.open.value === tab}
-              onClick={() => model.choose(tab)}
-            >
-              {model.labelOf(tab).label}
-            </button>
-          ))}
+      <div role="tablist" aria-label="Insights views" class="flex gap-2">
+        {TABS.map((name) => (
           <button
+            key={name}
             type="button"
-            aria-label="Pin tabs"
-            aria-expanded={menu.value}
-            class="ht-navkey shrink-0 cursor-pointer px-2 py-1"
-            onClick={() => (menu.value = !menu.value)}
+            role="tab"
+            class="ht-navkey cursor-pointer px-2.5 py-1 text-xs"
+            aria-selected={tab.value === name}
+            aria-pressed={tab.value === name}
+            onClick={() => (tab.value = name)}
           >
-            <Plus size={14} aria-hidden="true" />
+            {name}
           </button>
-        </div>
-        {menu.value && <PinMenu model={model} />}
+        ))}
       </div>
 
-      <Body model={model} scope={scope} />
+      {!scope ? (
+        <p class="m-0 text-sm text-text-muted">No live session</p>
+      ) : tab.value === 'Class' ? (
+        <ClassTab race={race} />
+      ) : (
+        <Report model={model} tab={tab.value} />
+      )}
     </dialog>
   );
 }
 
-/** Pin or unpin the Live race presets and the user's own saved metrics; the last tab stays. */
-function PinMenu({ model }: { model: InsightsModel }) {
-  const pinned = model.pinned.value;
-  const box = (tab: TabId, label: string) => {
-    const on = pinned.includes(tab);
-    return (
-      <label key={tab} class={CHECK}>
-        <input
-          type="checkbox"
-          checked={on}
-          disabled={on && pinned.length === 1}
-          onChange={(e) => (e.currentTarget.checked ? model.pin(tab) : model.unpin(tab))}
-        />
-        {label}
-      </label>
-    );
-  };
-  const mine = model.mine.value;
+function Report({ model, tab }: { model: TeamReportModel; tab: Tab }) {
+  const report = model.report.value;
+  const failed = model.failed.value;
   return (
-    <div role="group" aria-label="Pin charts" class="ht-plate mt-2 flex flex-col gap-3 p-3">
-      <fieldset class="flex flex-col gap-1.5">
-        <legend class="mb-1 text-xs text-text-muted">Live race</legend>
-        {PRESET_TABS.map((t) => box(t.id, t.example.name))}
-      </fieldset>
-      <fieldset class="flex flex-col gap-1.5">
-        <legend class="mb-1 text-xs text-text-muted">My metrics</legend>
-        {model.mineError.value ? (
-          <p class="m-0 text-xs text-text-muted">Couldn't load your metrics</p>
-        ) : mine === null ? (
-          <p class="m-0 text-xs text-text-muted">Loading…</p>
-        ) : mine.length === 0 ? (
-          <p class="m-0 text-xs text-text-muted">
-            No saved metrics yet: save one from the Data Explorer.
-          </p>
-        ) : (
-          mine.map((m) => box(`metric:${m.id}`, m.name))
-        )}
-      </fieldset>
-    </div>
+    <section class="flex min-h-0 flex-col gap-3 overflow-y-auto" aria-label={tab}>
+      {failed && (
+        <p role="alert" class="m-0 text-sm text-warning-500">
+          {report ? "Couldn't refresh · showing the last result" : "Couldn't load the team figures"}
+        </p>
+      )}
+      {!report ? (
+        !failed && <p class="m-0 text-sm text-text-muted">Loading…</p>
+      ) : tab === 'Team' ? (
+        <TeamTab report={report} model={model} />
+      ) : (
+        <DriversTab report={report} />
+      )}
+    </section>
   );
 }
 
-function Body({ model, scope }: { model: InsightsModel; scope: LiveScope | null }) {
-  const explore = model.explore;
-  if (!scope) return <p class="text-sm text-text-muted">No live session</p>;
-  const { title } = model.labelOf(model.open.value);
-  const result = explore.result.value;
-  const ran = explore.ran.value;
-  const error = explore.error.value;
-  const view = result?.shape === 'value' ? 'stat' : 'lines';
+function ClassTab({ race }: { race: ReadonlySignal<RaceState | null> }) {
+  const state = race.value;
+  const rows = state ? classRows(state) : [];
+  const racing = state ? isRace(state) : false;
+  const scroller = useRef<HTMLDivElement>(null);
+  const hasUs = rows.some((r) => r.isUs);
+
+  // Our row in view when it first shows; after that the scroll position is the user's.
+  useEffect(() => {
+    const list = scroller.current;
+    const row = list?.querySelector<HTMLElement>('tr[data-us]');
+    if (list && row) list.scrollTop = rowScrollTop(list, row);
+  }, [hasUs]);
+
+  if (rows.length === 0) return <p class="m-0 text-sm text-text-muted">No cars yet</p>;
   return (
-    <section class="flex flex-col gap-3" aria-label={title}>
-      <div class="flex items-center justify-between gap-3">
-        <h3 class="m-0 text-sm font-semibold">{title}</h3>
-        {result?.live && explore.status.value === 'ready' && <LivePill model={explore} />}
-      </div>
-      {error ? (
-        <p role="alert" class="text-sm text-danger-500">
-          {error}
-        </p>
-      ) : !result ? (
-        <p class="text-sm text-text-muted">Loading…</p>
-      ) : (
-        <ResultView model={explore} pickLabels={PICK_LABELS} />
-      )}
-      {ran && (
-        <a
-          class={cn('self-start text-xs text-text-muted underline hover:text-text')}
-          href={`/data-explorer?q=${encodeURIComponent(encodeQuery(ran))}&view=${view}`}
-        >
-          Open in Data Explorer ↗
-        </a>
-      )}
-    </section>
+    <div ref={scroller} class="relative min-h-0 overflow-auto">
+      <table class={TABLE} aria-label="Class comparison">
+        <thead class={cn(HEAD, 'sticky top-0 bg-surface-raised')}>
+          <tr>
+            <th class={CELL}>Pos</th>
+            <th class={CELL}>Car · trend (last 5)</th>
+            <th class={NUMBER}>Seen</th>
+            <th class={NUMBER}>Best</th>
+            <th class={NUMBER}>L5 avg</th>
+            {racing && <th class={NUMBER}>+/−</th>}
+            <th class={NUMBER}>Distance</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr
+              key={r.carIdx}
+              data-us={r.isUs ? '' : undefined}
+              class={cn('border-t border-border-lo', r.isUs && 'font-bold text-brand-500')}
+            >
+              <td class={CELL}>{r.position}</td>
+              <th scope="row" class={cn(CELL, 'text-left font-[inherit]')}>
+                <span class="block max-w-44 truncate">
+                  #{r.carNumber} {r.isUs ? 'Us' : r.team}
+                </span>
+                {!r.isUs && (
+                  <span class={cn('block text-xs font-normal', TREND_CLASS[r.tone])}>
+                    {r.trend}
+                  </span>
+                )}
+              </th>
+              <td class={NUMBER}>{r.drivers}</td>
+              <td class={NUMBER}>{r.best}</td>
+              <td class={NUMBER}>{r.average}</td>
+              {racing && <td class={NUMBER}>{r.places}</td>}
+              <td class={NUMBER}>{r.distance}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }

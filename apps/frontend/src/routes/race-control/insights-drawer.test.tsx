@@ -1,195 +1,216 @@
-import type { ExploreResult, LiveScope, RaceState } from '@iracing-engineer/types';
+import type { LiveScope, RaceState, TeamReport } from '@iracing-engineer/types';
 import { signal } from '@preact/signals';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { InsightsModel } from '@/models/insights.model';
-import type { ExploreApi } from '@/services/explore.service';
-import type { MetricSummary } from '@/services/metrics.service';
-import { CATALOGUE, SESSIONS } from '@/testing/explore';
+import { REFRESH_MS, TeamReportModel } from '@/models/team-report.model';
+import type { TeamReportApi } from '@/services/team-report.service';
 import { InsightsDrawer } from './insights-drawer';
 
-const live = vi.hoisted(() => ({
-  listener: null as null | ((s: unknown) => void),
-  subscribe: vi.fn(),
-}));
-vi.mock('@/services/explore-live.service', () => ({
-  exploreSignals: { subscribe: live.subscribe },
-}));
-
 const SCOPE: LiveScope = { sessionKey: '902:0', carIdx: 7, isAdmin: false };
+const car = {
+  carIdx: 7,
+  carNumber: '23',
+  teamName: 'Apex',
+  carClassId: 1,
+  classPosition: 2,
+  lapCompleted: 10,
+  lapDistPct: 0.5,
+  bestLapTime: 99,
+  paceAvg: 100,
+  status: 'racing',
+  driversSeen: 3,
+  startPosition: null,
+};
 const RACE = signal({
-  field: { 7: { carIdx: 7, carNumber: '23', teamName: 'Apex' } },
+  hero: car,
+  field: { 7: car },
+  session: { sessionType: 'Race', lapsRemaining: 10, timeRemaining: null },
 } as unknown as RaceState);
-const base = { cut: {}, carDataLimited: false, unresolved: [], sessions: ['902:0'], ms: 3 };
-const LINES: ExploreResult = {
-  ...base,
-  live: true,
-  versions: { '902:0': { car_samples: 1 } },
-  shape: 'series',
-  series: [
+
+const driver = {
+  driverId: '1',
+  name: 'Ann',
+  laps: 30,
+  paceLaps: 28,
+  avg: 101.8,
+  stddev: 0.62,
+  best: 100.6,
+  incidents: 7,
+  stints: [4, 3],
+  needed: 0,
+  warning: false,
+  optedOut: false,
+};
+const REPORT: TeamReport = {
+  sessionKey: '902:0',
+  carIdx: 7,
+  race: true,
+  laps: 40,
+  projectedLaps: 640,
+  unrecordedLaps: 0,
+  fairShare: { laps: 40, driverCount: 4, source: 'seen' },
+  incidents: {
+    total: 14,
+    unassigned: 0,
+    limits: { firstAt: 17, everyN: 8, dqAt: null },
+    next: { kind: 'drive_through', at: 17, toGo: 3, warning: true },
+    disqualified: false,
+  },
+  drivers: [
+    driver,
     {
-      groups: [],
-      carIdx: 7,
-      pick: ['player'],
-      points: [
-        { x: 1, y: 0.4 },
-        { x: 1.1, y: 0.5 },
-      ],
+      ...driver,
+      driverId: '2',
+      name: 'Bo',
+      laps: 0,
+      stints: [],
+      avg: null,
+      stddev: null,
+      best: null,
+      incidents: 0,
+      needed: 40,
+      warning: true,
     },
   ],
-};
-const VALUE: ExploreResult = {
-  ...base,
-  live: true,
-  versions: { '902:0': { laps: 1 } },
-  shape: 'value',
-  value: 2.31,
-  samples: 4,
-};
-const FUEL: MetricSummary = {
-  id: 12,
-  name: 'Fuel per lap',
-  slug: 'fuel',
-  description: null,
-  builtin: false,
-  owned: true,
-  definition: {
-    source: 'laps',
-    field: 'fuel_used',
-    aggregation: 'avg',
-    filter: {},
-    window: { kind: 'all' },
-  },
 };
 
 describe('InsightsDrawer', () => {
   const host = document.createElement('div');
-  let run: ReturnType<typeof vi.fn>;
-  let list: ReturnType<typeof vi.fn<() => Promise<MetricSummary[]>>>;
-  let model: InsightsModel;
+  const report = vi.fn<TeamReportApi['report']>();
+  const saveLimits = vi.fn<TeamReportApi['saveLimits']>();
   const onClose = vi.fn();
+  let model: TeamReportModel;
 
   const flush = async () => {
-    for (let i = 0; i < 4; i++) await act(async () => await new Promise((r) => setTimeout(r, 0)));
+    for (let i = 0; i < 4; i++)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
   };
-  const mount = async (scope: LiveScope | null = SCOPE) => {
+  const mount = async (scope: LiveScope | null = SCOPE, open = true) => {
     act(() =>
       render(
-        <InsightsDrawer open onClose={onClose} scope={scope} race={RACE} model={model} />,
+        <InsightsDrawer open={open} onClose={onClose} scope={scope} race={RACE} model={model} />,
         host,
       ),
     );
     await flush();
   };
-  const tab = (label: string) =>
-    [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(
-      (b) => b.textContent === label,
-    )!;
-  const box = (label: string) =>
-    [...host.querySelectorAll('label')]
-      .find((l) => l.textContent?.trim() === label)
-      ?.querySelector('input') as HTMLInputElement;
+  const button = (label: string) =>
+    [...host.querySelectorAll('button')].find((b) => b.textContent === label)!;
+  const click = async (label: string) => {
+    act(() => button(label).click());
+    await flush();
+  };
+  const type = (name: string, value: string) => {
+    const input = host.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
+    input.value = value;
+    act(() => {
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  };
 
   beforeEach(() => {
-    document.body.appendChild(host);
-    run = vi.fn().mockResolvedValue(LINES);
-    list = vi.fn<() => Promise<MetricSummary[]>>().mockResolvedValue([FUEL]);
-    const api = {
-      catalogue: vi.fn().mockResolvedValue(CATALOGUE),
-      sessions: vi.fn().mockResolvedValue(SESSIONS),
-      run,
-      cars: vi.fn().mockResolvedValue([]),
-    } as unknown as ExploreApi;
-    model = new InsightsModel(api, { list }, null);
+    vi.useFakeTimers();
+    document.body.append(host);
+    report.mockReset().mockResolvedValue(REPORT);
+    saveLimits.mockReset().mockResolvedValue({ limits: null });
     onClose.mockReset();
-    live.subscribe.mockReset().mockImplementation((listener: (s: unknown) => void) => {
-      live.listener = listener;
-      return () => (live.listener = null);
-    });
+    model = new TeamReportModel({ report, saveLimits });
   });
 
   afterEach(() => {
     act(() => render(null, host));
     host.remove();
+    vi.useRealTimers();
   });
 
-  it('names the followed car and runs the open tab around it', async () => {
+  it('shows the team’s contribution and risk for the followed car', async () => {
     await mount();
+
+    expect(report).toHaveBeenCalledWith('902:0', 7);
     expect(host.textContent).toContain('Following #23 Apex');
-    expect(run).toHaveBeenCalledTimes(1);
-    expect(run.mock.calls[0][0]).toMatchObject({
-      field: 'gap_ahead',
-      sessions: ['902:0'],
-      relativeTo: 7,
+    expect(host.textContent).toContain('drive-through at 17x (3 to go)');
+    expect(host.textContent).toContain('Fair share: 40 laps each (4 drivers, estimate');
+    expect(host.textContent).toContain('needs 40');
+  });
+
+  it('shows each driver, with unknowns as dashes', async () => {
+    await mount();
+    await click('Drivers');
+
+    const table = host.querySelector('table[aria-label="Driver performance"]')!;
+    expect(table.textContent).toContain('1:41.8');
+    expect(table.textContent).toContain('3.5x (4 · 3)');
+    // Bo has no lap and no stint.
+    expect(table.textContent).not.toContain('Bo');
+  });
+
+  it('shows the class from the live race, without the report', async () => {
+    report.mockRejectedValue(new Error('503'));
+    await mount();
+    await click('Class');
+
+    const table = host.querySelector('table[aria-label="Class comparison"]')!;
+    expect(table.textContent).toContain('#23 Us');
+    // The report's drivers-seen count comes from the live race too.
+    expect(table.textContent).toContain('Seen');
+    expect(table.textContent).toContain('1:40.0');
+  });
+
+  it('refreshes while open, keeps the last result on failure, and stops when shut', async () => {
+    await mount();
+    report.mockRejectedValue(new Error('503'));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(REFRESH_MS);
     });
-    expect(host.querySelector('[aria-label="Legend"]')?.textContent).toBe(
-      'Followed car · gap ahead',
-    );
-    expect(host.textContent).toContain('Live');
-  });
-
-  it('runs another tab when chosen', async () => {
-    await mount();
-    await act(async () => tab('Battle').click());
-    await flush();
-    expect(run.mock.calls.at(-1)![0]).toMatchObject({ field: 'position', relativeTo: 7 });
-    expect(tab('Battle').getAttribute('aria-selected')).toBe('true');
-  });
-
-  it('pins a saved metric from the + menu and shows its value as a number', async () => {
-    run.mockResolvedValue(VALUE);
-    await mount();
-    act(() => host.querySelector<HTMLButtonElement>('button[aria-label="Pin tabs"]')!.click());
-    expect([...host.querySelectorAll('legend')].map((l) => l.textContent)).toEqual([
-      'Live race',
-      'My metrics',
-    ]);
-    act(() => box('Fuel per lap').click());
-    await act(async () => tab('Fuel per lap').click());
     await flush();
 
-    expect(run.mock.calls.at(-1)![0]).toMatchObject({
-      field: 'fuel_used',
-      filter: { cars: ['player'] },
-      relativeTo: 7,
+    expect(host.textContent).toContain('showing the last result');
+    expect(host.textContent).toContain('Ann');
+
+    await mount(SCOPE, false);
+    const calls = report.mock.calls.length;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(REFRESH_MS * 3);
     });
-    expect(host.querySelector('.ht-readout')?.textContent).toContain('2.31');
+    expect(report).toHaveBeenCalledTimes(calls);
   });
 
-  it('keeps the last pinned tab', async () => {
-    model.pinned.value = ['preset:Driver pace'];
-    model.open.value = 'preset:Driver pace';
+  it('drops the old figures when the followed car changes', async () => {
     await mount();
-    act(() => host.querySelector<HTMLButtonElement>('button[aria-label="Pin tabs"]')!.click());
-    expect(box('Driver pace').disabled).toBe(true);
+    report.mockReturnValue(new Promise(() => {}));
+    await mount({ ...SCOPE, carIdx: 9 });
+
+    expect(report).toHaveBeenLastCalledWith('902:0', 9);
+    expect(host.textContent).toContain('Loading…');
   });
 
-  it('says when there is no live session, and runs nothing', async () => {
+  it('checks and saves the drive-through limits', async () => {
+    await mount();
+    await click('Drive-through limits');
+    type('dqAt', '10');
+    await click('Save');
+    expect(host.querySelector('[role="alert"]')!.textContent).toContain('above the first');
+    expect(saveLimits).not.toHaveBeenCalled();
+
+    type('dqAt', '40');
+    await click('Save');
+    expect(saveLimits).toHaveBeenCalledWith('902:0', {
+      carIdx: 7,
+      firstAt: 17,
+      everyN: 8,
+      dqAt: 40,
+    });
+    expect(host.querySelector('form')).toBeNull();
+  });
+
+  it('says when there is no live session, and closes on Escape and ✕', async () => {
     await mount(null);
     expect(host.textContent).toContain('No live session');
-    expect(run).not.toHaveBeenCalled();
-  });
+    expect(report).not.toHaveBeenCalled();
 
-  it("shows a run's error", async () => {
-    run.mockRejectedValue(new TypeError('fetch failed'));
-    await mount();
-    expect(host.querySelector('[role="alert"]')?.textContent).toBe("Couldn't reach the server");
-  });
-
-  it('keeps the chart and says so when a refresh fails', async () => {
-    await mount();
-    run.mockRejectedValueOnce(new TypeError('fetch failed'));
-    await act(async () =>
-      live.listener!({ kind: 'changed', sessionKey: '902:0', versions: { car_samples: 2 } }),
-    );
-    await flush();
-    expect(host.textContent).toContain("Couldn't refresh");
-    expect(host.querySelector('[aria-label="Legend"]')).not.toBeNull();
-  });
-
-  it('closes on Escape and on its close button', async () => {
-    await mount();
     act(() => {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     });
@@ -197,14 +218,5 @@ describe('InsightsDrawer', () => {
       host.querySelector<HTMLButtonElement>('button[aria-label="Close insights"]')!.click(),
     );
     expect(onClose).toHaveBeenCalledTimes(2);
-  });
-
-  it('opens the same query in the Data Explorer', async () => {
-    await mount();
-    const href = host.querySelector('a')!.getAttribute('href')!;
-    const q = JSON.parse(decodeURIComponent(new URLSearchParams(href.split('?')[1]).get('q')!));
-    expect(href.startsWith('/data-explorer?q=')).toBe(true);
-    expect(href.endsWith('&view=lines')).toBe(true);
-    expect(q).toMatchObject({ field: 'gap_ahead', relativeTo: 7 });
   });
 });

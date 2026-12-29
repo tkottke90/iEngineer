@@ -286,6 +286,32 @@ describe('CarTracker', () => {
   });
 });
 
+describe('CarTracker car history', () => {
+  it(`puts drivers seen and the start position on the field, and records the start ${TestTypes.UNIT}`, () => {
+    const out: PersistRecord[] = [];
+    const raceState = new RaceState();
+    const t = new CarTracker({ persist: (r) => out.push(r), sampleIntervalS: 0 }, raceState);
+    t.start('k:0');
+    t.onSessionEvent(event([driver(0, 100, 'Player'), driver(1, 200, 'Rival')]));
+    raceState.setSession({ sessionType: 'Race', sessionPhase: 'Racing' } as never);
+    for (const carIdx of [0, 1]) raceState.updateCarState(carIdx, { carIdx } as never);
+
+    t.onSession(frame([0, 0]), live(), 1000);
+    t.onSession(frame([1, 1]), live(), 2000);
+    t.onSession(frame([1, 1]), live(), 7000);
+
+    expect(raceState.getSnapshot().field[1]).to.deep.include({
+      driversSeen: 1,
+      startPosition: { classPosition: 2, lap: 1 },
+    });
+    expect(out.filter((r) => r.kind === 'car_start')).to.have.length(2);
+
+    t.seedHistory('k:0', new Map([[1, { driverIds: ['201'], start: null }]]));
+    t.onSession(frame([1, 1]), live(), 8000);
+    expect(raceState.getSnapshot().field[1]!.driversSeen).to.equal(2);
+  });
+});
+
 describe('CarTracker seeding a session that comes back', () => {
   let out: PersistRecord[];
   let t: CarTracker;

@@ -1,7 +1,7 @@
 import type { ExploreResult } from '@iracing-engineer/types';
 import type { ExploreModel } from '@/models/explore-query.model';
 import { BarsView } from './bars-view';
-import { LinesView, type PickLabels } from './lines-view';
+import { LinesView } from './lines-view';
 import { ResultFooter } from './result-footer';
 import { StatView } from './stat-view';
 import { TableView } from './table-view';
@@ -18,14 +18,12 @@ export function ResultView({
   gaps,
   lineWidth,
   yRange,
-  pickLabels,
 }: {
   model: ExploreModel;
   flags?: FlagsMode;
   gaps?: GapsMode;
   lineWidth?: LineWidth;
   yRange?: YRange | null;
-  pickLabels?: PickLabels;
 }) {
   const result = model.result.value;
   const ran = model.ran.value;
@@ -54,7 +52,6 @@ export function ResultView({
         gaps={gaps}
         lineWidth={lineWidth}
         yRange={yRange}
-        pickLabels={pickLabels}
       />
     );
 

@@ -73,6 +73,8 @@ function car(over: Partial<CarState>): CarState {
     status: 'racing',
     paceAvg: null,
     paceLaps: 0,
+    driversSeen: null,
+    startPosition: null,
     ...over,
   } as CarState;
 }

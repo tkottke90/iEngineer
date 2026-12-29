@@ -330,3 +330,72 @@ describe('GET /:key/laps/earlier', () => {
     expect((await get()).body).to.deep.equal({ sessions: [], pending: true });
   });
 });
+
+describe('createSessionsRouter team report and limits', () => {
+  let saveLimits: SinonStub;
+  let records: SinonStub;
+  let app: Record<string, unknown>;
+
+  beforeEach(() => {
+    saveLimits = stub().resolves();
+    records = stub().resolves({
+      laps: [],
+      stints: [],
+      incidents: [],
+      seen: new Map(),
+      limits: null,
+      startedAt: null,
+      sessionType: 'Practice',
+    });
+    const access = accessApp(stub().resolves([3]));
+    app = { ...access, dao: { ...access.dao, team: { records, saveLimits } } };
+  });
+
+  const call = (method: 'GET' | 'PUT', path: string, opts: object) =>
+    callRouter(
+      createSessionsRouter({ requireUser: asUser(JANE) }) as unknown as RequestHandler,
+      app,
+      method,
+      path,
+      opts,
+    );
+  const put = (body: object) => call('PUT', '/77%3A0/incident-limits', { body });
+  const LIMITS = { carIdx: 3, firstAt: 17, everyN: 8, dqAt: null };
+
+  it(`should answer the report for the caller's car ${TestTypes.ORCHESTRATION}`, async () => {
+    const result = await call('GET', '/77%3A0/team', { query: { carIdx: '3' } });
+
+    expect(result.status).to.equal(200);
+    expect(result.body).to.deep.include({ sessionKey: '77:0', carIdx: 3, race: false });
+  });
+
+  it(`should answer another team's car as missing ${TestTypes.ORCHESTRATION}`, async () => {
+    const report = await call('GET', '/77%3A0/team', { query: { carIdx: '9' } });
+    const limits = await put({ ...LIMITS, carIdx: 9 });
+
+    expect([report.status, limits.status]).to.deep.equal([404, 404]);
+    assert.notCalled(records);
+    assert.notCalled(saveLimits);
+  });
+
+  it(`should answer 503 when the records cannot be read ${TestTypes.ORCHESTRATION}`, async () => {
+    records.rejects(new Error('down'));
+
+    expect((await call('GET', '/77%3A0/team', { query: { carIdx: '3' } })).status).to.equal(503);
+  });
+
+  it(`should save and clear the limits ${TestTypes.ORCHESTRATION}`, async () => {
+    await put(LIMITS);
+    await put({ ...LIMITS, firstAt: null });
+
+    expect(saveLimits.args).to.deep.equal([
+      ['77:0', { firstAt: 17, everyN: 8, dqAt: null }],
+      ['77:0', null],
+    ]);
+  });
+
+  it(`should refuse a disqualification at or below the first drive-through ${TestTypes.ORCHESTRATION}`, async () => {
+    expect((await put({ ...LIMITS, dqAt: 17 })).status).to.equal(400);
+    assert.notCalled(saveLimits);
+  });
+});

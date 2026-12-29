@@ -97,6 +97,10 @@ export interface CarState {
   paceAvg: number | null;
   /** How many laps `paceAvg` covers, 0–5. */
   paceLaps: number;
+  /** Distinct drivers seen in the car this session; null before the first. */
+  driversSeen: number | null;
+  /** Class position when the car completed the first race lap the server saw, and that lap; null until then. */
+  startPosition: { classPosition: number; lap: number } | null;
 }
 
 export interface HeroState extends CarState {

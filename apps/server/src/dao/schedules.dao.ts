@@ -479,6 +479,16 @@ export class SchedulesDao {
   }
 
   /** The linked iRacing accounts of some users: iRacing id → user id. */
+  /** Schedules linked to this car of a subsession, the most recently linked first. */
+  async linkedIdsFor(sessionBase: string, carIdx: number): Promise<number[]> {
+    const rows = await this.db.orm.public.Schedules.where((s) => s.sessionBase.eq(sessionBase))
+      .where((s) => s.carIdx.eq(carIdx))
+      .where((s) => s.linkState.eq('linked'))
+      .orderBy([(s) => s.linkedAt.desc()])
+      .all();
+    return rows.map((r) => r.id);
+  }
+
   async iracingIdsOf(userIds: readonly number[]): Promise<Map<string, number>> {
     if (userIds.length === 0) return new Map();
     const users = await this.db.orm.public.Users.where((u) => u.id.in([...userIds])).all();

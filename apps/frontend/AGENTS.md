@@ -49,10 +49,10 @@ The repo root has Preact 10 (npm's pick for packages such as `@preact/signals`).
   - The editors explain the current choice with `Hint` and link with `RefLink` (`editors.tsx`).
   - For a series, when the field's top lines leave the followed car out, `addFollowed` runs the same query for that car alone and adds its line (again after each live refresh). `tableRows` ranks rows, or each line's latest point, with no data last.
 - The Pit Plan's Plan tab (`routes/race-control/`, `Docs/Specs/pit-plan-next-stop.md`): `next-stop-section.tsx` (countdown, stops ahead, the last stop's marks) renders from the text view in `next-stop.utils.ts`, so it re-renders only when something reads differently; `figures-section.tsx` holds the yours/seen table and the drawer for the entered figures. Do not put figure inputs on the panel.
-- Race Control's Insights drawer (`routes/race-control/insights-drawer.tsx`, `Docs/Specs/race-control-insights-drawer.md`): live explore charts for the car Race Control follows.
-  - `InsightsModel` (`models/insights.model.ts`) holds the pinned tabs (`preset:<example>` or `metric:<id>`, per browser under `iengineer.race-control.insights`) and runs the open tab's `queryFor(tab, socket.scope)` once per change, only while the drawer is open (`active`, `sync()` from a signal effect).
-  - Queries carry `relativeTo: scope.carIdx`, so the relative picks follow the car picker; a saved metric runs with `cars: ['player']`. The chart names `player` "Followed car" (`pickLabels`).
-  - One drawer at a time with the Camera drawer, Spotter view only; both close on leaving it. `LivePill` is shared from `routes/data-explorer/live-pill.tsx`.
+- Race Control's Insights drawer (`routes/race-control/insights-drawer.tsx`, `Docs/Specs/spotter-insights-views.md`): Team, Drivers and Class for the car Race Control follows. No charts.
+  - Class is built from the live race alone (`insights-class.utils.ts`), so it works without the database. Its trend uses the 5-lap averages, so it can differ from the plate's live trend.
+  - Team and Drivers render the server's report (`models/team-report.model.ts`, contract `team-report.md`): fetched every 10 s while the drawer is open and the tab visible; a failed refresh keeps the last one.
+  - One drawer at a time with the Camera drawer, Spotter view only; both close on leaving it.
 
 ## Schedules
 
