@@ -11,6 +11,7 @@ The documentation needs screenshots of the app. They are declared in code, commi
 ## Goals
 
 - Add a shot by declaring it, and show it in a docs page with a caption.
+- Click an image to zoom in on it.
 - Commit the latest images; each version's docs site carries the images of its own release.
 - Run by hand, to write docs locally.
 - CI fails a pull request whose images are out of date.
@@ -64,7 +65,16 @@ Size is set twice: when the shot is taken, and when a page shows it.
 - An image is never enlarged, and shrinks to fit the text column (768px). A full desktop shot therefore shows at about half size.
 - A phone shot is shown at most 300px wide, or it would fill the screen's height.
 - A page may set a smaller width: `{% shot "race-control", "The session bar", width=480 %}`. The height follows.
-- Every image links to its full-size file.
+
+### Zoom
+
+A desktop image in the text column can make small details hard to read, so every shot can be clicked to zoom. The tag emits the HTML `<dialog>` with the image; a page writes nothing extra.
+
+- Clicking the image, or pressing Enter on it, opens the dialog with `showModal()`. It shows the image as large as the screen allows, with the caption.
+- Clicking the image in the dialog switches to the file's full pixel size, which scrolls, and back.
+- The close button, Escape and a click on the backdrop close it. Focus returns to the image.
+- The image is wrapped in a link to its file, so without JavaScript a click still opens it full size.
+- One small script in `apps/docs/src/`, loaded by the base template, drives every dialog on the page.
 
 - The docs build fails on a name with no image.
 - A test fails on an image with no shot, and on a shot no page uses.
@@ -101,4 +111,5 @@ Faking the live feed is unproven, so it is built first. If it cannot be done rel
 - Two runs on an unchanged tree pass and change no file.
 - A deliberate style change fails the check, and the update command rewrites only the affected images.
 - A shot made on the owner's Mac passes in CI.
-- `node --test` for the `shot` tag (including its sizes) and the orphan checks.
+- `node --test` for the `shot` tag (including its sizes and dialog markup) and the orphan checks.
+- A browser check of the zoom: opening, switching size, each way of closing, keyboard use, and a phone-width screen.
