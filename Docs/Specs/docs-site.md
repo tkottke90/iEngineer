@@ -16,6 +16,7 @@ This work is the scaffold. The pages hold placeholder text that the owner replac
 - Two templates: a landing page (hero) and a documentation page.
 - Publishing driven by release tags.
 - One copy of the docs per minor version, a version dropdown, and the latest version by default.
+- At most 15 versions kept, so storage does not grow without limit.
 
 ## Non-goals
 
@@ -64,6 +65,15 @@ A script generates it from git tags at each deploy, so no file is maintained by 
 - Versions are compared as numbers, so 1.10 is newer than 1.9.
 - A tag whose release or docs deploy failed is still listed. Re-running the failed jobs publishes its folder.
 
+### Retention
+
+The 15 newest minor versions are kept; `latest/` is a second copy of one of them and does not count. The limit is one constant in the version script.
+
+- `versions.json` lists only those 15.
+- Each deploy deletes the `v/X.Y/` folder of every older version. Deleting a folder that is already gone does nothing, so a missed deletion is made up by the next deploy.
+- A re-run of a release outside the 15 publishes no copy.
+- A link to a removed version no longer resolves.
+
 ### In the browser
 
 Pages of an old release are never rebuilt, so they read `/versions.json` at run time and learn of newer versions.
@@ -82,11 +92,13 @@ Pages of an old release are never rebuilt, so they read `/versions.json` at run 
 
 | Upload | Source build | Mode | When |
 |---|---|---|---|
-| `iengineer_docs/v/X.Y/` | prefix `/v/X.Y/` | `sync` | the tag is the newest patch of its minor |
+| `iengineer_docs/v/X.Y/` | prefix `/v/X.Y/` | `sync` | the tag is the newest patch of its minor, and the minor is one of the 15 kept |
 | `iengineer_docs/latest/` | prefix `/latest/` | `sync` | the tag is the newest of all |
 | `iengineer_docs/` (`index.html`, `versions.json`) | generated | `copy` | always |
 
-The two conditions keep a re-run of an old release, or a patch to an old minor, from putting older pages over newer ones. `versions.json` and HTML are sent with `no-cache`.
+After the uploads, a step removes the folders of the dropped versions with `aws s3 rm --recursive`, since the upload action cannot delete a folder on its own. It only ever removes paths under `iengineer_docs/v/`.
+
+The conditions keep a re-run of an old release, or a patch to an old minor, from putting older pages over newer ones. `versions.json` and HTML are sent with `no-cache`.
 
 | Kind | Name |
 |---|---|
@@ -114,7 +126,7 @@ The owner configures these. DigitalOcean Spaces serves no index documents, so a 
 
 ## Testing
 
-- `node --test` for the version script: tag filtering, numeric ordering, and the two upload conditions.
+- `node --test` for the version script: tag filtering, numeric ordering, the upload conditions, and which folders retention removes.
 - `node --test` for the browser logic: the target URL when switching, and when the banner shows.
 - A build with a non-root prefix, checking that links and assets carry it.
 - A server image build.
