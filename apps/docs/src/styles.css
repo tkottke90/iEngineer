@@ -41,3 +41,79 @@
   --tw-prose-th-borders: var(--color-border-hi);
   --tw-prose-td-borders: var(--color-border);
 }
+
+/* Screenshots (src/shot-tag.mjs). Unlayered, so these win over the prose plugin's image and figure spacing. */
+.shot img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0;
+}
+
+.shot-open {
+  display: inline-block;
+  max-width: 100%;
+  cursor: zoom-in;
+}
+
+.shot figcaption {
+  margin-top: 0.5rem;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
+.shot-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  padding: 0;
+  max-width: 96vw;
+  max-height: 96vh;
+  overflow: auto;
+  border: 1px solid var(--color-border-hi);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.shot-dialog::backdrop {
+  background: rgb(0 0 0 / 0.8);
+}
+
+.shot-dialog p {
+  margin: 0;
+  padding: 0.5rem 1rem;
+  font-size: 0.875rem;
+}
+
+.shot-close {
+  position: sticky;
+  top: 0.5rem;
+  float: right;
+  z-index: 1;
+  width: 2.5rem;
+  height: 2.5rem;
+  margin: 0.5rem 0.5rem -3rem 0;
+  border: 1px solid var(--color-border-hi);
+  background: var(--color-void);
+  font-size: 1.5rem;
+  cursor: pointer;
+}
+
+.shot-zoom {
+  display: block;
+  cursor: zoom-in;
+}
+
+.shot-dialog:not(.full) .shot-zoom img {
+  width: auto;
+  max-width: 96vw;
+  max-height: calc(96vh - 3rem);
+}
+
+.shot-dialog.full .shot-zoom {
+  cursor: zoom-out;
+}
+
+.shot-dialog.full .shot-zoom img {
+  max-width: none;
+}
