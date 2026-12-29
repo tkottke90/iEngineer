@@ -24,6 +24,11 @@ Taken from the e2e stack's seeded data by the suites in `apps/frontend/e2e/Scree
 | `spotter-repairs-phone.png`                 | The same on a phone                                                                                                                                                                                                 |
 | `get-client-desktop.png`                    | The Get client page: the Windows executable and installer with their sizes, from the e2e run's fake GitHub                                                                                                          |
 
+Two more are variants of the Schedule view taken with one-off seed data. No suite takes them, so the command below does not refresh them:
+
+- `race-control-schedule-oversleep-desktop.png`: the scheduled driver of slot 5 over-slept, so Tom Becker drives a second stint in a row; the team reassigned the slot.
+- `race-control-schedule-swap-desktop.png`: the running slot (5) and slot 7 exchanged drivers.
+
 To take them again, with Redis and PostgreSQL up (`docker compose -f infra/docker-compose.yml up -d redis postgres`) and `apps/frontend/e2e/.env` set:
 
 ```bash
