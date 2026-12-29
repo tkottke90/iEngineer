@@ -35,7 +35,7 @@ This work is the scaffold. The pages hold placeholder text that the owner replac
 - **Theme:** the tokens of `@tkottke90/theme-hexagon-tactical` and `@iracing-engineer/shared-styles/theme.css`. Not `styles.css`: it fixes the page to the viewport and hides overflow, which suits the apps and breaks a document.
 - **Templates:**
   - `landing.njk`: product name, one line about it, a "Read the docs" button.
-  - `doc.njk`: a header with the version dropdown, a sidebar built from the pages' front matter (`title`, `order`), and the content.
+  - `doc.njk`: a header with the version dropdown, a sidebar built from the pages' front matter (`title`, `order`; each folder is a collapsible section, headed and placed by its `index.md`'s `section` and `sectionOrder`), and the content.
 - **Content:** Markdown under `content/docs/`, with one or two placeholder pages.
 - **Build inputs:** `DOCS_PATH_PREFIX` (default `/`) and `DOCS_VERSION` (default: the root `package.json` version). Every internal link respects the prefix.
 - **Scripts:** `build` and `dev`. The root `build` script includes the site, so CI fails a pull request that breaks it.

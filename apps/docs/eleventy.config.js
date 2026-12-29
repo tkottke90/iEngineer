@@ -1,4 +1,5 @@
 import { HtmlBasePlugin } from '@11ty/eleventy';
+import { navTree } from './src/nav.mjs';
 import { createShotTag } from './src/shot-tag.mjs';
 
 export default function (eleventyConfig) {
@@ -6,6 +7,8 @@ export default function (eleventyConfig) {
   eleventyConfig.addPlugin(HtmlBasePlugin);
   eleventyConfig.addPassthroughCopy({ 'src/version-switch.mjs': 'js/version-switch.mjs' });
   eleventyConfig.addPassthroughCopy({ 'src/zoom.mjs': 'js/zoom.mjs' });
+  eleventyConfig.addPassthroughCopy({ 'src/nav-sections.mjs': 'js/nav-sections.mjs' });
+  eleventyConfig.addFilter('navTree', navTree);
   // Each version's build carries the screenshots of its own release.
   eleventyConfig.addPassthroughCopy('content/img');
   eleventyConfig.addShortcode('shot', createShotTag('content/img/shots'));
