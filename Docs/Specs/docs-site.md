@@ -1,6 +1,6 @@
 # Design: Documentation site
 
-**Status:** Draft, awaiting approval.
+**Status:** Approved.
 **Scope:** `apps/docs` (new), `.github/workflows/deploy-docs.yml` (new), root `package.json`, `apps/server/Dockerfile`, `eslint.config.mjs` if needed, `AGENTS.md`.
 **Builds on:** `Docs/Specs/release-deployment.md` (one version, tag-driven releases).
 
@@ -90,20 +90,20 @@ Pages of an old release are never rebuilt, so they read `/versions.json` at run 
 - **Checkout:** the released commit (`workflow_run.head_sha`), with full history for the tags.
 - **Concurrency:** one deploy at a time; a running one is not cancelled.
 
-| Upload | Source build | Mode | When |
-|---|---|---|---|
-| `iengineer_docs/v/X.Y/` | prefix `/v/X.Y/` | `sync` | the tag is the newest patch of its minor, and the minor is one of the 15 kept |
-| `iengineer_docs/latest/` | prefix `/latest/` | `sync` | the tag is the newest of all |
-| `iengineer_docs/` (`index.html`, `versions.json`) | generated | `copy` | always |
+| Upload                                            | Source build      | Mode   | When                                                                          |
+| ------------------------------------------------- | ----------------- | ------ | ----------------------------------------------------------------------------- |
+| `iengineer_docs/v/X.Y/`                           | prefix `/v/X.Y/`  | `sync` | the tag is the newest patch of its minor, and the minor is one of the 15 kept |
+| `iengineer_docs/latest/`                          | prefix `/latest/` | `sync` | the tag is the newest of all                                                  |
+| `iengineer_docs/` (`index.html`, `versions.json`) | generated         | `copy` | always                                                                        |
 
 After the uploads, a step removes the folders of the dropped versions with `aws s3 rm --recursive`, since the upload action cannot delete a folder on its own. It only ever removes paths under `iengineer_docs/v/`.
 
 The conditions keep a re-run of an old release, or a patch to an old minor, from putting older pages over newer ones. `versions.json` and HTML are sent with `no-cache`.
 
-| Kind | Name |
-|---|---|
+| Kind     | Name                                                                         |
+| -------- | ---------------------------------------------------------------------------- |
 | Variable | `DO_SPACES_BUCKET`, `DO_SPACES_REGION`, `DO_SPACES_PUBLIC_URL`, `NPM_DOMAIN` |
-| Secret | `DO_SPACES_ACCESS_KEY_ID`, `DO_SPACES_SECRET_ACCESS_KEY`, `NPM_TOKEN` |
+| Secret   | `DO_SPACES_ACCESS_KEY_ID`, `DO_SPACES_SECRET_ACCESS_KEY`, `NPM_TOKEN`        |
 
 `DO_SPACES_PUBLIC_URL` only forms the link printed in the workflow log.
 

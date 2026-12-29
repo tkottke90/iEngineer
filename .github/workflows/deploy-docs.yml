@@ -1,0 +1,142 @@
+name: Deploy Docs
+
+# Publishes apps/docs to https://docs.iengineer.racing after a release (Docs/Specs/docs-site.md).
+#
+# Secrets:    NPM_TOKEN                                             the private @tkottke90 npm registry
+#             DO_SPACES_ACCESS_KEY_ID, DO_SPACES_SECRET_ACCESS_KEY  the Space
+# Variables:  DO_SPACES_BUCKET, DO_SPACES_REGION, DO_SPACES_PUBLIC_URL, NPM_DOMAIN
+
+on:
+  # Not the tag push: a release that fails must publish no docs.
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-docs
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ github.event.workflow_run.head_branch }}
+  SPACE_DIR: iengineer_docs
+
+jobs:
+  deploy:
+    name: Build and deploy
+    if: github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          # The version list comes from the tags and what each one holds.
+          fetch-depth: 0
+
+      # Dry-run and test tags also run Release; a release from before the docs existed has nothing to build.
+      - name: Is there a site to publish?
+        id: check
+        run: |
+          if [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && -f apps/docs/package.json ]]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            echo "Nothing to publish for $TAG"
+          fi
+
+      - uses: tkottke90/ci-actions/actions/setup-npm@v1.1.0
+        if: steps.check.outputs.publish == 'true'
+        with:
+          npm-token: ${{ secrets.NPM_TOKEN }}
+          registry-host: ${{ vars.NPM_DOMAIN }}
+          node-version: 24
+
+      - name: Decide what to publish
+        id: plan
+        if: steps.check.outputs.publish == 'true'
+        run: node apps/docs/scripts/versions.mjs "$TAG" "$RUNNER_TEMP/site/root"
+
+      - name: Build the version's copy
+        if: steps.plan.outputs.publish_versioned == 'true'
+        env:
+          DOCS_PATH_PREFIX: /v/${{ steps.plan.outputs.minor }}/
+        run: |
+          DOCS_VERSION="${TAG#v}" npm run build -w apps/docs
+          cp -r apps/docs/dist "$RUNNER_TEMP/site/versioned"
+
+      - name: Build the latest copy
+        if: steps.plan.outputs.publish_latest == 'true'
+        env:
+          DOCS_PATH_PREFIX: /latest/
+        run: |
+          DOCS_VERSION="${TAG#v}" npm run build -w apps/docs
+          cp -r apps/docs/dist "$RUNNER_TEMP/site/latest"
+
+      - name: Upload the version's copy
+        if: steps.plan.outputs.publish_versioned == 'true'
+        uses: tkottke90/ci-actions/actions/s3-upload@v1.1.0
+        with:
+          provider: do-spaces
+          source: ${{ runner.temp }}/site/versioned
+          destination: ${{ env.SPACE_DIR }}/v/${{ steps.plan.outputs.minor }}
+          mode: sync
+          html-cache-control: no-cache
+          bucket: ${{ vars.DO_SPACES_BUCKET }}
+          region: ${{ vars.DO_SPACES_REGION }}
+          public-url: ${{ vars.DO_SPACES_PUBLIC_URL }}
+          access-key-id: ${{ secrets.DO_SPACES_ACCESS_KEY_ID }}
+          secret-access-key: ${{ secrets.DO_SPACES_SECRET_ACCESS_KEY }}
+
+      - name: Upload the latest copy
+        if: steps.plan.outputs.publish_latest == 'true'
+        uses: tkottke90/ci-actions/actions/s3-upload@v1.1.0
+        with:
+          provider: do-spaces
+          source: ${{ runner.temp }}/site/latest
+          destination: ${{ env.SPACE_DIR }}/latest
+          mode: sync
+          html-cache-control: no-cache
+          bucket: ${{ vars.DO_SPACES_BUCKET }}
+          region: ${{ vars.DO_SPACES_REGION }}
+          public-url: ${{ vars.DO_SPACES_PUBLIC_URL }}
+          access-key-id: ${{ secrets.DO_SPACES_ACCESS_KEY_ID }}
+          secret-access-key: ${{ secrets.DO_SPACES_SECRET_ACCESS_KEY }}
+
+      # Copy, never sync: a sync of the root would delete latest/ and v/.
+      - name: Upload the root files
+        if: steps.check.outputs.publish == 'true'
+        uses: tkottke90/ci-actions/actions/s3-upload@v1.1.0
+        with:
+          provider: do-spaces
+          source: ${{ runner.temp }}/site/root
+          destination: ${{ env.SPACE_DIR }}
+          mode: copy
+          cache-control: no-cache
+          bucket: ${{ vars.DO_SPACES_BUCKET }}
+          region: ${{ vars.DO_SPACES_REGION }}
+          public-url: ${{ vars.DO_SPACES_PUBLIC_URL }}
+          access-key-id: ${{ secrets.DO_SPACES_ACCESS_KEY_ID }}
+          secret-access-key: ${{ secrets.DO_SPACES_SECRET_ACCESS_KEY }}
+
+      # The upload action cannot delete a folder on its own.
+      - name: Remove the versions that are no longer kept
+        if: steps.plan.outputs.remove != ''
+        env:
+          REMOVE: ${{ steps.plan.outputs.remove }}
+          BUCKET: ${{ vars.DO_SPACES_BUCKET }}
+          REGION: ${{ vars.DO_SPACES_REGION }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.DO_SPACES_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.DO_SPACES_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: ${{ vars.DO_SPACES_REGION }}
+          # DO Spaces rejects the checksum headers newer aws CLIs send by default.
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+        run: |
+          set -euo pipefail
+          for minor in $REMOVE; do
+            [[ "$minor" =~ ^[0-9]+\.[0-9]+$ ]] || { echo "::error::not a version: $minor"; exit 1; }
+            aws s3 rm "s3://${BUCKET:?}/${SPACE_DIR}/v/${minor}/" --recursive \
+              --endpoint-url "https://${REGION:?}.digitaloceanspaces.com"
+          done

@@ -7,7 +7,7 @@
     "packages/*"
   ],
   "scripts": {
-    "build": "npm run build:packages && npm run build -w apps/server -w apps/frontend -w apps/tauri-client",
+    "build": "npm run build:packages && npm run build -w apps/server -w apps/frontend -w apps/tauri-client -w apps/docs",
     "build:packages": "npm run build -w packages",
     "dev:server": "npm run dev -w apps/server",
     "dev:frontend": "npm run dev -w apps/frontend",
