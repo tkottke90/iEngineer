@@ -1,0 +1,20 @@
+{
+  "name": "@iracing-engineer/docs",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The user documentation site (Docs/Specs/docs-site.md).",
+  "scripts": {
+    "build": "node -e \"fs.rmSync('dist',{recursive:true,force:true})\" && eleventy && tailwindcss -i src/styles.css -o dist/css/styles.css --minify",
+    "dev": "tailwindcss -i src/styles.css -o dist/css/styles.css --watch=always & eleventy --serve",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "@11ty/eleventy": "3.2.0",
+    "@iracing-engineer/shared-styles": "1.0.0",
+    "@tailwindcss/cli": "4.3.5",
+    "@tailwindcss/typography": "0.5.20",
+    "@tkottke90/theme-hexagon-tactical": "1.0.0",
+    "tailwindcss": "4.3.5"
+  }
+}

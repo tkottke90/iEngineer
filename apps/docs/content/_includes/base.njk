@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{% if title %}{{ title }} · {% endif %}{{ site.name }} docs</title>
+    <meta name="description" content="{{ site.tagline }}" />
+    <link rel="stylesheet" href="/css/styles.css" />
+    <script type="module" src="/js/version-switch.mjs"></script>
+  </head>
+  <body data-version="{{ site.version }}" data-prefix="{{ site.pathPrefix }}">
+    <div id="version-banner" hidden class="bg-surface-raised px-4 py-2 text-center text-sm">
+      You are reading the docs for an older version.
+      <a class="text-brand-400 underline" data-latest-link href="/">See the latest</a>
+    </div>
+    <header class="border-border flex items-center justify-between gap-4 border-b px-4 py-3">
+      <a class="font-bold" href="/">{{ site.name }}</a>
+      <nav class="flex items-center gap-4 text-sm">
+        <a class="hover:text-brand-400" href="/docs/">Docs</a>
+        <span id="version-label" class="text-text-muted">v{{ site.version }}</span>
+        <select
+          id="version-select"
+          hidden
+          aria-label="Documentation version"
+          class="border-border bg-surface rounded-theme-sm border px-2 py-1"
+        ></select>
+      </nav>
+    </header>
+    {{ content | safe }}
+  </body>
+</html>

@@ -1,0 +1,25 @@
+---
+layout: base.njk
+---
+<div class="mx-auto flex max-w-6xl flex-col gap-8 px-4 py-8 md:flex-row">
+  <aside class="md:w-56 md:shrink-0">
+    <nav aria-label="Documentation pages">
+      <ul class="space-y-1">
+        {% for item in collections.docs | sort(false, false, "data.order") %}
+          <li>
+            <a
+              class="rounded-theme-sm hover:bg-surface block px-3 py-1 aria-[current=page]:bg-surface-raised aria-[current=page]:text-brand-400"
+              href="{{ item.url }}"
+              {% if item.url == page.url %}aria-current="page"{% endif %}
+              >{{ item.data.title }}</a
+            >
+          </li>
+        {% endfor %}
+      </ul>
+    </nav>
+  </aside>
+  <main class="prose min-w-0 max-w-3xl flex-1">
+    <h1>{{ title }}</h1>
+    {{ content | safe }}
+  </main>
+</div>
