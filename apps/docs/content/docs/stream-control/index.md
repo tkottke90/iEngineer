@@ -1,8 +1,6 @@
 ---
 title: Overview
-section: Stream Controls
+section: Stream Control
 sectionOrder: 5
 order: 1
 ---
-
-# Data Explorer
