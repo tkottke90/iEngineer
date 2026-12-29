@@ -47,7 +47,24 @@ A real stack was rejected: its dates move with the day, and pinning the server's
 
 ## In the docs
 
-`{% shot "race-control", "Race Control mid-race" %}` renders the image, its size and its caption, with the version's path prefix. The caption is also the alt text.
+`{% shot "race-control", "Race Control mid-race" %}` renders the image and its caption, with the version's path prefix. The caption is also the alt text.
+
+### Size
+
+Size is set twice: when the shot is taken, and when a page shows it.
+
+**What is captured** (in the shot's declaration):
+
+- The viewport: desktop 1440×900 or phone 390×844, both at 2× so text stays sharp.
+- Optionally a region, such as one panel. The image is cropped to it. This is the preferred way to keep text readable: show the part the page is talking about.
+
+**How large it appears** (worked out by the tag):
+
+- The tag reads the file's pixel size and halves it, which gives the size on screen in the app. It writes that as `width` and `height`, so the page does not jump while the image loads.
+- An image is never enlarged, and shrinks to fit the text column (768px). A full desktop shot therefore shows at about half size.
+- A phone shot is shown at most 300px wide, or it would fill the screen's height.
+- A page may set a smaller width: `{% shot "race-control", "The session bar", width=480 %}`. The height follows.
+- Every image links to its full-size file.
 
 - The docs build fails on a name with no image.
 - A test fails on an image with no shot, and on a shot no page uses.
@@ -84,4 +101,4 @@ Faking the live feed is unproven, so it is built first. If it cannot be done rel
 - Two runs on an unchanged tree pass and change no file.
 - A deliberate style change fails the check, and the update command rewrites only the affected images.
 - A shot made on the owner's Mac passes in CI.
-- `node --test` for the `shot` tag and the orphan checks.
+- `node --test` for the `shot` tag (including its sizes) and the orphan checks.
