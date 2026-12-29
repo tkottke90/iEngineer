@@ -14,6 +14,7 @@ COPY package.json package-lock.json .npmrc ./
 COPY apps/server/package.json apps/server/
 COPY apps/frontend/package.json apps/frontend/
 COPY apps/tauri-client/package.json apps/tauri-client/
+COPY apps/docs/package.json apps/docs/
 COPY packages/types/package.json packages/types/
 COPY packages/ui/package.json packages/ui/
 COPY packages/template-format/package.json packages/template-format/

@@ -2,6 +2,10 @@
 
 Preact 11 + Vite. State is held in `@preact/signals` so a socket push updates only what changed (design: `Docs/Specs/frontend-signals.md`).
 
+## Documentation screenshots
+
+The docs site pictures this app from fixtures (`apps/docs/AGENTS.md`). A change to how a page looks needs `npm run docs:shots` and its images committed; a change to what a page requests, over HTTP or the socket, needs that shot's fixtures updated, or it fails naming the request.
+
 ## Signals
 
 - State is a signal: `useSignal` in a component, `signal` in a model. The live feeds, the event log, the Race Control view and the socket status are signals; their hooks return the signal.

@@ -17,6 +17,7 @@ The reset that produced this scope (voice, LLM, agent, OBS and Discord features 
 apps/tauri-client/   Tauri 2: Rust backend (src-tauri) + Preact webview
 apps/server/         Express on Node: pipeline, analysis, persistence, the API and WebSocket, overlays (/o/*)
 apps/frontend/       Preact web app (Vite), built into the server's image and served by it
+apps/docs/           User documentation (11ty, Nunjucks, Tailwind), published at docs.iengineer.racing
 packages/types/      Shared TS types; src/generated/ comes from Rust (ts-rs)
 packages/ui/         Shared Preact components (the Tauri client only)
 packages/template-format/ The web app editor's formatter: template re-indenting and CSS
@@ -101,6 +102,10 @@ Gates (as in CI):
 - `npm test`: every workspace's tests; the server's integration suites skip without `DATABASE_TEST_URL`.
 - `cargo test --lib -- --test-threads=1` with Redis.
 
+## Documentation screenshots
+
+Images in the docs site are generated from code, never taken by hand: read `apps/docs/AGENTS.md` before adding or changing one. `npm run docs:shots` retakes those that changed (Docker required); `npm run docs:shots:check` compares, and CI's `docs-shots` job fails a pull request whose images are out of date. So a change to how a page of the web app looks comes with its retaken images.
+
 ## Windows builds
 
 The client targets Windows but is developed on macOS.
@@ -125,6 +130,7 @@ Breaking means any of: a non-additive change to a contract in `Docs/Specs/contra
 - A client registering on another major gets 409 `version_mismatch` and no Redis credentials; the server drops telemetry whose `_client_version` major differs; the client says so and publishes nothing. Starting the server on a new version revokes every client's Redis credentials, so each registers again. The first release is 1.0.0: under `0.x` the major is always 0 and the gate could never fire.
 - The Windows app tells the user when a newer release exists and installs it on a button press. It never updates itself.
 - A release is cut with the `release` skill (`.agents/skills/release/`, `bin/release.sh`): it builds first, looks for breaking changes and recommends a major, bumps and tags, writes the notes, creates the GitHub Release after the user confirms, and follows the tag's workflow (`.github/workflows/release.yml`), which attaches the server image tar, the `.msi` and setup `.exe`, `latest.json` and the deploy kit, and pushes the image to the Zot registry. CI publishes; a local machine never does.
+- When a Release run succeeds, `.github/workflows/deploy-docs.yml` publishes `apps/docs` to `latest/` and to `v/MAJOR.MINOR/`, keeping 15 minor versions (design: `Docs/Specs/docs-site.md`). Docs publish only with a release, so write them in the change that needs them.
 - The server runs from one image (`apps/server/Dockerfile`) that serves the built frontend from its `public/`. `infra/docker-compose.yml` runs a released image; its config is `infra/config/config.yaml`, mounted read-only.
 
 ## Style
