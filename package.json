@@ -9,8 +9,9 @@
   "scripts": {
     "build": "npm run build:packages && npm run build -w apps/server -w apps/frontend -w apps/tauri-client -w apps/docs",
     "build:packages": "npm run build -w packages",
-    "dev:server": "npm run dev -w apps/server",
+    "dev:docs": "npm run dev -w apps/docs",
     "dev:frontend": "npm run dev -w apps/frontend",
+    "dev:server": "npm run dev -w apps/server",
     "dev:tauri": "npm run tauri dev -w apps/tauri-client",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run build:packages && npm run test --workspaces --if-present && npm run test:scripts",
