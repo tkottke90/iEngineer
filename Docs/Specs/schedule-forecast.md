@@ -31,7 +31,8 @@ The plan was made with a guessed lap time and a race that goes as planned. Durin
   - The slot under way ends after its remaining laps at the working lap time. While the car is in the pits, the end also waits for the stop: the game's repair time left when known, else the end moves with the clock (RT7). A repair stop holds the slot under way open (`Docs/Specs/schedule-repair-stop-live.md` §3), so the next slot does not start at the pit entry.
   - Later slots follow one after another, each the forecast length.
   - The race end is fixed (A9). The slot that crosses it is shortened; slots that would start after it are `dropped`; if the chain ends early, slots with no driver are `added` until it reaches the end.
-  - Each slot carries its planned driver and spotter, its planned start, its forecast start and end, and the difference from the plan in minutes.
+  - A slot driven or under way carries the member who drove it (T13); the planned driver stays when that was nobody on the roster.
+  - Each slot carries its planned driver (ahead) and spotter, its planned start, its forecast start and end, and the difference from the plan in minutes.
 - **Next turn and duties (F1, F2).** The next turn is the first run of slots after the current driver's turn, with its driver and forecast start. For each member: the forecast start of their next driving slot and of their next spotting slot.
 - **Fair share (T4, F4, F5).**
   - The driver count is the roster count (`standIn: true`), or the distinct drivers seen in the car when that is higher (`standIn: false` once it is).

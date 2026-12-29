@@ -131,6 +131,36 @@ describe('forecastOf', () => {
     expect(f.projectedLaps).to.equal(110);
   });
 
+  it('gives a driven or running slot to whoever drove it, not the plan (T13)', () => {
+    const ben = { userId: BEN, name: 'Ben' };
+    const f = forecastOf(
+      afterSlotOne({
+        actuals: {
+          ...NO_ACTUALS,
+          session: '9001:2',
+          periods: [
+            period({ driver: ben, endedAt: at(60), laps: 30, running: false }),
+            period({ slotNo: 2, driver: { userId: ERIC, name: 'Eric' }, startedAt: at(61) }),
+          ],
+        },
+      }),
+    );
+    expect(f.slots.slice(0, 3).map((s) => s.driverId)).to.deep.equal([BEN, ERIC, TOM]);
+  });
+
+  it('keeps the planned driver for a slot driven by someone who is not a member', () => {
+    const f = forecastOf(
+      afterSlotOne({
+        actuals: {
+          ...NO_ACTUALS,
+          session: '9001:2',
+          periods: [period({ driver: { userId: null, name: 'Guest' }, running: false })],
+        },
+      }),
+    );
+    expect(f.slots[0]!.driverId).to.equal(TOM);
+  });
+
   describe('slots at the working lap time (F3, F6)', () => {
     it('chains the slots ahead at 30 laps each, and gives the difference from the plan', () => {
       // 1:50 laps: a slot lasts 55 min.
