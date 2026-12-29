@@ -50,6 +50,9 @@ pub enum CallError {
 pub const CLIENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 /// The header the server reads it from.
 pub const CLIENT_VERSION_HEADER: &str = "X-Client-Version";
+/// Sent as `sign-in` only when a person signs in. The server refuses an automatic registration of a client its user
+/// removed on the web (Docs/Specs/contracts/desktop-identity.md).
+pub const REGISTRATION_HEADER: &str = "X-Registration";
 
 pub trait Identity: Send + Sync {
     /// `None` when the server has desktop sign-in turned off.
@@ -81,12 +84,14 @@ pub trait Identity: Send + Sync {
         client_id: &str,
         refresh_token: &str,
     ) -> impl Future<Output = Result<(), CallError>> + Send;
-    /// Registers this client to the token's user; resolves to their display name.
+    /// Registers this client to the token's user; resolves to their display name. `interactive` when a person has just
+    /// signed in, not at launch or on a retry.
     fn register(
         &self,
         server: &str,
         client_id: &str,
         access_token: &str,
+        interactive: bool,
     ) -> impl Future<Output = Result<Registration, CallError>> + Send;
     fn unregister(
         &self,
@@ -331,12 +336,16 @@ impl Identity for HttpIdentity {
         server: &str,
         client_id: &str,
         access_token: &str,
+        interactive: bool,
     ) -> Result<Registration, CallError> {
-        let request = self
+        let mut request = self
             .client
             .put(client_url(server, client_id))
             .header(CLIENT_VERSION_HEADER, CLIENT_VERSION)
             .bearer_auth(access_token);
+        if interactive {
+            request = request.header(REGISTRATION_HEADER, "sign-in");
+        }
         let (status, body) = Self::read(request.send().await).await?;
         parse_register(status, &body)
     }
@@ -372,6 +381,15 @@ mod tests {
             Err(CallError::VersionMismatch {
                 server_version: "2.1.0".into()
             })
+        );
+    }
+
+    #[test]
+    fn a_client_removed_on_the_web_is_refused_with_the_servers_words() {
+        let body = r#"{"message":"This PC was removed","details":{"code":"client_removed"}}"#;
+        assert_eq!(
+            parse_register(409, body),
+            Err(CallError::Refused("This PC was removed".into()))
         );
     }
 

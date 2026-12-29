@@ -17,11 +17,14 @@ yours. A PC appears after you [sign in from the app](/docs/user-preferences/irac
 
 ## Remove a client
 
-To remove a PC for good:
+Select **Remove** and confirm. The app on that PC loses its connection, forgets your sign-in and says
+the PC was removed. It stays off your list until someone selects **Sign in** on it again.
 
-1. On that PC, select **Sign out** in the desktop app. This removes it from your list.
+A PC running an older version of the app is removed in the same way, but the app has to be updated
+before you can add it back.
 
-**Remove** in the web app disconnects a client, but it does not sign the app out. An app that is
-still signed in registers itself again, shortly afterwards or the next time it starts, despite what
-the confirmation says. Use **Remove** to tidy away PCs you no longer use. If you have lost a PC that
-is still signed in, ask your server's administrator to block your sign-in on it.
+Signing out in the desktop app also takes that PC off the list.
+
+Removing a PC is not a way to lock someone out. Whoever has the PC can sign in again if your
+sign-in still works on it. If you have lost a PC, ask your server's administrator to block your
+sign-in on it.

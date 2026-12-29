@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'530b8bf9a743bcadb913429dad6e1a26a100316b9ffcaa06952ad8dffe607719'>;
+  StorageHashBase<'ab8209f393a9dbab6588b6dc1c54b77344044dbde201e0b98547af32d3934a89'>;
 export type ExecutionHash =
   ExecutionHashBase<'18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d'>;
 export type ProfileHash =
@@ -378,6 +378,13 @@ export namespace Models {
     trackSurface: FieldOutputTypes['public']['CarSamples']['trackSurface'];
     ts: FieldOutputTypes['public']['CarSamples']['ts'];
     readonly [RelationKeys]?: never;
+  };
+  export type public_ClientRemovals = {
+    clientId: FieldOutputTypes['public']['ClientRemovals']['clientId'];
+    removedAt: FieldOutputTypes['public']['ClientRemovals']['removedAt'];
+    userId: FieldOutputTypes['public']['ClientRemovals']['userId'];
+    user: public_Users;
+    readonly [RelationKeys]?: 'user';
   };
   export type public_Clients = {
     clientId: FieldOutputTypes['public']['Clients']['clientId'];
@@ -908,6 +915,7 @@ export namespace Models {
     publicId: FieldOutputTypes['public']['Users']['publicId'];
     sub: FieldOutputTypes['public']['Users']['sub'];
     updatedAt: FieldOutputTypes['public']['Users']['updatedAt'];
+    clientRemovals: public_ClientRemovals[];
     clients: public_Clients[];
     discordBot: public_DiscordBots | null;
     discordSessionNotices: public_DiscordSessionNotices[];
@@ -930,6 +938,7 @@ export namespace Models {
     triggerRules: public_TriggerRules[];
     userSessions: public_UserSessions[];
     readonly [RelationKeys]?:
+      | 'clientRemovals'
       | 'clients'
       | 'discordBot'
       | 'discordSessionNotices'
@@ -961,6 +970,7 @@ export declare const models: {
     CarSampleBuckets: Models.public_CarSampleBuckets;
     CarSampleStats: Models.public_CarSampleStats;
     CarSamples: Models.public_CarSamples;
+    ClientRemovals: Models.public_ClientRemovals;
     Clients: Models.public_Clients;
     DiscordBots: Models.public_DiscordBots;
     DiscordSessionNotices: Models.public_DiscordSessionNotices;
@@ -1481,6 +1491,57 @@ type ContractBase = Omit<
                 },
               ];
               foreignKeys: readonly [];
+            };
+            readonly client_removals: {
+              columns: {
+                readonly client_id: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly removed_at: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                  readonly typeParams: { readonly precision: 6 };
+                  readonly many: false;
+                };
+                readonly user_id: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+              };
+              primaryKey: {
+                readonly columns: readonly ['client_id', 'user_id'];
+                readonly name: 'client_removals_pkey';
+              };
+              uniques: readonly [];
+              indexes: readonly [
+                {
+                  readonly name: 'client_removals_user_id_idx';
+                  readonly columns: readonly ['user_id'];
+                  readonly unique: false;
+                },
+              ];
+              foreignKeys: readonly [
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'client_removals';
+                    readonly columns: readonly ['user_id'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'users';
+                    readonly columns: readonly ['id'];
+                  };
+                  readonly name: 'client_removals_user_id_fkey';
+                },
+              ];
             };
             readonly clients: {
               columns: {
@@ -5051,6 +5112,10 @@ type ContractBase = Omit<
       readonly namespace: 'public' & NamespaceId;
       readonly model: 'CarSamples';
     };
+    readonly client_removals: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'ClientRemovals';
+    };
     readonly clients: { readonly namespace: 'public' & NamespaceId; readonly model: 'Clients' };
     readonly discord_bots: {
       readonly namespace: 'public' & NamespaceId;
@@ -5550,6 +5615,49 @@ type ContractBase = Omit<
                 readonly sessionKey: { readonly column: 'session_key' };
                 readonly trackSurface: { readonly column: 'track_surface' };
                 readonly ts: { readonly column: 'ts' };
+              };
+            };
+          };
+          readonly ClientRemovals: {
+            readonly fields: {
+              readonly clientId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly removedAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 6 };
+                };
+              };
+              readonly userId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+            };
+            readonly relations: {
+              readonly user: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'Users';
+                };
+                readonly cardinality: 'N:1';
+                readonly nullable: false;
+                readonly on: {
+                  readonly localFields: readonly ['userId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+            };
+            readonly storage: {
+              readonly table: 'client_removals';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly clientId: { readonly column: 'client_id' };
+                readonly removedAt: { readonly column: 'removed_at' };
+                readonly userId: { readonly column: 'user_id' };
               };
             };
           };
@@ -8664,6 +8772,17 @@ type ContractBase = Omit<
               };
             };
             readonly relations: {
+              readonly clientRemovals: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'ClientRemovals';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['userId'];
+                };
+              };
               readonly clients: {
                 readonly to: {
                   readonly namespace: 'public' & NamespaceId;

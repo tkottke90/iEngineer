@@ -74,6 +74,31 @@ export class ClientDao {
     });
   }
 
+  /**
+   * As `removeOwned`, and remembers the removal in the same transaction, so the app cannot register itself again
+   * (Docs/Specs/contracts/desktop-identity.md). True when a row went.
+   */
+  removeAndRemember(clientId: string, userId: number): Promise<boolean> {
+    return this.db.transaction(async (tx) => {
+      if ((await tx.orm.public.Clients.where({ clientId, userId }).delete()) === null) return false;
+      const removedAt = new Date();
+      await tx.orm.public.ClientRemovals.upsert({
+        create: { clientId, userId, removedAt },
+        update: { removedAt },
+        conflictOn: { clientId, userId },
+      });
+      return true;
+    });
+  }
+
+  async isRemoved(clientId: string, userId: number): Promise<boolean> {
+    return (await this.db.orm.public.ClientRemovals.first({ clientId, userId })) !== null;
+  }
+
+  async clearRemoval(clientId: string, userId: number): Promise<void> {
+    await this.db.orm.public.ClientRemovals.where({ clientId, userId }).delete();
+  }
+
   /** Removes the client only if this user owns it; true when a row went. */
   async removeOwned(clientId: string, userId: number): Promise<boolean> {
     return (await this.collection.where({ clientId, userId }).delete()) !== null;

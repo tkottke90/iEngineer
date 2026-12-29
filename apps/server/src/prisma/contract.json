@@ -28,6 +28,10 @@
       "model": "CarSamples",
       "namespace": "public"
     },
+    "client_removals": {
+      "model": "ClientRemovals",
+      "namespace": "public"
+    },
     "clients": {
       "model": "Clients",
       "namespace": "public"
@@ -853,6 +857,67 @@
               },
               "namespaceId": "public",
               "table": "car_samples"
+            }
+          },
+          "ClientRemovals": {
+            "fields": {
+              "clientId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "removedAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 6
+                  }
+                }
+              },
+              "userId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {
+              "user": {
+                "cardinality": "N:1",
+                "nullable": false,
+                "on": {
+                  "localFields": [
+                    "userId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "Users",
+                  "namespace": "public"
+                }
+              }
+            },
+            "storage": {
+              "fields": {
+                "clientId": {
+                  "column": "client_id"
+                },
+                "removedAt": {
+                  "column": "removed_at"
+                },
+                "userId": {
+                  "column": "user_id"
+                }
+              },
+              "namespaceId": "public",
+              "table": "client_removals"
             }
           },
           "Clients": {
@@ -5833,6 +5898,21 @@
               }
             },
             "relations": {
+              "clientRemovals": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "userId"
+                  ]
+                },
+                "to": {
+                  "model": "ClientRemovals",
+                  "namespace": "public"
+                }
+              },
               "clients": {
                 "cardinality": "1:N",
                 "on": {
@@ -6652,6 +6732,72 @@
                   "ts"
                 ],
                 "name": "car_samples_pkey"
+              },
+              "uniques": []
+            },
+            "client_removals": {
+              "columns": {
+                "client_id": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "removed_at": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 6
+                  }
+                },
+                "user_id": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": false
+                }
+              },
+              "foreignKeys": [
+                {
+                  "index": {
+                    "name": "client_removals_user_id_idx"
+                  },
+                  "name": "client_removals_user_id_fkey",
+                  "onDelete": "cascade",
+                  "source": {
+                    "columns": [
+                      "user_id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "client_removals"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "users"
+                  }
+                }
+              ],
+              "indexes": [
+                {
+                  "columns": [
+                    "user_id"
+                  ],
+                  "name": "client_removals_user_id_idx",
+                  "unique": false
+                }
+              ],
+              "primaryKey": {
+                "columns": [
+                  "client_id",
+                  "user_id"
+                ],
+                "name": "client_removals_pkey"
               },
               "uniques": []
             },
@@ -10812,7 +10958,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "530b8bf9a743bcadb913429dad6e1a26a100316b9ffcaa06952ad8dffe607719"
+    "storageHash": "ab8209f393a9dbab6588b6dc1c54b77344044dbde201e0b98547af32d3934a89"
   },
   "execution": {
     "executionHash": "18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d",

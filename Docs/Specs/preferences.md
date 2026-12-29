@@ -87,6 +87,7 @@ All are signed-in web routes (`requireUser`). Each change answers the updated us
 - **Preferences:** a bad key or value answers `400 invalid` with its path (for example `streaming.url`).
 - **`connected`** is whether the camera service's current presence holds the client.
 - **DELETE** uses the desktop route's pair (`clients.unregister`, then `clientCredentials.revoke`). A client that is not the caller's answers `404`.
+  It also remembers the removal, so the running app cannot register itself again (`contracts/desktop-identity.md`).
 
 ### Last seen
 

@@ -3,6 +3,11 @@ import path from 'node:path';
 
 /** Header the desktop client sends its version in when it registers (Docs/Specs/release-deployment.md §2). */
 export const CLIENT_VERSION_HEADER = 'X-Client-Version';
+/**
+ * Sent as `sign-in` when a person signs in on the client; without it a registration is automatic
+ * (Docs/Specs/contracts/desktop-identity.md).
+ */
+export const REGISTRATION_HEADER = 'X-Registration';
 
 /** The major of `MAJOR.MINOR.PATCH`, or 0 when it is missing or not a version (a client that sends none is refused). */
 export function majorOf(version: string | undefined | null): number {

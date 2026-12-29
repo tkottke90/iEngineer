@@ -7,6 +7,7 @@ import { ZodParamValidator } from '../middleware/validation.js';
 import { HTTPError } from '../errors/http.js';
 import {
   CLIENT_VERSION_HEADER,
+  REGISTRATION_HEADER,
   SERVER_VERSION,
   cleanVersion,
   isCompatibleClient,
@@ -37,6 +38,19 @@ export class VersionMismatchError extends HTTPError {
   }
 }
 
+/** The user removed this client on the web, and this registration is not a person signing in. */
+export class ClientRemovedError extends HTTPError {
+  override readonly expose = true;
+  constructor() {
+    super(
+      'This PC was removed from your account. Sign in again to add it back (older apps must be updated first).',
+      409,
+    );
+    this.name = 'ClientRemovedError';
+    this.metadata = { code: 'client_removed' };
+  }
+}
+
 /** Registers desktop clients to the user signed in on them (Docs/Specs/contracts/desktop-identity.md). */
 export function createClientsRouter({ requireDesktopUser }: ClientsRouterDeps) {
   const router = Router();
@@ -50,6 +64,9 @@ export function createClientsRouter({ requireDesktopUser }: ClientsRouterDeps) {
     if (!isCompatibleClient(clientVersion)) throw new VersionMismatchError(clientVersion);
     const user = desktopUserOf(res);
     const clientId = String(req.params.clientId);
+    const signingIn = req.headers[REGISTRATION_HEADER.toLowerCase()] === 'sign-in';
+    if (!signingIn && (await req.app.clients.isRemoved(clientId, user.id)))
+      throw new ClientRemovedError();
     const url = clientRedisUrlOf(req.app.config);
     const fresh = url ? issue() : null;
     await req.app.clients.register(
@@ -58,6 +75,7 @@ export function createClientsRouter({ requireDesktopUser }: ClientsRouterDeps) {
       fresh?.hash ?? null,
       cleanVersion(clientVersion),
     );
+    if (signingIn) await req.app.clients.clearRemoval(clientId, user.id);
     if (fresh) await req.app.clientCredentials.apply(clientId, fresh.password);
     res.json({
       clientId,
