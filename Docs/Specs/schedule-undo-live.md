@@ -204,13 +204,13 @@ Gains `lastGroupId: string`, so the page knows how up to date it is.
 
 One line per group, newest first:
 
-| Group                     | Line                                                                           |
-| ------------------------- | ------------------------------------------------------------------------------ |
-| One entry                 | as today: "Tom set the stint length to 55 min", "Ben set the driver on slot 7" |
-| A setting with clears     | "Tom set the duration to 4 h, clearing 3 names"                                |
-| Several entries otherwise | the first, then "and N more", expandable                                       |
-| Undo                      | "Ben undid Tom's change: slot 7's driver"                                      |
-| Restore                   | "Tom put the signup back to 14:02 (5 positions)"                               |
+| Group                     | Line                                                                                                                                            |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| One entry                 | as today: "Tom set the stint length to 55 min", "Ben changed the driver on slot 7 from Tom to Eric" (or "set … to Eric", "cleared … (was Tom)") |
+| A setting with clears     | "Tom set the duration to 4 h, clearing 3 names"                                                                                                 |
+| Several entries otherwise | the first, then "and N more", expandable                                                                                                        |
+| Undo                      | "Ben undid Tom's change: slot 7's driver"                                                                                                       |
+| Restore                   | "Tom put the signup back to 14:02 (5 positions)"                                                                                                |
 
 - **Tags:**
   - "Undone by Ben";

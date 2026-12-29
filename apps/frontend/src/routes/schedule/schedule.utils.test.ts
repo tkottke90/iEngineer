@@ -152,39 +152,52 @@ describe('schedule utils', () => {
   });
 
   it('describes each kind of change for the history', () => {
-    expect(changeText({ kind: 'created', target: null, after: null })).toBe('created the schedule');
-    expect(changeText({ kind: 'status', target: null, after: 'signup_open' })).toBe(
-      'set the status to Signup open',
+    const nameOf = (id: number) => ({ 1: 'Tom', 2: 'Ben' })[id];
+    expect(changeText({ kind: 'created', target: null, before: null, after: null }, nameOf)).toBe(
+      'created the schedule',
     );
-    expect(changeText({ kind: 'setting', target: 'stintMin', after: 55 })).toBe(
-      'set the stint length to 55 min',
-    );
-    expect(changeText({ kind: 'setting', target: 'lapTimeMs', after: 105_300 })).toBe(
-      'set the planned lap time to 1:45.3',
-    );
-    expect(changeText({ kind: 'setting', target: 'repairThresholdS', after: 180 })).toBe(
-      'set the repair threshold to 3 min',
-    );
-    expect(changeText({ kind: 'setting', target: 'repairThresholdS', after: 50 })).toBe(
-      'set the repair threshold to 50 s',
-    );
-    expect(changeText({ kind: 'setting', target: 'event', after: null })).toBe('cleared the event');
-    expect(changeText({ kind: 'setting', target: 'repairAlerts', after: false })).toBe(
-      'set repair alerts to off',
-    );
-    expect(changeText({ kind: 'member_joined', target: 'user:2', after: null })).toBe('joined');
-    expect(changeText({ kind: 'position', target: 'slot:7:driver', after: 2 })).toBe(
-      'set the driver on slot 7',
-    );
-    expect(changeText({ kind: 'position', target: 'slot:7:spotter', after: null })).toBe(
-      'cleared the spotter on slot 7',
-    );
-    expect(changeText({ kind: 'availability', target: 'user:2', after: {} })).toBe(
-      'changed their availability',
-    );
-    expect(changeText({ kind: 'alert_lead', target: 'user:2', after: 15 })).toBe(
-      'set their alert lead time to 15 min',
-    );
+    expect(
+      changeText({ kind: 'status', target: null, before: null, after: 'signup_open' }, nameOf),
+    ).toBe('set the status to Signup open');
+    expect(
+      changeText({ kind: 'setting', target: 'stintMin', before: null, after: 55 }, nameOf),
+    ).toBe('set the stint length to 55 min');
+    expect(
+      changeText({ kind: 'setting', target: 'lapTimeMs', before: null, after: 105_300 }, nameOf),
+    ).toBe('set the planned lap time to 1:45.3');
+    expect(
+      changeText({ kind: 'setting', target: 'repairThresholdS', before: null, after: 180 }, nameOf),
+    ).toBe('set the repair threshold to 3 min');
+    expect(
+      changeText({ kind: 'setting', target: 'repairThresholdS', before: null, after: 50 }, nameOf),
+    ).toBe('set the repair threshold to 50 s');
+    expect(
+      changeText({ kind: 'setting', target: 'event', before: null, after: null }, nameOf),
+    ).toBe('cleared the event');
+    expect(
+      changeText({ kind: 'setting', target: 'repairAlerts', before: null, after: false }, nameOf),
+    ).toBe('set repair alerts to off');
+    expect(
+      changeText({ kind: 'member_joined', target: 'user:2', before: null, after: null }, nameOf),
+    ).toBe('joined');
+    expect(
+      changeText({ kind: 'position', target: 'slot:7:driver', before: null, after: 2 }, nameOf),
+    ).toBe('set the driver on slot 7 to Ben');
+    expect(
+      changeText({ kind: 'position', target: 'slot:7:driver', before: 1, after: 2 }, nameOf),
+    ).toBe('changed the driver on slot 7 from Tom to Ben');
+    expect(
+      changeText({ kind: 'position', target: 'slot:7:driver', before: 9, after: null }, nameOf),
+    ).toBe('cleared the driver on slot 7 (was a former member)');
+    expect(
+      changeText({ kind: 'position', target: 'slot:7:spotter', before: null, after: null }, nameOf),
+    ).toBe('cleared the spotter on slot 7');
+    expect(
+      changeText({ kind: 'availability', target: 'user:2', before: null, after: {} }, nameOf),
+    ).toBe('changed their availability');
+    expect(
+      changeText({ kind: 'alert_lead', target: 'user:2', before: null, after: 15 }, nameOf),
+    ).toBe('set their alert lead time to 15 min');
   });
 });
 
@@ -322,13 +335,16 @@ describe('change group text', () => {
   });
 
   it('describes an edit, with the names a shrink cleared or the entries beyond the first', () => {
-    expect(groupText({ ...edit, entries: [position(7, 1)] })).toBe('set the driver on slot 7');
+    const nameOf = (id: number) => ({ 1: 'Tom', 2: 'Ben' })[id];
+    const text = (entries: Parameters<typeof groupText>[0]['entries']) =>
+      groupText({ ...edit, entries }, undefined, nameOf);
+    expect(text([{ ...position(7, 1), before: 2 }])).toBe(
+      'changed the driver on slot 7 from Ben to Tom',
+    );
     expect(groupText({ ...edit, entries: [duration, position(5, null), position(6, null)] })).toBe(
       'set the duration to 4 h, clearing 2 names',
     );
-    expect(groupText({ ...edit, entries: [position(1, 1), position(2, 1)] })).toBe(
-      'set the driver on slot 1 and 1 more',
-    );
+    expect(text([position(1, 1), position(2, 1)])).toMatch(/slot 1 .*Tom.* and 1 more$/);
   });
 
   it('describes an undo and a restore', () => {
