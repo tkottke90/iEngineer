@@ -323,7 +323,7 @@ describe('SetupPage', () => {
         next: null,
       });
       await mount();
-      const line = lineOf('set the driver on slot 7');
+      const line = lineOf('changed the driver on slot 7 from ');
       const undo = [...line.querySelectorAll('button')].find((b) => b.textContent === 'Undo')!;
       expect(undo.disabled).toBe(true);
       expect(line.textContent).toContain(

@@ -306,8 +306,14 @@ function correctedValueText(target: string | null, value: unknown): string | nul
   }
 }
 
+/** A member's name by user id; undefined for someone no longer on the roster. */
+export type NameOf = (userId: number) => string | undefined;
+
 /** What one log entry did, for the history: `set the stint length to 55 min`. */
-export function changeText(change: Pick<ScheduleChange, 'kind' | 'target' | 'after'>): string {
+export function changeText(
+  change: Pick<ScheduleChange, 'kind' | 'target' | 'after'> & { before?: unknown },
+  nameOf: NameOf = () => undefined,
+): string {
   switch (change.kind) {
     case 'created':
       return 'created the schedule';
@@ -328,9 +334,16 @@ export function changeText(change: Pick<ScheduleChange, 'kind' | 'target' | 'aft
     }
     case 'position': {
       const [, slot, role] = (change.target ?? '').split(':');
-      return change.after === null
-        ? `cleared the ${role} on slot ${slot}`
-        : `set the ${role} on slot ${slot}`;
+      const who = (id: unknown) => nameOf(id as number) ?? 'a former member';
+      const where = `the ${role} on slot ${slot}`;
+      if (change.after === null) {
+        return change.before == null
+          ? `cleared ${where}`
+          : `cleared ${where} (was ${who(change.before)})`;
+      }
+      return change.before == null
+        ? `set ${where} to ${who(change.after)}`
+        : `changed ${where} from ${who(change.before)} to ${who(change.after)}`;
     }
     case 'availability':
       return 'changed their availability';
@@ -413,6 +426,7 @@ export function groupText(
   group: Pick<ScheduleChangeGroup, 'action' | 'entries' | 'restoreTo'> &
     Partial<Pick<ScheduleChangeGroup, 'candidate'>>,
   timeOf: (groupId: string) => string | undefined = () => undefined,
+  nameOf: NameOf = () => undefined,
 ): string {
   const [first, ...rest] = group.entries;
   if (!first) return 'changed nothing';
@@ -439,7 +453,7 @@ export function groupText(
   const clears = first.kind === 'setting' ? rest.filter(isClear).length : 0;
   const others = rest.length - clears;
   const clearing = clears > 0 ? `, clearing ${clears} ${clears === 1 ? 'name' : 'names'}` : '';
-  return `${changeText(first)}${clearing}${more(others)}`;
+  return `${changeText(first, nameOf)}${clearing}${more(others)}`;
 }
 
 /** Slot numbers as text, runs joined: `slot 7`, `slots 25–27`, `slots 3, 5 and 9–10`. */

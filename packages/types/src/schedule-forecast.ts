@@ -166,12 +166,18 @@ export function forecastOf(input: ForecastInput): ScheduleForecast {
     return slot && anchor !== null ? anchor + slot.startMin * MINUTE_MS : null;
   };
   const slots: ForecastSlot[] = [];
-  const push = (n: number, state: ForecastSlotState, start: number, end: number) => {
+  const push = (
+    n: number,
+    state: ForecastSlotState,
+    start: number,
+    end: number,
+    droveId?: number | null,
+  ) => {
     const plannedStart = state === 'added' ? null : plannedStartOf(n);
     slots.push({
       slotNo: n,
       state,
-      driverId: state === 'added' ? null : (holder.get(`${n}:driver`) ?? null),
+      driverId: state === 'added' ? null : (droveId ?? holder.get(`${n}:driver`) ?? null),
       spotterId: state === 'added' ? null : (holder.get(`${n}:spotter`) ?? null),
       plannedStart: plannedStart === null ? null : iso(plannedStart),
       start: iso(start),
@@ -204,7 +210,8 @@ export function forecastOf(input: ForecastInput): ScheduleForecast {
     } else {
       end = period.endedAt === null ? nowMs : Date.parse(period.endedAt);
     }
-    push(n, period.running && !input.ended ? 'running' : 'done', start, end);
+    const state = period.running && !input.ended ? 'running' : 'done';
+    push(n, state, start, end, period.driver?.userId);
     cursor = Math.max(cursor, end);
   }
 

@@ -160,14 +160,15 @@ function HistoryLine({
 }) {
   const mine = group.byUserId === d.you;
   const restorable = !compact && onRestore !== undefined && d.can.setPosition;
+  const text = groupText(group, timeOf, (id) => d.members.find((m) => m.userId === id)?.name);
   return (
     <li class="flex flex-col gap-1 text-sm">
       <span>
         {isSystemGroup(group) ? (
-          sentenceCase(groupText(group, timeOf))
+          sentenceCase(text)
         ) : (
           <>
-            <strong>{group.by ?? 'Someone'}</strong> {groupText(group, timeOf)}
+            <strong>{group.by ?? 'Someone'}</strong> {text}
           </>
         )}{' '}
         <span class="text-xs text-text-muted">· {updatedLabel(Date.parse(group.at), now)}</span>
@@ -194,7 +195,7 @@ function HistoryLine({
               type="button"
               class={TOUCH_KEY}
               disabled={!group.undo.ok}
-              aria-label={`Undo: ${groupText(group, timeOf)}`}
+              aria-label={`Undo: ${text}`}
               onClick={onUndo}
             >
               Undo

@@ -501,18 +501,22 @@ export function previewRowsOf(
   const current = slotsOf(d);
   const holder = (positions: readonly SchedulePosition[], n: number, role: 'driver' | 'spotter') =>
     positions.find((p) => p.slotNo === n && p.role === role)?.userId ?? null;
-  const stateOf = new Map(forecast.slots.map((f) => [f.slotNo, f.state]));
+  const forecastSlot = new Map(forecast.slots.map((f) => [f.slotNo, f]));
   const rows: ForecastSlot[] = s.slots.map((slot) => {
     const planned = current.find((c) => c.n === slot.n);
     return {
       slotNo: slot.n,
       state:
         slot.n <= d.lockedThrough
-          ? (stateOf.get(slot.n) ?? 'done')
+          ? (forecastSlot.get(slot.n)?.state ?? 'done')
           : s.effects.added.includes(slot.n)
             ? 'added'
             : 'ahead',
-      driverId: holder(s.positions, slot.n, 'driver'),
+      // A driven slot stays with whoever drove it.
+      driverId:
+        slot.n <= d.lockedThrough
+          ? (forecastSlot.get(slot.n)?.driverId ?? null)
+          : holder(s.positions, slot.n, 'driver'),
       spotterId: holder(s.positions, slot.n, 'spotter'),
       plannedStart: planned ? at(planned.startMin) : null,
       start: at(slot.startMin),
