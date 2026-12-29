@@ -52,9 +52,8 @@ export function createShotTag(dir) {
       `<a class="shot-open" href="${src}"><img src="${src}" width="${width}" height="${height}" alt="${text}" loading="lazy"></a>`,
       `<figcaption>${text}</figcaption>`,
       `<dialog class="shot-dialog" aria-label="${text}">`,
-      '<button type="button" class="shot-close" aria-label="Close">&times;</button>',
-      `<button type="button" class="shot-zoom" aria-pressed="false" aria-label="Full size"><img src="${src}" width="${pixels.width}" height="${pixels.height}" alt="${text}" loading="lazy"></button>`,
-      `<p>${text}</p>`,
+      `<div class="shot-bar"><p>${text}</p><button type="button" class="shot-close" aria-label="Close">&times;</button></div>`,
+      `<div class="shot-scroll"><button type="button" class="shot-zoom" aria-pressed="false" aria-label="Full size"><img src="${src}" width="${pixels.width}" height="${pixels.height}" alt="${text}" loading="lazy"></button></div>`,
       '</dialog>',
       '</figure>',
     ].join('\n');

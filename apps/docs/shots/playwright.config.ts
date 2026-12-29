@@ -34,9 +34,10 @@ export default defineConfig({
     { name: 'zoom', testMatch: 'zoom.spec.ts', use: browser },
   ],
   // The production build: what users run, and a few files to load where the dev server sends hundreds of modules.
-  // Nothing answers its API proxy; the harness answers every request in the browser.
+  // Nothing answers its API proxy; the harness answers every request in the browser. On Linux the container reaches
+  // this machine over its network, so the server must listen on more than localhost.
   webServer: {
-    command: `npx vite build --outDir ${BUILD} --emptyOutDir && npx vite preview --outDir ${BUILD} --port ${PORT} --strictPort`,
+    command: `npx vite build --outDir ${BUILD} --emptyOutDir && npx vite preview --outDir ${BUILD} --port ${PORT} --strictPort --host 0.0.0.0`,
     cwd: path.join(import.meta.dirname, '../../frontend'),
     url: `http://localhost:${PORT}`,
     reuseExistingServer: false,
