@@ -10,6 +10,8 @@
     "build": "npm run build:packages && npm run build -w apps/server -w apps/frontend -w apps/tauri-client -w apps/docs",
     "build:packages": "npm run build -w packages",
     "dev:docs": "npm run dev -w apps/docs",
+    "docs:shots": "npm run build:packages && npm run shots -w apps/docs --",
+    "docs:shots:check": "npm run build:packages && npm run shots:check -w apps/docs --",
     "dev:frontend": "npm run dev -w apps/frontend",
     "dev:server": "npm run dev -w apps/server",
     "dev:tauri": "npm run tauri dev -w apps/tauri-client",

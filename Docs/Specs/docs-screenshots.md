@@ -1,6 +1,6 @@
 # Design: Documentation screenshots
 
-**Status:** Draft, awaiting approval.
+**Status:** Approved.
 **Scope:** `apps/docs` (`shots/`, `content/img/shots/`, a `shot` tag, `AGENTS.md`), root `package.json`, `.github/workflows/ci.yml`, `AGENTS.md`, `apps/frontend/AGENTS.md`.
 **Builds on:** `Docs/Specs/docs-site.md`. `Docs/Specs/e2e-screenshots.md` is separate and unchanged.
 
@@ -43,7 +43,7 @@ A real stack was rejected: its dates move with the day, and pinning the server's
 - A shot has a name, the page's path, desktop (1440×900) or phone (390×844), its fixtures, and what must be visible before capture.
 - A request with no fixture fails the shot and names the request, so a missing answer never becomes a picture of an error state.
 - Fixtures use the types of `packages/types` where one exists, so a changed contract fails the typecheck. A change in what the server computes does not show until the fixture is updated.
-- The test runner and Vite run on the host and connect to the browser in the container (`playwright run-server`), so the container needs no `node_modules`. The image tag matches the repo's Playwright version, and a test checks that.
+- The test runner runs on the host, which builds the web app and serves the build. It connects to the browser in the container (`playwright run-server`, from the host's `playwright-core`, mounted), where a small forwarder makes the build answer on `localhost`. The image tag is read from the docs' `package.json`, and the runner refuses a different installed `playwright-core`.
 - On Apple Silicon the `amd64` container is emulated, so runs are slower.
 
 ## In the docs

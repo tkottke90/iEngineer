@@ -102,6 +102,10 @@ Gates (as in CI):
 - `npm test`: every workspace's tests; the server's integration suites skip without `DATABASE_TEST_URL`.
 - `cargo test --lib -- --test-threads=1` with Redis.
 
+## Documentation screenshots
+
+Images in the docs site are generated from code, never taken by hand: read `apps/docs/AGENTS.md` before adding or changing one. `npm run docs:shots` retakes those that changed (Docker required); `npm run docs:shots:check` compares, and CI's `docs-shots` job fails a pull request whose images are out of date. So a change to how a page of the web app looks comes with its retaken images.
+
 ## Windows builds
 
 The client targets Windows but is developed on macOS.
