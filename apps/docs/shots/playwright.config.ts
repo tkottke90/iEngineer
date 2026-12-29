@@ -1,11 +1,22 @@
 import path from 'node:path';
 import { defineConfig } from '@playwright/test';
 
-const PORT = 5175;
+const PORT = Number(process.env.SHOTS_APP_PORT);
+/** Ignored by git and by the linters. */
+const BUILD = path.join(import.meta.dirname, '..', '.cache', 'dist');
 
 if (!process.env.SHOTS_WS) {
   throw new Error('Run the shots with `npm run docs:shots`: they render in the Playwright image');
 }
+
+const browser = {
+  baseURL: `http://localhost:${PORT}`,
+  // The container forwards its localhost to this machine (shots/container.mjs).
+  connectOptions: { wsEndpoint: process.env.SHOTS_WS!, timeout: 60_000 },
+  timezoneId: 'America/New_York',
+  locale: 'en-US',
+  contextOptions: { reducedMotion: 'reduce' as const },
+};
 
 export default defineConfig({
   testDir: '.',
@@ -13,28 +24,23 @@ export default defineConfig({
   outputDir: '../test-results',
   forbidOnly: !!process.env.CI,
   workers: 1,
+  // The browser is emulated on an arm64 machine.
+  timeout: 90_000,
+  expect: { timeout: 30_000 },
+  globalTimeout: 10 * 60_000,
   reporter: [['list'], ['html', { open: 'never', outputFolder: '../playwright-report' }]],
   projects: [
-    {
-      name: 'shots',
-      testMatch: '*.shot.ts',
-      use: {
-        baseURL: `http://localhost:${PORT}`,
-        // The container's browser reaches this machine's localhost through the connection.
-        connectOptions: { wsEndpoint: process.env.SHOTS_WS, exposeNetwork: '<loopback>' },
-        timezoneId: 'America/New_York',
-        locale: 'en-US',
-        contextOptions: { reducedMotion: 'reduce' },
-      },
-    },
+    { name: 'shots', testMatch: '*.shot.ts', use: browser },
+    { name: 'zoom', testMatch: 'zoom.spec.ts', use: browser },
   ],
+  // The production build: what users run, and a few files to load where the dev server sends hundreds of modules.
+  // Nothing answers its API proxy; the harness answers every request in the browser.
   webServer: {
-    command: `npx vite --port ${PORT} --strictPort`,
+    command: `npx vite build --outDir ${BUILD} --emptyOutDir && npx vite preview --outDir ${BUILD} --port ${PORT} --strictPort`,
     cwd: path.join(import.meta.dirname, '../../frontend'),
     url: `http://localhost:${PORT}`,
     reuseExistingServer: false,
-    // Nothing listens on the API port: every request is answered by the harness, and Vite's sign-in gate, which
-    // asks the server itself, serves the page when it gets no answer.
-    env: { NODE_ENV: 'development', API_URL: 'http://127.0.0.1:9' },
+    timeout: 180_000,
+    env: { NODE_ENV: 'production' },
   },
 });

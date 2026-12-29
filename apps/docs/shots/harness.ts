@@ -94,6 +94,7 @@ export function defineShot(file: string, shot: Shot): void {
       // A missing fixture is reported ahead of the failure it causes on the page.
       await shot.ready(page).catch((error: unknown) => {
         expect([...missing], 'requests with no fixture').toEqual([]);
+        expect(errors, 'page errors').toEqual([]);
         throw error;
       });
       await page.evaluate(() => document.fonts.ready);
