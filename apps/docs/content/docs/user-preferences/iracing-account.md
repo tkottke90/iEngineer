@@ -9,7 +9,7 @@ Linking tells iEngineer which iRacing driver you are, so the sessions you drive 
 
 You don't type your iRacing ID. The desktop app reports it.
 
-1. [Install the desktop app](/docs/installation-setup/) on your racing PC.
+1. [Install the desktop app](/docs/installation-setup/desktop-app/) on your racing PC.
 2. In the app, enter your server's address under **Server URL**, save it, and select **Sign in**.
    Your browser opens to finish signing in.
 3. Join a session in iRacing.
