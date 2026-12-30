@@ -21,6 +21,7 @@ describe('ClientRegistry', () => {
   let findAll: SinonStub;
   let register: SinonStub;
   let removeOwned: SinonStub;
+  let removeAndRemember: SinonStub;
   let logger: { warn: SinonStub; info: SinonStub };
   let registry: ClientRegistry;
 
@@ -28,9 +29,17 @@ describe('ClientRegistry', () => {
     findAll = stub().resolves([]);
     register = stub().resolves(row(CLIENT, 7));
     removeOwned = stub().resolves(true);
+    removeAndRemember = stub().resolves(true);
     logger = { warn: stub(), info: stub() };
     registry = new ClientRegistry(
-      { findAll, register, removeOwned },
+      {
+        findAll,
+        register,
+        removeOwned,
+        removeAndRemember,
+        isRemoved: stub(),
+        clearRemoval: stub(),
+      },
       logger as unknown as NamespacedLogger,
     );
   });
@@ -103,6 +112,14 @@ describe('ClientRegistry', () => {
     await registry.register(CLIENT, 7);
     await registry.unregister(CLIENT, 7);
     assert.calledOnceWithExactly(removeOwned, CLIENT, 7);
+    expect(registry.ownerOf(CLIENT)).to.equal(null);
+  });
+
+  it(`should forget a client its owner removes on the web, remembering it ${TestTypes.EXTERNAL}`, async () => {
+    await registry.register(CLIENT, 7);
+    expect(await registry.remove(CLIENT, 7)).to.equal(true);
+    assert.calledOnceWithExactly(removeAndRemember, CLIENT, 7);
+    assert.notCalled(removeOwned);
     expect(registry.ownerOf(CLIENT)).to.equal(null);
   });
 

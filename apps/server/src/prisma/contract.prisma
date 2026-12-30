@@ -485,6 +485,19 @@ model Clients {
   @@map("clients")
 }
 
+// A client its user removed on the web (Docs/Specs/contracts/desktop-identity.md): it may not register itself to them
+// again until a person signs in on it.
+model ClientRemovals {
+  clientId  String                 @map("client_id")
+  userId    Int                    @map("user_id")
+  removedAt DateTime(precision: 6) @default(now()) @map("removed_at")
+  user      Users                  @relation(fields: [userId], references: [id], onDelete: Cascade, map: "client_removals_user_id_fkey")
+
+  @@id([clientId, userId], map: "client_removals_pkey")
+  @@index([userId], map: "client_removals_user_id_idx")
+  @@map("client_removals")
+}
+
 model Users {
   id          Int                    @id @default(autoincrement())
   displayName String                 @default("")
@@ -518,6 +531,7 @@ model Users {
   triggerRules TriggerRules[]
   shotComputers       ShotComputers[]
   clients             Clients[]
+  clientRemovals      ClientRemovals[]
   userSessions        UserSessions[]
   metrics             Metrics[]
   schedules           Schedules[]

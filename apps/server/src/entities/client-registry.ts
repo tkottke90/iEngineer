@@ -25,7 +25,10 @@ export class ClientRegistry {
   private stopped = false;
 
   constructor(
-    private readonly dao: Pick<ClientDao, 'findAll' | 'register' | 'removeOwned'>,
+    private readonly dao: Pick<
+      ClientDao,
+      'findAll' | 'register' | 'removeOwned' | 'removeAndRemember' | 'isRemoved' | 'clearRemoval'
+    >,
     private readonly logger: NamespacedLogger,
   ) {}
 
@@ -87,10 +90,42 @@ export class ClientRegistry {
   }
 
   /** Removes the client if this user owns it; anyone else's request changes nothing. True when it was removed. */
-  async unregister(clientId: string, userId: number): Promise<boolean> {
+  unregister(clientId: string, userId: number): Promise<boolean> {
+    return this.drop(clientId, userId, () => this.dao.removeOwned(clientId, userId));
+  }
+
+  /** `unregister` for a removal on the web: the client stays out until someone signs in on it again. */
+  remove(clientId: string, userId: number): Promise<boolean> {
+    return this.drop(clientId, userId, () => this.dao.removeAndRemember(clientId, userId));
+  }
+
+  /** Whether the user removed the client on the web and nobody has signed in on it since. */
+  async isRemoved(clientId: string, userId: number): Promise<boolean> {
+    try {
+      return await this.dao.isRemoved(clientId, userId);
+    } catch (error) {
+      this.logger.warn('A client removal could not be read', { clientId, error: String(error) });
+      throw new ClientError('The client could not be registered: the database is unavailable');
+    }
+  }
+
+  async clearRemoval(clientId: string, userId: number): Promise<void> {
+    try {
+      await this.dao.clearRemoval(clientId, userId);
+    } catch (error) {
+      this.logger.warn('A client removal could not be cleared', { clientId, error: String(error) });
+      throw new ClientError('The client could not be registered: the database is unavailable');
+    }
+  }
+
+  private async drop(
+    clientId: string,
+    userId: number,
+    write: () => Promise<boolean>,
+  ): Promise<boolean> {
     let removed: boolean;
     try {
-      removed = await this.dao.removeOwned(clientId, userId);
+      removed = await write();
     } catch (error) {
       this.logger.warn('A desktop client could not be unregistered', {
         clientId,

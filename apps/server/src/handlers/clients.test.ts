@@ -8,7 +8,12 @@ import { RedisConfigSchema } from '../types/config.js';
 import { CredentialsError } from '../entities/client-credentials.js';
 import { ClientError } from '../entities/client-registry.js';
 import { createClientsRouter } from './clients.js';
-import { CLIENT_VERSION_HEADER, SERVER_MAJOR, SERVER_VERSION } from '../version.js';
+import {
+  CLIENT_VERSION_HEADER,
+  REGISTRATION_HEADER,
+  SERVER_MAJOR,
+  SERVER_VERSION,
+} from '../version.js';
 
 const CLIENT = '6f1c2d4e-8a7b-4c3d-9e2f-1a2b3c4d5e6f';
 
@@ -25,6 +30,8 @@ const asDesktopUser: RequestHandler = (_req, res, next) => {
 describe('clients router', () => {
   let register: SinonStub;
   let unregister: SinonStub;
+  let isRemoved: SinonStub;
+  let clearRemoval: SinonStub;
   let apply: SinonStub;
   let revoke: SinonStub;
   let app: Record<string, unknown>;
@@ -44,10 +51,12 @@ describe('clients router', () => {
   beforeEach(() => {
     register = stub().resolves();
     unregister = stub().resolves(true);
+    isRemoved = stub().resolves(false);
+    clearRemoval = stub().resolves();
     apply = stub().resolves();
     revoke = stub().resolves();
     app = {
-      clients: { register, unregister },
+      clients: { register, unregister, isRemoved, clearRemoval },
       clientCredentials: { apply, revoke },
       config: configWith('redis://homelab:6379'),
     };
@@ -57,6 +66,31 @@ describe('clients router', () => {
     createClientsRouter({ requireDesktopUser }) as unknown as RequestHandler;
 
   describe('PUT /:clientId', () => {
+    const SIGN_IN = { ...SAME_MAJOR, [REGISTRATION_HEADER]: 'sign-in' };
+
+    it(`should refuse an automatic registration of a removed client ${TestTypes.ORCHESTRATION}`, async () => {
+      isRemoved.resolves(true);
+
+      const result = await callRouter(router(), app, 'PUT', `/${CLIENT}`, { headers: SAME_MAJOR });
+
+      expect(result.status).to.equal(409);
+      expect(result.body).to.deep.include({ details: { code: 'client_removed' } });
+      assert.calledOnceWithExactly(isRemoved, CLIENT, 7);
+      assert.notCalled(register);
+      assert.notCalled(apply);
+    });
+
+    it(`should register a removed client that signs in again, and forget the removal ${TestTypes.ORCHESTRATION}`, async () => {
+      isRemoved.resolves(true);
+
+      const result = await callRouter(router(), app, 'PUT', `/${CLIENT}`, { headers: SIGN_IN });
+
+      expect(result.status).to.equal(200);
+      assert.calledOnce(register);
+      assert.calledOnceWithExactly(clearRemoval, CLIENT, 7);
+      assert.callOrder(register, clearRemoval, apply);
+    });
+
     it(`should register the client and answer its fresh Redis credentials ${TestTypes.ORCHESTRATION}`, async () => {
       const result = await callRouter(router(), app, 'PUT', `/${CLIENT}`, { headers: SAME_MAJOR });
       const body = result.body as { redis: { url: string; username: string; password: string } };

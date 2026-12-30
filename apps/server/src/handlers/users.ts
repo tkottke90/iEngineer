@@ -86,10 +86,11 @@ export function createUsersRouter({ requireUser }: UsersRouterDeps): Router {
     });
   });
 
-  // The desktop route's pair (handlers/clients.ts): the registration goes, then its Redis user.
+  // The registration goes, then its Redis user. Unlike the desktop route, the removal is remembered, or the running app
+  // would register itself again as soon as its connection dropped.
   router.delete('/me/clients/:clientId', ZodParamValidator(ClientParams), async (req, res) => {
     const clientId = String(req.params.clientId);
-    if (!(await req.app.clients.unregister(clientId, req.user!.id)))
+    if (!(await req.app.clients.remove(clientId, req.user!.id)))
       throw new HTTPError('No such client', 404);
     await req.app.clientCredentials.revoke(clientId);
     res.status(204).end();

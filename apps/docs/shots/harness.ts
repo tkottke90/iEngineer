@@ -18,8 +18,10 @@ export interface Shot {
   viewport: keyof typeof VIEWPORTS;
   /** The moment the browser's clock stands at. */
   now: number;
-  /** GET answers by pathname. */
+  /** Answers by pathname for GET, by `METHOD pathname` otherwise. A `Reply` sets the status. */
   api: Record<string, unknown>;
+  /** The browser's localStorage before the page loads. */
+  storage?: Record<string, string>;
   /** Each live channel's subscribe reply. */
   channels?: Record<string, unknown>;
   scope?: LiveScopeMessage;
@@ -27,6 +29,14 @@ export interface Shot {
   ready: (page: Page) => Promise<void>;
   /** Crops the picture to one part of the page. */
   region?: (page: Page) => ReturnType<Page['locator']>;
+}
+
+/** An answer that is not a 200. */
+export class Reply {
+  constructor(
+    readonly status: number,
+    readonly json: unknown,
+  ) {}
 }
 
 /** Answers the app's requests and live feed; returns what had no fixture. */
@@ -38,8 +48,12 @@ async function fake(page: Page, shot: Shot): Promise<Set<string>> {
     async (route) => {
       const { pathname } = new URL(route.request().url());
       const method = route.request().method();
-      if (method === 'GET' && pathname in shot.api) {
-        return route.fulfill({ json: shot.api[pathname] });
+      const key = method === 'GET' ? pathname : `${method} ${pathname}`;
+      if (key in shot.api) {
+        const answer = shot.api[key];
+        return route.fulfill(
+          answer instanceof Reply ? { status: answer.status, json: answer.json } : { json: answer },
+        );
       }
       missing.add(`${method} ${pathname}`);
       return route.fulfill({ status: 404, json: {} });
@@ -89,6 +103,11 @@ export function defineShot(file: string, shot: Shot): void {
       page.on('pageerror', (error) => errors.push(error.message));
       await page.clock.setFixedTime(shot.now);
       const missing = await fake(page, shot);
+      if (shot.storage) {
+        await page.addInitScript((entries) => {
+          for (const [key, value] of Object.entries(entries)) localStorage.setItem(key, value);
+        }, shot.storage);
+      }
 
       await page.goto(shot.path);
       // A missing fixture is reported ahead of the failure it causes on the page.

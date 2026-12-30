@@ -318,7 +318,7 @@ describe('users router', () => {
     const OLD = '7a2d3e5f-9b8c-4d4e-8f3a-2b3c4d5e6f70';
     const mine = () => router(asUser(ME));
     let findByUser: SinonStub;
-    let unregister: SinonStub;
+    let remove: SinonStub;
     let revoke: SinonStub;
     let clientsApp: Record<string, unknown>;
 
@@ -341,12 +341,12 @@ describe('users router', () => {
           clientVersion: null,
         },
       ]);
-      unregister = stub().resolves(true);
+      remove = stub().resolves(true);
       revoke = stub().resolves();
       clientsApp = {
         dao: { clients: { findByUser } },
         camera: { getPresences: () => [{ clientId: RIG }, { clientId: 'someone-elses' }] },
-        clients: { unregister },
+        clients: { remove },
         clientCredentials: { revoke },
       };
     });
@@ -378,17 +378,17 @@ describe('users router', () => {
       assert.calledOnceWithExactly(findByUser, 7);
     });
 
-    it(`should unregister the client and revoke its Redis user ${TestTypes.ORCHESTRATION}`, async () => {
+    it(`should remove the client and revoke its Redis user ${TestTypes.ORCHESTRATION}`, async () => {
       const result = await callRouter(mine(), clientsApp, 'DELETE', `/me/clients/${RIG}`);
 
       expect(result.status).to.equal(204);
-      assert.calledOnceWithExactly(unregister, RIG, 7);
+      assert.calledOnceWithExactly(remove, RIG, 7);
       assert.calledOnceWithExactly(revoke, RIG);
-      assert.callOrder(unregister, revoke);
+      assert.callOrder(remove, revoke);
     });
 
     it(`should answer 404 and revoke nothing for a client the caller does not own ${TestTypes.ORCHESTRATION}`, async () => {
-      unregister.resolves(false);
+      remove.resolves(false);
 
       const result = await callRouter(mine(), clientsApp, 'DELETE', `/me/clients/${RIG}`);
 
@@ -400,7 +400,7 @@ describe('users router', () => {
       const result = await callRouter(mine(), clientsApp, 'DELETE', '/me/clients/not-a-uuid');
 
       expect(result.status).to.equal(400);
-      assert.notCalled(unregister);
+      assert.notCalled(remove);
     });
 
     it(`should list nothing without a signed-in user ${TestTypes.ORCHESTRATION}`, async () => {

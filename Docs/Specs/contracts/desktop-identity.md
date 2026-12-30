@@ -50,6 +50,7 @@ Registers the client to the token's user. A client belongs to at most one user; 
 | 400    | `{ "message": …, "details": [zod issues] }`                                                                       | not a UUID                                                                                                |
 | 401    | `{ "message": "Sign in required" }`                                                                               | no bearer token, or one the server refuses                                                                |
 | 409    | `{ "message": …, "details": { "code": "version_mismatch", "serverVersion": "2.1.0", "clientVersion": "1.4.2" } }` | the client is on another major version than the server (below); no credentials issued, nothing registered |
+| 409    | `{ "message": …, "details": { "code": "client_removed" } }`                                                       | the user removed this client on the web and this is not a sign-in (below); no credentials issued          |
 | 403    | `{ "message": "Sign in to the web app first" }`                                                                   | the token's `sub` has never signed in to the web app                                                      |
 | 404    | `{ "message": "Desktop sign-in is not configured" }`                                                              |                                                                                                           |
 | 503    | `{ "message": … }`                                                                                                | the provider's JWKS or PostgreSQL is unavailable                                                          |
@@ -64,6 +65,14 @@ The client sends its version on every registration: `X-Client-Version: 1.4.2` (`
 `GET /api/v1/version`, unauthenticated, answers `{ "version": "1.4.2", "major": 1 }`.
 
 When the server starts on a different version than the one it last ran (it records it in Redis under `<keyPrefix>:server-version`), it clears every client's stored password, so their Redis users are deleted and their connections close. A client whose Redis connection is refused for its credentials registers again, which issues new ones or answers 409.
+
+### Sign-in header and removed clients
+
+The client sends `X-Registration: sign-in` on the registration that follows a person signing in, and on no other. Every other registration (at launch, on Retry, after Redis refuses its credentials) is automatic.
+
+A client its user removed on the web stays removed: an automatic registration for that user answers 409 `client_removed`, and the client forgets its sign-in and shows the message. A registration with the header clears the removal. An app older than the header sends none, so it cannot add a removed PC back until it is updated. The removal is kept per client and user: another user may register the same client. `DELETE /api/v1/clients/:clientId` (sign-out) records no removal.
+
+This keeps a removal from undoing itself. It does not revoke access: whoever holds the PC can sign in again if the provider allows.
 
 ### `redis`
 
@@ -91,7 +100,7 @@ Same authorization and id rule. It removes the registration if the caller owns i
 The web app's signed-in routes (`Docs/Specs/preferences.md` §1) list and remove the caller's clients with the session cookie, not the desktop token:
 
 - `GET /api/v1/users/me/clients` answers `{ clients: [{ clientId, registeredAt, lastSeenAt, connected, clientVersion }] }`, newest registration first. `clientVersion` is the version it sent when it last registered, or null while unknown. `connected` is whether the client's camera presence is current; `lastSeenAt` is when the server last saw it (written at most once a minute), or null.
-- `DELETE /api/v1/users/me/clients/:clientId` (a UUID, else **400**) removes the registration and deletes the Redis user `client-<clientId>`, as the desktop route does. It answers **204**, or **404** when the caller does not own the client. The app on that PC loses its connection and must sign in again.
+- `DELETE /api/v1/users/me/clients/:clientId` (a UUID, else **400**) removes the registration and deletes the Redis user `client-<clientId>`, as the desktop route does. It also records the removal (above). It answers **204**, or **404** when the caller does not own the client. The app on that PC loses its connection and must sign in again.
 
 ## What a registration does
 

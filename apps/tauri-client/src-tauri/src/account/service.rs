@@ -152,10 +152,16 @@ impl<I: Identity, S: TokenStore> AccountService<I, S> {
     }
 
     /// Registers this client; a definite no forgets the sign-in, so the user is asked again.
-    async fn register(&self, server: &str, client_id: &str, access_token: &str) -> AccountStatus {
+    async fn register(
+        &self,
+        server: &str,
+        client_id: &str,
+        access_token: &str,
+        interactive: bool,
+    ) -> AccountStatus {
         match self
             .identity
-            .register(server, client_id, access_token)
+            .register(server, client_id, access_token, interactive)
             .await
         {
             Ok(registration) => {
@@ -211,7 +217,8 @@ impl<I: Identity, S: TokenStore> AccountService<I, S> {
             }
         };
         self.keep(server, &tokens);
-        self.register(server, client_id, &tokens.access_token).await
+        self.register(server, client_id, &tokens.access_token, false)
+            .await
     }
 
     /// Discovers the provider and builds the authorize URL for a browser redirected to `redirect_uri`.
@@ -273,7 +280,8 @@ impl<I: Identity, S: TokenStore> AccountService<I, S> {
             tracing::warn!("the provider issued no refresh token; is offline_access allowed? The next launch will ask to sign in");
         }
         self.keep(server, &tokens);
-        self.register(server, client_id, &tokens.access_token).await
+        self.register(server, client_id, &tokens.access_token, true)
+            .await
     }
 
     /// Unregisters this client and revokes the refresh token, both best effort, then forgets the sign-in.
@@ -412,8 +420,11 @@ mod tests {
             server: &str,
             client: &str,
             token: &str,
+            interactive: bool,
         ) -> Result<Registration, CallError> {
-            self.log(format!("register {server} {client} {token}"));
+            // Only a person signing in may bring back a client removed on the web, so the log tells them apart.
+            let how = if interactive { " sign-in" } else { "" };
+            self.log(format!("register {server} {client} {token}{how}"));
             self.register.clone()
         }
         async fn unregister(
@@ -687,7 +698,7 @@ mod tests {
             s.identity.calls(),
             vec![
                 "exchange https://auth.example/o/token/ desk c0de 43 http://127.0.0.1:53111/callback".to_string(),
-                format!("register {SERVER} {CLIENT} at-1"),
+                format!("register {SERVER} {CLIENT} at-1 sign-in"),
             ]
         );
         assert_eq!(s.store.token(SERVER).as_deref(), Some("rt-1"));
