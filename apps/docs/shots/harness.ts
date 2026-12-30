@@ -33,8 +33,6 @@ export interface Shot {
   ready: (page: Page) => Promise<void>;
   /** Crops the picture to one part of the page. */
   region?: (page: Page) => ReturnType<Page['locator']>;
-  /** Only for a picture shown to differ between identical runs (Docs/Specs/docs-screenshots.md). Default 0. */
-  maxDiffPixels?: number;
 }
 
 /** An answer that is not a 200. */
@@ -127,6 +125,16 @@ export function defineShot(file: string, shot: Shot): void {
         throw error;
       });
       await page.evaluate(() => document.fonts.ready);
+      // A select keeps the text position it was first laid out with, so one drawn before its web font arrived sits a
+      // pixel off. Laying them all out again makes the picture independent of how fast the fonts loaded.
+      await page.evaluate(() => {
+        for (const select of document.querySelectorAll('select')) {
+          const { display } = select.style;
+          select.style.display = 'none';
+          void select.offsetHeight;
+          select.style.display = display;
+        }
+      });
 
       expect([...missing], 'requests with no fixture').toEqual([]);
       expect(errors, 'page errors').toEqual([]);
@@ -135,7 +143,7 @@ export function defineShot(file: string, shot: Shot): void {
         scale: 'device',
         animations: 'disabled',
         caret: 'hide',
-        maxDiffPixels: shot.maxDiffPixels ?? 0,
+        maxDiffPixels: 0,
         threshold: 0.05,
       });
     });
