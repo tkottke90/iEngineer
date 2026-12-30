@@ -33,7 +33,4 @@ defineShot(import.meta.url, {
     await expect(page.getByLabel('Channel')).toHaveValue(CHANNEL_ID);
   },
   region: (page) => page.getByRole('region', { name: 'Discord', exact: true }),
-  // The text in the two selects lands on either of two pixel rows from one run to the next, CI's included: 1,228
-  // pixels. Nothing else in the picture may differ by more than that either.
-  maxDiffPixels: 1300,
 });

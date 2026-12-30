@@ -5,6 +5,8 @@ import type { LiveScopeMessage } from '@iracing-engineer/types';
 
 const VIEWPORTS = {
   desktop: { viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false },
+  /** A desktop tall enough for a panel that would otherwise scroll inside the Spotter view. */
+  tall: { viewport: { width: 1440, height: 1900 }, isMobile: false, hasTouch: false },
   phone: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
 };
 /** The feeds treat three seconds of silence as a dead socket. */
@@ -25,12 +27,12 @@ export interface Shot {
   /** Each live channel's subscribe reply. */
   channels?: Record<string, unknown>;
   scope?: LiveScopeMessage;
+  /** Channels the server refuses for this user, as it does a viewer with no live session. */
+  parked?: string[];
   /** Fails until what the picture is about is on screen. */
   ready: (page: Page) => Promise<void>;
   /** Crops the picture to one part of the page. */
   region?: (page: Page) => ReturnType<Page['locator']>;
-  /** Only for a picture shown to differ between identical runs (Docs/Specs/docs-screenshots.md). Default 0. */
-  maxDiffPixels?: number;
 }
 
 /** An answer that is not a 200. */
@@ -72,6 +74,10 @@ async function fake(page: Page, shot: Shot): Promise<Set<string>> {
         const { type } = JSON.parse(String(raw)) as { type: string };
         const [channel, verb] = [type.slice(0, type.lastIndexOf(':')), type.split(':').pop()];
         if (verb === 'unsubscribe') return;
+        if (shot.parked?.includes(channel)) {
+          send('system:error:not_bound', { channel });
+          return;
+        }
         if (verb !== 'subscribe' || !shot.channels || !(channel in shot.channels)) {
           missing.add(`ws ${type}`);
           return;
@@ -119,6 +125,16 @@ export function defineShot(file: string, shot: Shot): void {
         throw error;
       });
       await page.evaluate(() => document.fonts.ready);
+      // A select keeps the text position it was first laid out with, so one drawn before its web font arrived sits a
+      // pixel off. Laying them all out again makes the picture independent of how fast the fonts loaded.
+      await page.evaluate(() => {
+        for (const select of document.querySelectorAll('select')) {
+          const { display } = select.style;
+          select.style.display = 'none';
+          void select.offsetHeight;
+          select.style.display = display;
+        }
+      });
 
       expect([...missing], 'requests with no fixture').toEqual([]);
       expect(errors, 'page errors').toEqual([]);
@@ -127,7 +143,7 @@ export function defineShot(file: string, shot: Shot): void {
         scale: 'device',
         animations: 'disabled',
         caret: 'hide',
-        maxDiffPixels: shot.maxDiffPixels ?? 0,
+        maxDiffPixels: 0,
         threshold: 0.05,
       });
     });
