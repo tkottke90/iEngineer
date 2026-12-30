@@ -13,8 +13,9 @@ import { createRequire } from 'node:module';
 import { setTimeout as sleep } from 'node:timers/promises';
 import path from 'node:path';
 
-/** Vite's port, here and (forwarded) in the container. */
+/** The web app's and the desktop client's ports, here and (forwarded) in the container. */
 const APP_PORT = 5175;
+const CLIENT_PORT = 5176;
 const docs = path.resolve(import.meta.dirname, '..');
 // The image and the server in it must be the runner's version, so there is one place to change it.
 const version = JSON.parse(readFileSync(path.join(docs, 'package.json'), 'utf8')).devDependencies[
@@ -56,7 +57,7 @@ const container = docker(
   '--add-host',
   'host.docker.internal:host-gateway',
   '--env',
-  `SHOTS_APP_PORT=${APP_PORT}`,
+  `SHOTS_APP_PORTS=${APP_PORT},${CLIENT_PORT}`,
   image,
   'node',
   '/container.mjs',
@@ -93,6 +94,7 @@ try {
         ...process.env,
         SHOTS_WS: `ws://127.0.0.1:${port}/`,
         SHOTS_APP_PORT: String(APP_PORT),
+        SHOTS_CLIENT_PORT: String(CLIENT_PORT),
       },
     },
   ).status;

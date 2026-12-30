@@ -5,4 +5,4 @@ sectionOrder: 3
 order: 1
 ---
 
-# Client Application
+{% shot "client-status", "The desktop app's Status page while driving", width=640 %}
