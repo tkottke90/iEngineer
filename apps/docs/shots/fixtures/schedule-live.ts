@@ -27,7 +27,7 @@ const PEOPLE = [
 const DRIVERS = [2, 3, 1, 2, 3, 1];
 const SPOTTERS = [1, 2, 3, 1, 2, 3];
 
-const DETAIL: ScheduleDetail = detail({
+export const DETAIL: ScheduleDetail = detail({
   id: 4,
   name: 'Spa 6 Hours',
   event: 'Circuit de Spa-Francorchamps, GT3',

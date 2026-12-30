@@ -12,6 +12,12 @@ export default function (eleventyConfig) {
   // Each version's build carries the screenshots of its own release.
   eleventyConfig.addPassthroughCopy('content/img');
   eleventyConfig.addShortcode('shot', createShotTag('content/img/shots'));
+  // A block for what is described but not built yet. The blank lines let Markdown read what is inside.
+  eleventyConfig.addPairedShortcode(
+    'future',
+    (content) =>
+      `<blockquote class="future">\n<p class="future-title">Not built yet</p>\n\n${content.trim()}\n\n</blockquote>`,
+  );
   // Tailwind writes the stylesheet straight into dist/, outside Eleventy's own watch.
   eleventyConfig.setServerOptions({ watch: ['dist/css/**/*.css'] });
 

@@ -21,6 +21,50 @@
   }
 }
 
+/* A documentation page from md up: the window holds still, and the sidebar and the page each scroll. */
+@media (width >= 48rem) {
+  body:has(.doc-layout) {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .doc-layout {
+    flex: 1;
+    min-height: 0;
+  }
+
+  .doc-aside,
+  .doc-scroll {
+    overflow-y: auto;
+  }
+
+  .doc-scroll:focus {
+    outline: none;
+  }
+}
+
+/* What a page describes but the app does not do yet (the `future` shortcode). */
+.prose blockquote.future {
+  border-left: 4px solid var(--color-warning-500);
+  background: color-mix(in srgb, var(--color-warning-500) 10%, transparent);
+  padding: 0.75rem 1rem;
+  font-style: normal;
+  font-weight: 400;
+  quotes: none;
+}
+
+.prose blockquote.future > * {
+  margin: 0.25rem 0;
+}
+
+.prose blockquote.future .future-title {
+  color: var(--color-warning-500);
+  font-weight: 700;
+}
+
 /* The theme removes Tailwind's palette, so the plugin's default greys are replaced with its tokens. */
 .prose {
   --tw-prose-body: var(--color-text);
