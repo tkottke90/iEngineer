@@ -12,6 +12,10 @@ iEngineer has two parts. You install both.
 - **The desktop app** runs on the Windows PC you race on. It reads iRacing and sends the data to the
   server.
 
+## How it fits together
+
+[![The racing PC runs iRacing, the desktop app and OBS. The server runs Redis, the iEngineer server and PostgreSQL. Browsers, the desktop app and the server all use a sign-in provider.](/img/hosting.svg)](/img/hosting.svg)
+
 ## What you need
 
 - A machine with Docker and Docker Compose for the server.
