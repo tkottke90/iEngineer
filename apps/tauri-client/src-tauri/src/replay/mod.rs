@@ -175,7 +175,7 @@ impl ReplayEngine {
             .unwrap_or_default();
         let summary = ReplaySummary {
             file_name: file_name.clone(),
-            track_name: info.track_name.clone(),
+            track_name: info.track_display_name.clone().unwrap_or_else(|| info.track_name.clone()),
             car_name: info.car_name.clone(),
             session_type: info.session_type.clone(),
             duration_s: ibt.records as f64 / ibt.tick_rate() as f64,
@@ -444,11 +444,20 @@ mod tests {
         let e = ReplayEngine::open(&file("summary", 120, |_| 0.0), Instant::now()).unwrap();
         let sum = e.summary();
         assert_eq!(sum.file_name, "t.ibt");
-        assert_eq!(sum.track_name, "test track");
+        assert_eq!(sum.track_name, "test track", "the id, when the file gives no display name");
         assert_eq!((sum.records, sum.tick_rate), (120, 60));
         assert!((sum.duration_s - 2.0).abs() < 1e-9);
         assert!(sum.missing_useful.contains(&"PitSvFlags".to_string()));
         assert!(!sum.missing_useful.contains(&"SessionNum".to_string()));
+    }
+
+    #[test]
+    fn the_summary_names_the_track_as_people_know_it() {
+        let mut t = TestIbt::new(&[("SessionNum", 2)]);
+        t.yaml = "WeekendInfo:\n TrackName: test track\n TrackDisplayName: Test Track Raceway\n".into();
+        let path = write_temp("named", &t.bytes(&[t.record(&[])]));
+        let e = ReplayEngine::open(&path, Instant::now()).unwrap();
+        assert_eq!(e.summary().track_name, "Test Track Raceway");
     }
 
     #[test]
