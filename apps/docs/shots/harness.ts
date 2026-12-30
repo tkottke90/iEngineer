@@ -29,6 +29,8 @@ export interface Shot {
   ready: (page: Page) => Promise<void>;
   /** Crops the picture to one part of the page. */
   region?: (page: Page) => ReturnType<Page['locator']>;
+  /** Only for a picture shown to differ between identical runs (Docs/Specs/docs-screenshots.md). Default 0. */
+  maxDiffPixels?: number;
 }
 
 /** An answer that is not a 200. */
@@ -125,7 +127,7 @@ export function defineShot(file: string, shot: Shot): void {
         scale: 'device',
         animations: 'disabled',
         caret: 'hide',
-        maxDiffPixels: 0,
+        maxDiffPixels: shot.maxDiffPixels ?? 0,
         threshold: 0.05,
       });
     });
