@@ -152,6 +152,15 @@ describe('loadServerConfig', () => {
     }
   });
 
+  // The file every release ships (bin/release.sh deploy-kit), loaded as the container loads it.
+  it(`should accept the config the release ships, untouched ${TestTypes.EXTERNAL}`, () => {
+    const shipped = path.resolve(import.meta.dirname, '../../../infra/config/config.yaml');
+    writeFileSync(path.join(dir, 'config.yaml'), readFileSync(shipped));
+    process.env.CONFIG_WRITE_BACK = 'false';
+
+    expect(() => loadServerConfig()).not.to.throw();
+  });
+
   it(`should fill in missing keys in memory and leave the file as the user wrote it with CONFIG_WRITE_BACK=false ${TestTypes.EXTERNAL}`, () => {
     const file = path.join(dir, 'config.yaml');
     const text = 'api:\n  port: 4000\n  host: 0.0.0.0\n';

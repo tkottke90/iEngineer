@@ -40,11 +40,12 @@ database:
   username: ${DATABASE_USERNAME}
   password: ${DATABASE_PASSWORD}
 
-discord:
-  # Turns on Discord bots: each user connects their own in Preferences (Docs/Specs/discord-core.md). 32 random bytes,
-  # base64, that encrypt the bot tokens: openssl rand -base64 32. Leave it out to turn Discord off. Buttons also need
-  # api.publicUrl, the address Discord reaches the server at.
-  # secretKey: ${DISCORD_SECRET_KEY}
+# Discord bots: each user connects their own in Preferences (Docs/Specs/discord-core.md). To turn them on, uncomment
+# both lines below and set DISCORD_SECRET_KEY in .env: openssl rand -base64 32 (32 random bytes, base64, that encrypt
+# the bot tokens). Buttons also need api.publicUrl, the address Discord reaches the server at. A section left with no
+# keys stops the server, so uncomment both or neither.
+# discord:
+#   secretKey: ${DISCORD_SECRET_KEY}
 
 # AI agents connected with a token (Preferences, Agents).
 # mcp:
