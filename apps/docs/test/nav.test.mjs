@@ -26,3 +26,20 @@ test('a folder without a heading is refused', () => {
   assert.throws(() => navTree([page('a/index.md', { title: 'Overview' })]), /a\/index\.md/);
   assert.throws(() => navTree([page('a/other.md', { title: 'Other' })]), /a\/index\.md/);
 });
+
+test('pages that share a group are listed under its sub-heading, in page order', () => {
+  const [section] = navTree([
+    page('a/index.md', { title: 'Overview', section: 'First', order: 1 }),
+    page('a/four.md', { title: 'Four', group: 'Later', order: 4 }),
+    page('a/two.md', { title: 'Two', group: 'Soon', order: 2 }),
+    page('a/three.md', { title: 'Three', group: 'Soon', order: 3 }),
+  ]).sections;
+  assert.deepEqual(
+    section.groups.map((group) => [group.title, titles(group.pages)]),
+    [
+      [null, ['Overview']],
+      ['Soon', ['Two', 'Three']],
+      ['Later', ['Four']],
+    ],
+  );
+});

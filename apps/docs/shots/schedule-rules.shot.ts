@@ -1,0 +1,24 @@
+import { expect } from '@playwright/test';
+import { NOW, PLANNING, scheduleApi, scheduleChannels } from './fixtures/scheduler';
+import { defineShot } from './harness';
+
+defineShot(import.meta.url, {
+  path: '/schedule/4',
+  viewport: 'desktop',
+  now: NOW,
+  api: scheduleApi(PLANNING),
+  channels: scheduleChannels(PLANNING),
+  ready: async (page) => {
+    await page
+      .getByRole('region', { name: 'Setup', exact: true })
+      .getByRole('button', { name: /edit/i })
+      .first()
+      .click();
+    await expect(page.getByRole('dialog', { name: 'Setup' })).toBeVisible();
+    await page
+      .getByRole('dialog', { name: 'Setup' })
+      .getByText('Spotter is not the driver')
+      .scrollIntoViewIfNeeded();
+  },
+  region: (page) => page.getByRole('dialog', { name: 'Setup' }),
+});

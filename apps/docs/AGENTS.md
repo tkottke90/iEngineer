@@ -6,6 +6,12 @@ The site users read, published with each release (`Docs/Specs/docs-site.md`). Pa
 
 Pages directly in `content/docs/` are listed first. Each folder below it is a collapsible section: its `index.md` also sets `section` (the heading) and `sectionOrder` (its place among the sections). `title` is a page's name in the sidebar and `order` its place within its section. A folder without a `section` fails the build.
 
+Within a section, pages that share a `group` in their front matter are listed under it as a sub-heading.
+
+## Not built yet
+
+Wrap a description of something the app does not do yet in `{% future %}` … `{% endfuture %}`.
+
 ## Diagrams
 
 Hand-written SVG in `content/img/`, linked to itself so it opens full size. They are not screenshots: `content/img/shots/` and the rules below are for those only.

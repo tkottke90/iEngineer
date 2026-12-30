@@ -5,6 +5,17 @@ const byOrder = (a, b) =>
   (a.data.order ?? Infinity) - (b.data.order ?? Infinity) ||
   a.data.title.localeCompare(b.data.title);
 
+/** A section's pages in runs that share a `group` front-matter value: the sidebar's sub-headings. */
+function groupsOf(pages) {
+  const groups = [];
+  for (const item of pages) {
+    const title = item.data.group ?? null;
+    if (groups.at(-1)?.title === title) groups.at(-1).pages.push(item);
+    else groups.push({ title, pages: [item] });
+  }
+  return groups;
+}
+
 export function navTree(items) {
   const pages = [];
   const folders = new Map();
@@ -26,6 +37,7 @@ export function navTree(items) {
       title: index.data.section,
       order: index.data.sectionOrder ?? Infinity,
       pages: members.sort(byOrder),
+      groups: groupsOf(members),
     };
   });
 

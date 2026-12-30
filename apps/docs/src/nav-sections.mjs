@@ -25,3 +25,13 @@ for (const section of document.querySelectorAll('details[data-section]')) {
     }
   });
 }
+
+// The sidebar and the page scroll apart from each other on a wide screen. Brings the current page's link into the
+// sidebar's view, moving nothing else, and gives the page the keyboard so arrows and space scroll it.
+const aside = document.querySelector('.doc-aside');
+const current = aside?.querySelector('[aria-current="page"]');
+if (aside && current && aside.scrollHeight > aside.clientHeight) {
+  const offset = current.getBoundingClientRect().top - aside.getBoundingClientRect().top;
+  aside.scrollTop += offset - (aside.clientHeight - current.offsetHeight) / 2;
+}
+document.querySelector('.doc-scroll')?.focus({ preventScroll: true });

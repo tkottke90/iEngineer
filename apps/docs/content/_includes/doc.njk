@@ -12,8 +12,9 @@ layout: base.njk
   </li>
 {% endmacro %}
 
-<div class="mx-auto flex max-w-6xl flex-col gap-8 px-4 py-8 md:flex-row">
-  <aside class="md:w-56 md:shrink-0">
+{# From md up the sidebar and the page scroll on their own (src/styles.css). #}
+<div class="doc-layout mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 md:flex-row">
+  <aside class="doc-aside py-8 md:w-56 md:shrink-0">
     {% set tree = collections.docs | navTree %}
     <nav aria-label="Documentation pages" class="space-y-4">
       <ul class="space-y-1">
@@ -24,16 +25,25 @@ layout: base.njk
           <summary class="hover:text-brand-400 cursor-pointer px-3 py-1 opacity-50">
             <span class="pl-2">{{ section.title }}</span>
           </summary>
-          <ul class="mt-1 space-y-1 pl-3">
-            {% for item in section.pages %}{{ navLink(item, page.url) }}{% endfor %}
-          </ul>
+          {% for group in section.groups %}
+            {% if group.title %}
+              <p class="text-text-muted mt-3 px-3 pl-6 text-xs font-semibold tracking-widest uppercase">
+                {{ group.title }}
+              </p>
+            {% endif %}
+            <ul class="mt-1 space-y-1 pl-3">
+              {% for item in group.pages %}{{ navLink(item, page.url) }}{% endfor %}
+            </ul>
+          {% endfor %}
         </details>
       {% endfor %}
     </nav>
     <script type="module" src="/js/nav-sections.mjs"></script>
   </aside>
-  <main class="prose min-w-0 max-w-3xl flex-1">
-    <h1>{{ title }}</h1>
-    {{ content | safe }}
-  </main>
+  <div class="doc-scroll min-w-0 flex-1 py-8" tabindex="-1">
+    <main class="prose max-w-3xl">
+      <h1>{{ title }}</h1>
+      {{ content | safe }}
+    </main>
+  </div>
 </div>
