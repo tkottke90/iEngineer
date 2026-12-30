@@ -5,6 +5,8 @@ import type { LiveScopeMessage } from '@iracing-engineer/types';
 
 const VIEWPORTS = {
   desktop: { viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false },
+  /** A desktop tall enough for a panel that would otherwise scroll inside the Spotter view. */
+  tall: { viewport: { width: 1440, height: 1900 }, isMobile: false, hasTouch: false },
   phone: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
 };
 /** The feeds treat three seconds of silence as a dead socket. */
@@ -25,6 +27,8 @@ export interface Shot {
   /** Each live channel's subscribe reply. */
   channels?: Record<string, unknown>;
   scope?: LiveScopeMessage;
+  /** Channels the server refuses for this user, as it does a viewer with no live session. */
+  parked?: string[];
   /** Fails until what the picture is about is on screen. */
   ready: (page: Page) => Promise<void>;
   /** Crops the picture to one part of the page. */
@@ -72,6 +76,10 @@ async function fake(page: Page, shot: Shot): Promise<Set<string>> {
         const { type } = JSON.parse(String(raw)) as { type: string };
         const [channel, verb] = [type.slice(0, type.lastIndexOf(':')), type.split(':').pop()];
         if (verb === 'unsubscribe') return;
+        if (shot.parked?.includes(channel)) {
+          send('system:error:not_bound', { channel });
+          return;
+        }
         if (verb !== 'subscribe' || !shot.channels || !(channel in shot.channels)) {
           missing.add(`ws ${type}`);
           return;

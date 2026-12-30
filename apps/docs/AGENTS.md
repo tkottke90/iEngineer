@@ -34,7 +34,7 @@ A page that tells the reader to find, read or press something on a screen shows 
    });
    ```
 
-2. Run `npm run docs:shots`. A shot with a missing answer fails and names each request (`GET /api/…`, `ws <channel>:subscribe`). Add them until it passes. A key in `api` is a pathname for a GET and `METHOD pathname` otherwise; `new Reply(404, {})` answers with a status, and `storage` presets `localStorage`.
+2. Run `npm run docs:shots`. A shot with a missing answer fails and names each request (`GET /api/…`, `ws <channel>:subscribe`). Add them until it passes. A key in `api` is a pathname for a GET and `METHOD pathname` otherwise; `new Reply(404, {})` answers with a status, and `storage` presets `localStorage`. `parked` lists live channels the server refuses, as for a viewer with no session, and `viewport: 'tall'` fits a panel that would otherwise scroll.
 3. Fixtures go in `shots/fixtures/`, typed with `@iracing-engineer/types`. Build on the web app's test data (`apps/frontend/src/testing/`, `src/dashboard/samples.ts`) where it exists. Invent the names of people; use no real ones.
 4. Open the image and check that it shows what the page describes. Prefer `region` to a whole page: a full desktop page shows at half size in the text column.
 5. Put it in a page: `{% shot "<name>", "What it shows" %}`, with `width=480` to make it smaller. The caption is also the alt text.
