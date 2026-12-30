@@ -20,7 +20,6 @@ const config: AppConfig = {
 };
 
 const session: SessionInfo = {
-  // iRacing's internal id, which is what the Status page shows.
   track_name: 'spa 2024 up',
   track_display_name: 'Circuit de Spa-Francorchamps',
   track_config_name: 'Grand Prix Pits',

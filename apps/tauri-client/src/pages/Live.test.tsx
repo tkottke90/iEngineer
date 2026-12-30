@@ -9,6 +9,7 @@ beforeEach(cleanup);
 let clientPlatform = 'macos';
 let cameraSupported = false;
 let cameraEnabled = false;
+let session: Record<string, unknown> | null = null;
 
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn((cmd: string) => {
@@ -27,6 +28,8 @@ vi.mock('@tauri-apps/api/core', () => ({
         return Promise.resolve({ clientId: 'c1', platform: clientPlatform, cameraSupported });
       case 'get_config':
         return Promise.resolve({ camera_control_enabled: cameraEnabled });
+      case 'get_session_data':
+        return Promise.resolve(session);
       default:
         return Promise.resolve(null);
     }
@@ -60,6 +63,28 @@ describe('Live view', () => {
     );
     clientPlatform = 'macos';
     cameraSupported = false;
+  });
+
+  it('names the track as people know it, or by its id when iRacing gives no name', async () => {
+    session = {
+      track_name: 'spa 2024 up',
+      track_display_name: 'Circuit de Spa-Francorchamps',
+      session_type: 'Race',
+      car_name: 'BMW M4 GT3',
+    };
+    const named = render(<Live />);
+    await waitFor(() =>
+      expect(named.getByTestId('live-session').textContent).toContain(
+        'Circuit de Spa-Francorchamps',
+      ),
+    );
+    cleanup();
+    session = { ...session, track_display_name: null };
+    const unnamed = render(<Live />);
+    await waitFor(() =>
+      expect(unnamed.getByTestId('live-session').textContent).toContain('spa 2024 up'),
+    );
+    session = null;
   });
 
   it('saves a camera switch as it is toggled', async () => {

@@ -236,7 +236,8 @@ export function Live() {
         <Plate title="Session">
           {session ? (
             <p data-testid="live-session" class="mb-3">
-              <strong>{session.track_name}</strong> · {session.session_type} · {session.car_name}
+              <strong>{session.track_display_name ?? session.track_name}</strong> ·{' '}
+              {session.session_type} · {session.car_name}
             </p>
           ) : (
             <p class="mb-3 text-text-muted">No active session</p>
