@@ -215,7 +215,7 @@ export function Live() {
               : !client.cameraSupported
                 ? `Camera control is unavailable on ${client.platform}: Windows only.`
                 : cameraEnabled
-                  ? 'The hub can switch your camera (listening on camera:command).'
+                  ? 'The hub can switch your camera.'
                   : 'Off: turn it on to let the hub switch your camera. Anything that can write to the Redis server could otherwise move your view.'}
           </p>
           <Switch

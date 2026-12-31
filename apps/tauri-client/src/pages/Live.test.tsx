@@ -59,7 +59,9 @@ describe('Live view', () => {
     cameraEnabled = true;
     const on = render(<Live />);
     await waitFor(() =>
-      expect(on.getByTestId('camera-support').textContent).toContain('listening on camera:command'),
+      expect(on.getByTestId('camera-support').textContent).toContain(
+        'The hub can switch your camera.',
+      ),
     );
     clientPlatform = 'macos';
     cameraSupported = false;

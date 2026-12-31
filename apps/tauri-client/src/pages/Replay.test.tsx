@@ -153,7 +153,7 @@ describe('Replay page', () => {
     setup({ account_status: () => ({ state: 'signedOut', message: null }) });
     const { findByTestId, queryByText } = render(<Replay />);
     expect((await findByTestId('replay-sign-in')).textContent).toBe(
-      'Sign in on the Connection tab to publish a replay.',
+      'Sign in under Settings → Connection to publish a replay.',
     );
     expect(queryByText('Choose file…')).toBeNull();
   });
