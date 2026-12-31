@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="overlay.css" />
+  </head>
+  <body>
+    <div class="tower">
+      <h1>{{ session.trackName }}</h1>
+      <ol>
+        {% for d in standings %}
+          <li class="{% if d.isPlayer %}me{% endif %}">
+            <b>{{ d.position }}</b>
+            <span>{{ d.abbrevName }}</span>
+            <em>{{ d.gapToLeader | gap }}</em>
+          </li>
+        {% endfor %}
+      </ol>
+      <p>Last lap <strong>{{ player.lastLapTime | laptime }}</strong></p>
+    </div>
+  </body>
+</html>
