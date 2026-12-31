@@ -112,6 +112,19 @@ describe('Live view', () => {
     expect(publisherLabel(null)).toBe('Checking…');
     const base = { redisTarget: '', lastError: null, attempt: 0, sinceMs: 0 };
     expect(publisherLabel({ ...base, state: 'idle' })).toBe('Not signed in');
+    const idle = { ...base, state: 'idle' };
+    expect(publisherLabel(idle, { state: 'signedOut', message: null })).toBe('Not signed in');
+    // Signed in, but nothing to send to: saying "not signed in" sends people to fix the wrong thing.
+    expect(
+      publisherLabel(idle, {
+        state: 'versionMismatch',
+        serverVersion: '2.0.0',
+        clientVersion: '1.6.0',
+      }),
+    ).toBe('Not sending');
+    expect(publisherLabel(idle, { state: 'signedIn', displayName: 'A', redisTarget: null })).toBe(
+      'Not sending',
+    );
     expect(publisherLabel({ ...base, state: 'connected' })).toBe('Publishing');
     expect(publisherLabel({ ...base, state: 'connecting' })).toBe('Connecting…');
   });

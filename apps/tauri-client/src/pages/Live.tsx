@@ -66,9 +66,16 @@ function accountLabel(account: AccountStatus | null): { state: TagState; text: s
   }
 }
 
-export function publisherLabel(p: PublisherStatus | null): string {
+/** The publisher idles whenever it has nowhere to send, which is not only when nobody is signed in. */
+export function publisherLabel(
+  p: PublisherStatus | null,
+  account: AccountStatus | null = null,
+): string {
   if (p == null) return 'Checking…';
-  if (p.state === 'idle') return 'Not signed in';
+  if (p.state === 'idle') {
+    const signedOut = !account || ['noServer', 'signedOut', 'signingIn'].includes(account.state);
+    return signedOut ? 'Not signed in' : 'Not sending';
+  }
   if (p.state === 'connected') return 'Publishing';
   if (p.state === 'backoff') return `Retrying (attempt ${p.attempt})`;
   return 'Connecting…';
@@ -155,7 +162,8 @@ export function Live() {
   }, []);
 
   const ageS = updatedAt == null ? null : Math.max(0, (now - updatedAt) / 1000);
-  const account = accountLabel(useTauriValue<AccountStatus>('account_status', 'account://changed'));
+  const accountStatus = useTauriValue<AccountStatus>('account_status', 'account://changed');
+  const account = accountLabel(accountStatus);
   const publishing = publisher?.state === 'connected';
   const setCamera = (enabled: boolean) => {
     setCameraEnabled(enabled);
@@ -181,7 +189,7 @@ export function Live() {
           </Row>
           <Row label="Telemetry">
             <StatusTag state={publishing ? 'on' : publisher?.state === 'backoff' ? 'alert' : 'off'}>
-              {publisherLabel(publisher)}
+              {publisherLabel(publisher, accountStatus)}
             </StatusTag>
           </Row>
           <Row label="iRacing">
