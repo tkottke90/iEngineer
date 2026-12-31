@@ -8,7 +8,7 @@ to look at something.
 
 ## Turn it on at the racing PC
 
-In the desktop app's **Live** tab, the driver turns on **Allow the hub to control the camera**. It is
+In the desktop app's **Status** page, the driver turns on **Allow the hub to control the camera**. It is
 off until they do. **Refuse while I am in the car** stops it moving their view while they drive.
 Camera control needs Windows.
 

@@ -417,7 +417,7 @@ mod tests {
         let state = AppState::default();
         assert_eq!(
             can_publish(&state),
-            Err("Sign in on the Connection tab to publish a replay.".into())
+            Err("Sign in under Settings → Connection to publish a replay.".into())
         );
     }
 
@@ -517,7 +517,7 @@ pub async fn replay_inspect(path: String) -> Result<crate::replay::ReplaySummary
 /// A replay publishes through the connection sign-in issued; without one it would go nowhere.
 fn can_publish(state: &AppState) -> Result<(), String> {
     if state.redis_url_watch_tx.borrow().is_empty() {
-        return Err("Sign in on the Connection tab to publish a replay.".into());
+        return Err("Sign in under Settings → Connection to publish a replay.".into());
     }
     Ok(())
 }

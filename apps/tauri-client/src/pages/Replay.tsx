@@ -211,7 +211,7 @@ export function Replay() {
         <p data-testid="replay-sign-in" style={{ color: 'var(--color-text-muted)' }}>
           {account?.state === 'signedIn'
             ? 'The server has no Redis address for clients, so a replay has nowhere to go.'
-            : 'Sign in on the Connection tab to publish a replay.'}
+            : 'Sign in under Settings → Connection to publish a replay.'}
         </p>
       ) : (
         <>

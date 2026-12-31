@@ -48,6 +48,10 @@ A page that tells the reader to find, read or press something on a screen shows 
 
 A shot that no page uses, or an image with no shot, fails `npm test`.
 
+### Shots of the desktop client
+
+A shot with `tauri` pictures the client's page instead of the web app, with `viewport: 'client'`, `path: '/'` and `api: {}`. `tauri` answers each command by name (`shots/fixtures/client.ts`, typed with `apps/tauri-client/src/generated/`); a missing one fails the shot and is named. No events arrive, so the picture is what the first reads show. It is the client's page in Chromium, not the Windows app: the tray, installer and OS dialogs cannot be shot, so describe those in words.
+
 ### Keeping images current
 
 - `npm run docs:shots` rewrites only the images that changed; `npm run docs:shots -- <name>` takes one.

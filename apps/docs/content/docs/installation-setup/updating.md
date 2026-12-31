@@ -38,4 +38,12 @@ you would need your backup.
 
 ## Update the desktop app
 
-Press **Upgrade** in the app's title bar.
+When a newer release exists, an **Upgrade** button appears in the app's title bar. Press it to
+install and restart. The app never updates itself.
+
+{% shot "client-update", "An update in the title bar", width=640 %}
+
+If the new version's first number differs from your server's, the button asks first. Update the
+server before or straight after, or the app sends nothing.
+
+{% shot "client-update-major", "The warning for a major update", width=640 %}

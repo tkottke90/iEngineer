@@ -7,6 +7,7 @@ use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Listener, Manager, WindowEvent};
 
+use crate::account::AccountStatus;
 use crate::iracing::types::ConnectionStatus;
 use crate::state::{AppState, PublisherStatus};
 
@@ -16,9 +17,18 @@ const WINDOW: &str = "main";
 const HIDDEN_FLAG: &str = "--hidden";
 
 /// One line for the tray menu and its tooltip.
-pub fn status_line(publisher: &PublisherStatus, iracing: &ConnectionStatus, camera_control: bool) -> String {
+pub fn status_line(
+    publisher: &PublisherStatus,
+    account: &AccountStatus,
+    iracing: &ConnectionStatus,
+    camera_control: bool,
+) -> String {
+    // The publisher idles whenever it has nowhere to send, which is not only when nobody is signed in.
     let publishing = match publisher.state.as_str() {
-        "idle" => "Not signed in",
+        "idle" => match account {
+            AccountStatus::NoServer | AccountStatus::SignedOut { .. } | AccountStatus::SigningIn => "Not signed in",
+            _ => "Not sending",
+        },
         "connected" => "Publishing",
         "backoff" => "Reconnecting",
         _ => "Connecting",
@@ -69,7 +79,7 @@ pub fn init(app: &AppHandle) {
     }
 
     // The tray's status follows the same events the Status page listens to.
-    for event in ["redis://publisher-status", "iracing://status-changed"] {
+    for event in ["redis://publisher-status", "iracing://status-changed", "account://changed"] {
         let handle = app.clone();
         app.listen(event, move |_| sync_tray(&handle));
     }
@@ -89,8 +99,9 @@ pub fn sync_tray(app: &AppHandle) {
     }
     let line = {
         let publisher = state.publisher_status.lock().map(|p| p.clone()).unwrap_or_default();
+        let account = state.account.status();
         let iracing = state.iracing_status.borrow().clone();
-        status_line(&publisher, &iracing, camera)
+        status_line(&publisher, &account, &iracing, camera)
     };
     let menu = match build_menu(app, &line, camera) {
         Ok(menu) => menu,
@@ -160,18 +171,34 @@ mod tests {
 
     #[test]
     fn status_line_covers_publishing_the_sim_and_the_camera() {
+        let signed_out = AccountStatus::SignedOut { message: None };
         assert_eq!(
-            status_line(&publisher("connected"), &ConnectionStatus::Connected, true),
+            status_line(&publisher("connected"), &signed_out, &ConnectionStatus::Connected, true),
             "Publishing · iRacing connected · Camera control on"
         );
         assert_eq!(
-            status_line(&publisher("idle"), &ConnectionStatus::Disconnected, false),
+            status_line(&publisher("idle"), &signed_out, &ConnectionStatus::Disconnected, false),
             "Not signed in · iRacing not running · Camera control off"
         );
         assert_eq!(
-            status_line(&publisher("backoff"), &ConnectionStatus::Connecting, false),
+            status_line(&publisher("backoff"), &signed_out, &ConnectionStatus::Connecting, false),
             "Reconnecting · iRacing connecting · Camera control off"
         );
+    }
+
+    #[test]
+    fn an_idle_publisher_is_not_called_signed_out_when_someone_is_signed_in() {
+        let mismatch = AccountStatus::VersionMismatch {
+            server_version: "2.0.0".into(),
+            client_version: "1.6.0".into(),
+        };
+        let no_redis = AccountStatus::SignedIn { display_name: "A".into(), redis_target: None };
+        for account in [mismatch, no_redis] {
+            assert_eq!(
+                status_line(&publisher("idle"), &account, &ConnectionStatus::Disconnected, false),
+                "Not sending · iRacing not running · Camera control off"
+            );
+        }
     }
 
     #[test]

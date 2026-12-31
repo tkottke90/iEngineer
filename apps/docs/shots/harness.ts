@@ -1,13 +1,16 @@
-/** One documentation screenshot: the web app alone, with every answer from fixtures (Docs/Specs/docs-screenshots.md). */
+/** One documentation screenshot: one app alone, with every answer from fixtures (Docs/Specs/docs-screenshots.md). */
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import type { LiveScopeMessage } from '@iracing-engineer/types';
+import { fakeTauri } from './tauri.js';
 
 const VIEWPORTS = {
   desktop: { viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false },
   /** A desktop tall enough for a panel that would otherwise scroll inside the Spotter view. */
   tall: { viewport: { width: 1440, height: 1900 }, isMobile: false, hasTouch: false },
   phone: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
+  /** The desktop client's window as it first opens (tauri.conf.json). */
+  client: { viewport: { width: 1000, height: 700 }, isMobile: false, hasTouch: false },
 };
 /** The feeds treat three seconds of silence as a dead socket. */
 const PUSH_MS = 1000;
@@ -20,6 +23,11 @@ export interface Shot {
   viewport: keyof typeof VIEWPORTS;
   /** The moment the browser's clock stands at. */
   now: number;
+  /**
+   * Set for a shot of the desktop client, which is served in place of the web app: each Tauri command's answer.
+   * `path`, `api` and the live fields are then the web app's and stay empty.
+   */
+  tauri?: Record<string, unknown>;
   /** Answers by pathname for GET, by `METHOD pathname` otherwise. A `Reply` sets the status. */
   api: Record<string, unknown>;
   /** The browser's localStorage before the page loads. */
@@ -105,12 +113,14 @@ export function defineShot(file: string, shot: Shot): void {
   test.describe(() => {
     const { viewport, isMobile, hasTouch } = VIEWPORTS[shot.viewport];
     test.use({ viewport, isMobile, hasTouch, deviceScaleFactor: 2 });
+    if (shot.tauri) test.use({ baseURL: `http://localhost:${process.env.SHOTS_CLIENT_PORT}` });
 
     test(name, async ({ page }) => {
       const errors: string[] = [];
       page.on('pageerror', (error) => errors.push(error.message));
       await page.clock.setFixedTime(shot.now);
       const missing = await fake(page, shot);
+      if (shot.tauri) await fakeTauri(page, shot.tauri, missing);
       if (shot.storage) {
         await page.addInitScript((entries) => {
           for (const [key, value] of Object.entries(entries)) localStorage.setItem(key, value);

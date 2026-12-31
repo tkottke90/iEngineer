@@ -66,9 +66,16 @@ function accountLabel(account: AccountStatus | null): { state: TagState; text: s
   }
 }
 
-export function publisherLabel(p: PublisherStatus | null): string {
+/** The publisher idles whenever it has nowhere to send, which is not only when nobody is signed in. */
+export function publisherLabel(
+  p: PublisherStatus | null,
+  account: AccountStatus | null = null,
+): string {
   if (p == null) return 'Checking…';
-  if (p.state === 'idle') return 'Not signed in';
+  if (p.state === 'idle') {
+    const signedOut = !account || ['noServer', 'signedOut', 'signingIn'].includes(account.state);
+    return signedOut ? 'Not signed in' : 'Not sending';
+  }
   if (p.state === 'connected') return 'Publishing';
   if (p.state === 'backoff') return `Retrying (attempt ${p.attempt})`;
   return 'Connecting…';
@@ -83,8 +90,6 @@ export function Live() {
   const [status, setStatus] = useState<ConnectionStatus>('Disconnected');
   const [session, setSession] = useState<SessionInfo | null>(null);
   const [snapshot, setSnapshot] = useState<DebugSnapshot | null>(null);
-  const [updatedAt, setUpdatedAt] = useState<number | null>(null);
-  const [now, setNow] = useState(Date.now());
   const [publisher, setPublisher] = useState<PublisherStatus | null>(null);
   const [client, setClient] = useState<ClientInfo | null>(null);
   const [cameraEnabled, setCameraEnabled] = useState(false);
@@ -106,17 +111,11 @@ export function Live() {
         .catch(console.error);
     readConfig();
     const refreshSnapshot = () =>
-      invoke<DebugSnapshot>('get_debug_snapshot')
-        .then((s) => {
-          setSnapshot(s);
-          setUpdatedAt(Date.now());
-        })
-        .catch(console.error);
+      invoke<DebugSnapshot>('get_debug_snapshot').then(setSnapshot).catch(console.error);
     refreshSnapshot();
     // The snapshot event only fires during a session; poll so Redis status
     // stays fresh while idle.
     const poll = setInterval(refreshSnapshot, 2000);
-    const tick = setInterval(() => setNow(Date.now()), 1000);
 
     const unlisteners: UnlistenFn[] = [];
     let cancelled = false;
@@ -139,9 +138,7 @@ export function Live() {
           if (!cancelled) setReplay(e.payload);
         }),
         await listen<DebugSnapshot>('telemetry:debug-snapshot', (e) => {
-          if (cancelled) return;
-          setSnapshot(e.payload);
-          setUpdatedAt(Date.now());
+          if (!cancelled) setSnapshot(e.payload);
         }),
       );
     })().catch(console.error);
@@ -149,13 +146,12 @@ export function Live() {
     return () => {
       cancelled = true;
       clearInterval(poll);
-      clearInterval(tick);
       unlisteners.forEach((u) => u());
     };
   }, []);
 
-  const ageS = updatedAt == null ? null : Math.max(0, (now - updatedAt) / 1000);
-  const account = accountLabel(useTauriValue<AccountStatus>('account_status', 'account://changed'));
+  const accountStatus = useTauriValue<AccountStatus>('account_status', 'account://changed');
+  const account = accountLabel(accountStatus);
   const publishing = publisher?.state === 'connected';
   const setCamera = (enabled: boolean) => {
     setCameraEnabled(enabled);
@@ -181,7 +177,7 @@ export function Live() {
           </Row>
           <Row label="Telemetry">
             <StatusTag state={publishing ? 'on' : publisher?.state === 'backoff' ? 'alert' : 'off'}>
-              {publisherLabel(publisher)}
+              {publisherLabel(publisher, accountStatus)}
             </StatusTag>
           </Row>
           <Row label="iRacing">
@@ -215,7 +211,7 @@ export function Live() {
               : !client.cameraSupported
                 ? `Camera control is unavailable on ${client.platform}: Windows only.`
                 : cameraEnabled
-                  ? 'The hub can switch your camera (listening on camera:command).'
+                  ? 'The hub can switch your camera.'
                   : 'Off: turn it on to let the hub switch your camera. Anything that can write to the Redis server could otherwise move your view.'}
           </p>
           <Switch
@@ -236,7 +232,8 @@ export function Live() {
         <Plate title="Session">
           {session ? (
             <p data-testid="live-session" class="mb-3">
-              <strong>{session.track_name}</strong> · {session.session_type} · {session.car_name}
+              <strong>{session.track_display_name ?? session.track_name}</strong> ·{' '}
+              {session.session_type} · {session.car_name}
             </p>
           ) : (
             <p class="mb-3 text-text-muted">No active session</p>
@@ -259,9 +256,6 @@ export function Live() {
               Hub lag {snapshot?.redisStreamLagMs == null ? '—' : `${snapshot.redisStreamLagMs} ms`}
             </span>
           </div>
-          <p class="mt-2 text-xs text-text-muted">
-            Updated {ageS == null ? 'never' : `${ageS.toFixed(0)} s ago`}
-          </p>
         </Plate>
       </div>
     </div>
