@@ -1,4 +1,3 @@
-import { expect } from '@playwright/test';
 import { NOW, SCOPE, streamApi, streamChannels } from './fixtures/stream';
 import { defineShot } from './harness';
 

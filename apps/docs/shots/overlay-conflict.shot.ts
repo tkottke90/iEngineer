@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { NOW, OVERLAY_API, EDITOR, CONFLICT_API, CHANNELS, SCOPE } from './fixtures/overlays';
+import { NOW, EDITOR, CONFLICT_API, CHANNELS, SCOPE } from './fixtures/overlays';
 import { defineShot } from './harness';
 
 defineShot(import.meta.url, {
