@@ -90,8 +90,6 @@ export function Live() {
   const [status, setStatus] = useState<ConnectionStatus>('Disconnected');
   const [session, setSession] = useState<SessionInfo | null>(null);
   const [snapshot, setSnapshot] = useState<DebugSnapshot | null>(null);
-  const [updatedAt, setUpdatedAt] = useState<number | null>(null);
-  const [now, setNow] = useState(Date.now());
   const [publisher, setPublisher] = useState<PublisherStatus | null>(null);
   const [client, setClient] = useState<ClientInfo | null>(null);
   const [cameraEnabled, setCameraEnabled] = useState(false);
@@ -113,17 +111,11 @@ export function Live() {
         .catch(console.error);
     readConfig();
     const refreshSnapshot = () =>
-      invoke<DebugSnapshot>('get_debug_snapshot')
-        .then((s) => {
-          setSnapshot(s);
-          setUpdatedAt(Date.now());
-        })
-        .catch(console.error);
+      invoke<DebugSnapshot>('get_debug_snapshot').then(setSnapshot).catch(console.error);
     refreshSnapshot();
     // The snapshot event only fires during a session; poll so Redis status
     // stays fresh while idle.
     const poll = setInterval(refreshSnapshot, 2000);
-    const tick = setInterval(() => setNow(Date.now()), 1000);
 
     const unlisteners: UnlistenFn[] = [];
     let cancelled = false;
@@ -146,9 +138,7 @@ export function Live() {
           if (!cancelled) setReplay(e.payload);
         }),
         await listen<DebugSnapshot>('telemetry:debug-snapshot', (e) => {
-          if (cancelled) return;
-          setSnapshot(e.payload);
-          setUpdatedAt(Date.now());
+          if (!cancelled) setSnapshot(e.payload);
         }),
       );
     })().catch(console.error);
@@ -156,12 +146,10 @@ export function Live() {
     return () => {
       cancelled = true;
       clearInterval(poll);
-      clearInterval(tick);
       unlisteners.forEach((u) => u());
     };
   }, []);
 
-  const ageS = updatedAt == null ? null : Math.max(0, (now - updatedAt) / 1000);
   const accountStatus = useTauriValue<AccountStatus>('account_status', 'account://changed');
   const account = accountLabel(accountStatus);
   const publishing = publisher?.state === 'connected';
@@ -268,9 +256,6 @@ export function Live() {
               Hub lag {snapshot?.redisStreamLagMs == null ? '—' : `${snapshot.redisStreamLagMs} ms`}
             </span>
           </div>
-          <p class="mt-2 text-xs text-text-muted">
-            Updated {ageS == null ? 'never' : `${ageS.toFixed(0)} s ago`}
-          </p>
         </Plate>
       </div>
     </div>
