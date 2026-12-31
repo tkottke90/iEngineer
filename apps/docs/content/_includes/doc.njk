@@ -21,7 +21,7 @@ layout: base.njk
         {% for item in tree.pages %}{{ navLink(item, page.url) }}{% endfor %}
       </ul>
       {% for section in tree.sections %}
-        <details data-section="{{ section.id }}" open>
+        <details data-section="{{ section.id }}">
           <summary class="hover:text-brand-400 cursor-pointer px-3 py-1 opacity-50">
             <span class="pl-2">{{ section.title }}</span>
           </summary>
