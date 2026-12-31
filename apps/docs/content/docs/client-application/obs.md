@@ -13,7 +13,8 @@ or newer is needed.
 
 ## In the app
 
-Open **Settings**, then **Connection**, and find **OBS**.
+[Sign in](/docs/client-application/account/) first. Then open **Settings**, **Connection**, and find
+**OBS**.
 
 {% shot "client-obs", "OBS connected", width=640 %}
 

@@ -4,7 +4,7 @@ order: 2
 ---
 
 Signing in ties this PC to your account and gives the app its connection to the server. There is no
-connection address to enter.
+connection address to enter. You stay signed in after closing the app.
 
 {% shot "client-signed-out", "Signed out", width=640 %}
 

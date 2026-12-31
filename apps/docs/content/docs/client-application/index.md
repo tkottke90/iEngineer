@@ -34,7 +34,11 @@ On the **Status** page, check the **Connection** panel:
 | iRacing   | Connected        | iRacing is running                     |
 | Redis     | Connected        | The server's data service is reachable |
 
-The **Session** panel shows the track, session and car, with your lap, fuel and position on track.
-**Updated** is how long ago those numbers changed. **Hub lag** is the delay in sending them.
+**Telemetry** reads **Not signed in** until you sign in, and **Not sending** when you are signed in
+but there is nowhere to send to.
+
+The **Session** panel shows the track, session and car, with your lap, fuel and how far round the lap
+you are. **Δ best lap** compares with your best lap. **Hub lag** is how far behind your server is in
+processing your data. A dash means it has caught up.
 
 If a line is wrong, see [Troubleshooting](/docs/client-application/troubleshooting/).

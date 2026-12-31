@@ -8,6 +8,12 @@ Use it to try your setup without driving.
 
 You must be signed in, and iRacing must be closed. A replay stops if iRacing starts.
 
+## Get a file
+
+iRacing writes `.ibt` files only while disk telemetry logging is on. Press **Alt+L** in the car to
+turn it on (iRacing's default key). Files go to `iRacing\telemetry` in your Documents folder, where
+**Choose file…** opens.
+
 ## Start one
 
 1. Open **Replay** and select **Choose file…**.
@@ -17,8 +23,10 @@ You must be signed in, and iRacing must be closed. A replay stops if iRacing sta
 2. Check the details and any warning about data the file doesn't hold.
 3. Select **Start replay**, then **Publish**.
 
-**Your server records a replay as a real session.** It appears in your history, separate from the
-original.
+**Your server records a replay as a real session**, separate from the original. You can see it if
+the file is your own driving and your [iRacing account is linked](/docs/user-preferences/iracing-account/).
+With someone else's file, or no linked account, you may not see it at all. A replay doesn't link your
+account for you.
 
 ## While it plays
 
