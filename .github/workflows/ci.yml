@@ -81,6 +81,44 @@ jobs:
           path: apps/frontend/playwright-report/
           retention-days: 7
 
+  # The server's database suites skip without DATABASE_TEST_URL, so `test` never runs them.
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: iengineer_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 10
+      # Without ACL users, unlike the compose file's: these suites connect with no password.
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+    env:
+      DATABASE_TEST_URL: postgresql://postgres:postgres@localhost:5432/iengineer_test
+      REDIS_URL: redis://localhost:6379
+    steps:
+      - uses: actions/checkout@v4
+      - uses: tkottke90/ci-actions/actions/setup-npm@v1
+        with:
+          npm-token: ${{ secrets.NPM_TOKEN }}
+          registry-host: ${{ vars.NPM_DOMAIN }}
+      - name: Build the shared packages
+        run: npm run build:packages
+      - name: Apply the migrations
+        working-directory: apps/server
+        run: DATABASE_URL="$DATABASE_TEST_URL" npx prisma db migrate --db "$DATABASE_TEST_URL" --no-advance-ref --yes
+      # --no-config: the config's `spec` would add the unit tests to the ones named here.
+      - name: Run the integration suites
+        working-directory: apps/server
+        run: npx mocha --no-config --node-option import=tsx --extension ts 'test/integration/**/*.test.ts'
+
   # The documentation's screenshots must match what the app shows (Docs/Specs/docs-screenshots.md). No path filter:
   # a required check that is skipped never reports.
   docs-shots:

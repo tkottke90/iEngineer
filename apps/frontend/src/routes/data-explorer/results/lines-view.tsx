@@ -95,7 +95,8 @@ export function LinesView({
     const i = result.series.findIndex((s) => s.carIdx === carIdx);
     return seriesColour(Math.max(0, i));
   };
-  const yTicks = y.ticks(6);
+  // There is no place 1.5.
+  const yTicks = PLACES.has(field) ? y.ticks(6).filter(Number.isInteger) : y.ticks(6);
   const marked =
     new Set(result.series.flatMap((s) => s.points.map((p) => p.x))).size <= MAX_MARKED_STEPS;
   const path = d3line<{ x: number; y: number | null }>()

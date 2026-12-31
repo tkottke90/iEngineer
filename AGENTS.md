@@ -99,7 +99,7 @@ npm run stack:up      # whole stack in Docker (needs NPM_TOKEN for the private r
 Gates (as in CI):
 
 - `npm run build && npm run typecheck && npm run lint`
-- `npm test`: every workspace's tests; the server's integration suites skip without `DATABASE_TEST_URL`.
+- `npm test`: every workspace's tests; the server's integration suites skip without `DATABASE_TEST_URL` (CI's `integration` job sets it).
 - `cargo test --lib -- --test-threads=1` with Redis.
 
 ## Documentation screenshots

@@ -273,6 +273,12 @@ describe('LinesView layers', () => {
     return { lowest: ys[0]!, highest: ys[ys.length - 1]! };
   };
 
+  it('ticks places in whole numbers only', () => {
+    draw({ field: 'position', yRange: [1, 4] });
+    const ticks = [...host.querySelectorAll('svg text[text-anchor="end"]')];
+    expect(ticks.map((t) => Number(t.textContent))).toEqual([1, 2, 3, 4]);
+  });
+
   it('puts 1st at the top of a position chart, and higher values at the top of others', () => {
     for (const field of ['position', 'class_position']) {
       draw({ field });
