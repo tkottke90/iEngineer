@@ -176,3 +176,9 @@
 .shot-dialog.full .shot-zoom img {
   max-width: none;
 }
+
+/* The typography plugin draws backticks around inline code; the monospace face already marks it. */
+.prose code::before,
+.prose code::after {
+  content: none;
+}

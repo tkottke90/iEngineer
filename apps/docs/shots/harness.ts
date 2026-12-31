@@ -43,11 +43,12 @@ export interface Shot {
   region?: (page: Page) => ReturnType<Page['locator']>;
 }
 
-/** An answer that is not a 200. */
+/** An answer that is not a 200, or not JSON: with a `contentType`, `body` is sent as it is. */
 export class Reply {
   constructor(
     readonly status: number,
-    readonly json: unknown,
+    readonly body: unknown,
+    readonly contentType?: string,
   ) {}
 }
 
@@ -63,8 +64,10 @@ async function fake(page: Page, shot: Shot): Promise<Set<string>> {
       const key = method === 'GET' ? pathname : `${method} ${pathname}`;
       if (key in shot.api) {
         const answer = shot.api[key];
+        if (!(answer instanceof Reply)) return route.fulfill({ json: answer });
+        const { status, body, contentType } = answer;
         return route.fulfill(
-          answer instanceof Reply ? { status: answer.status, json: answer.json } : { json: answer },
+          contentType ? { status, contentType, body: String(body) } : { status, json: body },
         );
       }
       missing.add(`${method} ${pathname}`);

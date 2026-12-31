@@ -48,6 +48,12 @@ A page that tells the reader to find, read or press something on a screen shows 
 
 A shot that no page uses, or an image with no shot, fails `npm test`.
 
+### Shots of what the server draws
+
+A `Reply` with a content type answers HTML or SVG, for an overlay preview or an `/o/` page. Make it with the server's own code (`shots/fixtures/rendered.ts`), never by hand. The example overlay is `shots/fixtures/overlay/`; keep it free of outside fonts and images, or pixels differ between machines.
+
+Template code in a page goes between `{% raw %}` and `{% endraw %}`, or Eleventy runs it.
+
 ### Shots of the desktop client
 
 A shot with `tauri` pictures the client's page instead of the web app, with `viewport: 'client'`, `path: '/'` and `api: {}`. `tauri` answers each command by name (`shots/fixtures/client.ts`, typed with `apps/tauri-client/src/generated/`); a missing one fails the shot and is named. No events arrive, so the picture is what the first reads show. It is the client's page in Chromium, not the Windows app: the tray, installer and OS dialogs cannot be shot, so describe those in words.
