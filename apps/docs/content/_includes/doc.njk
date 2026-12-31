@@ -13,7 +13,7 @@ layout: base.njk
 {% endmacro %}
 
 {# From md up the sidebar and the page scroll on their own (src/styles.css). #}
-<div class="doc-layout flex w-full flex-col gap-8 px-4 md:flex-row">
+<div class="doc-layout flex w-full flex-col gap-8 md:flex-row">
   <aside class="doc-aside py-8 md:w-56 md:shrink-0">
     {% set tree = collections.docs | navTree %}
     <nav aria-label="Documentation pages" class="space-y-4">

@@ -1,25 +1,25 @@
-// Keeps the sidebar sections the reader closed closed on the next page. The section holding the current
-// page always opens, so the reader can see where they are.
+// Sidebar sections start closed, and the ones the reader opened stay open on the next page. The section
+// holding the current page always opens, so the reader can see where they are.
 
-const KEY = 'docs-closed-sections';
+const KEY = 'docs-open-sections';
 
-function readClosed() {
+function readOpened() {
   try {
     return new Set(JSON.parse(localStorage.getItem(KEY) ?? '[]'));
   } catch {
-    return new Set(); // Storage blocked or unreadable: every section stays open.
+    return new Set(); // Storage blocked or unreadable: every section starts closed.
   }
 }
 
-const closed = readClosed();
+const opened = readOpened();
 for (const section of document.querySelectorAll('details[data-section]')) {
   const id = section.dataset.section;
-  section.open = !closed.has(id) || section.querySelector('[aria-current="page"]') !== null;
+  section.open = opened.has(id) || section.querySelector('[aria-current="page"]') !== null;
   section.addEventListener('toggle', () => {
-    if (section.open) closed.delete(id);
-    else closed.add(id);
+    if (section.open) opened.add(id);
+    else opened.delete(id);
     try {
-      localStorage.setItem(KEY, JSON.stringify([...closed]));
+      localStorage.setItem(KEY, JSON.stringify([...opened]));
     } catch {
       // The choice lasts for this page only.
     }
