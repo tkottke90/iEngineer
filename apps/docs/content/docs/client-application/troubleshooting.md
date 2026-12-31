@@ -22,9 +22,20 @@ the address shown. See [Let racing PCs connect](/docs/installation-setup/racing-
 | Problem                         | Check                                                                               |
 | ------------------------------- | ----------------------------------------------------------------------------------- |
 | iRacing shows Disconnected      | iRacing is running and you are in a session                                         |
+| Telemetry says Not sending      | For a version mismatch, see above. Otherwise the server has no Redis address        |
 | Not signed in                   | [Sign in](/docs/client-application/account/)                                        |
 | The server has no Redis address | [Set `redis.clientUrl`](/docs/installation-setup/racing-pc-connection/)             |
 | Camera commands do nothing      | [Camera control](/docs/client-application/camera/) is on, and you aren't in the car |
+
+## The log
+
+The app writes a log each day to this folder. Paste it into File Explorer's address bar:
+
+```
+%LOCALAPPDATA%\com.iracing.engineer\logs
+```
+
+Read it before you share it: it can name your server and account.
 
 ## The Debug tab
 
