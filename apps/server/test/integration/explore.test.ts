@@ -299,13 +299,13 @@ describe('explore (PostgreSQL)', function () {
       ]);
     });
 
-    it(`average pace by driver matches a GROUP BY, slowest first ${TestTypes.EXTERNAL}`, async () => {
+    it(`average pace by driver matches a GROUP BY, fastest first ${TestTypes.EXTERNAL}`, async () => {
       const result = await run(
         q({ source: 'laps', field: 'lap_time', aggregation: 'avg', groupBy: ['driver'] }),
       );
       const { rows } = await pool.query(
         `SELECT driver_id, avg(lap_time)::float8 AS v FROM laps WHERE session_key = $1 AND valid_for_pace
-          GROUP BY driver_id ORDER BY v DESC`,
+          GROUP BY driver_id ORDER BY v ASC`,
         [S1],
       );
 
@@ -313,10 +313,10 @@ describe('explore (PostgreSQL)', function () {
         rows.map((r) => [r.driver_id, r.v]),
       );
       expect(rowsOf(result).map((r) => r.groups[0].label)).to.deep.equal([
-        'Rita',
-        'Bob',
-        'Alice',
         'Sam',
+        'Alice',
+        'Bob',
+        'Rita',
       ]);
     });
 
@@ -600,8 +600,8 @@ describe('explore (PostgreSQL)', function () {
       );
 
       expect(rowsOf(result).map((r) => [r.groups[0].label, r.value])).to.deep.equal([
-        ['GT3', 90],
         ['GTP', 80],
+        ['GT3', 90],
       ]);
     });
 

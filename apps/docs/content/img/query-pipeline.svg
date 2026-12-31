@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 392" width="720" height="392" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+  <title id="t">How a query becomes a result</title>
+  <desc id="d">Five steps. Pick the rows (from): one row for each lap of each car. Filter them (where): your car's 24 laps become 21. Sort them into piles (group): by driver. Summarise each pile (aggregate): the average lap time. Draw the result (show): a table with a row for each driver.</desc>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0L10 5L0 10z" fill="#c8ec70"/>
+    </marker>
+  </defs>
+  <style>
+    .box { fill: #2a2a2a; stroke: #6a6a6a; }
+    .zone { fill: #151515; stroke: #4a4a4a; }
+    .head { fill: #e4e4e4; font-size: 15px; font-weight: 700; }
+    .name { fill: #e4e4e4; font-size: 14px; }
+    .sub { fill: #9a9a9a; font-size: 12px; }
+    .big { fill: #c8ec70; font-size: 30px; font-weight: 700; }
+    .flow { fill: none; stroke: #c8ec70; stroke-width: 1.5; marker-end: url(#a); }
+    .lap { fill: #2a2a2a; stroke: #6a6a6a; }
+    .racing { fill: #35431a; stroke: #c8ec70; }
+    .stop { fill: #3a2420; stroke: #e0573c; }
+    .blue { stroke: #338cec; } .orange { stroke: #ef6b2b; }
+  </style>
+  <rect width="720" height="392" rx="8" fill="#0d0d0d"/>
+  <rect class="box" x="16" y="16" width="128" height="56" rx="6"/>
+  <text class="head" x="80" y="50" text-anchor="middle">from</text>
+  <rect class="zone" x="160" y="16" width="544" height="56" rx="6"/>
+  <text class="name" x="176" y="40">Pick the rows</text>
+  <text class="sub" x="176" y="59">Laps: one row for each lap of each car</text>
+  <text class="sub" x="688" y="40" text-anchor="end">24 laps for each car</text>
+  <path class="flow" d="M80 74V90"/>
+  <rect class="box" x="16" y="92" width="128" height="56" rx="6"/>
+  <text class="head" x="80" y="126" text-anchor="middle">where</text>
+  <rect class="zone" x="160" y="92" width="544" height="56" rx="6"/>
+  <text class="name" x="176" y="116">Filter them</text>
+  <text class="sub" x="176" y="135">Your car, and valid for pace: not lap 1, the in lap or the out lap</text>
+  <text class="sub" x="688" y="116" text-anchor="end">21 laps left</text>
+  <path class="flow" d="M80 150V166"/>
+  <rect class="box" x="16" y="168" width="128" height="56" rx="6"/>
+  <text class="head" x="80" y="202" text-anchor="middle">group</text>
+  <rect class="zone" x="160" y="168" width="544" height="56" rx="6"/>
+  <text class="name" x="176" y="192">Sort into piles (optional)</text>
+  <text class="sub" x="176" y="211">By driver</text>
+  <text class="sub" x="688" y="192" text-anchor="end">Jordan 10 laps · Priya 11 laps</text>
+  <path class="flow" d="M80 226V242"/>
+  <rect class="box" x="16" y="244" width="128" height="56" rx="6"/>
+  <text class="head" x="80" y="278" text-anchor="middle">aggregate</text>
+  <rect class="zone" x="160" y="244" width="544" height="56" rx="6"/>
+  <text class="name" x="176" y="268">Summarise each pile</text>
+  <text class="sub" x="176" y="287">Average of the lap times</text>
+  <text class="sub" x="688" y="268" text-anchor="end">Jordan 2:18.596 · Priya 2:18.862</text>
+  <path class="flow" d="M80 302V318"/>
+  <rect class="box" x="16" y="320" width="128" height="56" rx="6"/>
+  <text class="head" x="80" y="354" text-anchor="middle">show</text>
+  <rect class="zone" x="160" y="320" width="544" height="56" rx="6"/>
+  <text class="name" x="176" y="344">Draw the result</text>
+  <text class="sub" x="176" y="363">Number, table, bars or lines</text>
+  <text class="sub" x="688" y="344" text-anchor="end">A table with a row for each driver</text>
+</svg>

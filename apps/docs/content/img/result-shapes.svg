@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 264" width="720" height="264" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+  <title id="t">One set of laps, three kinds of result</title>
+  <desc id="d">With no group and no axis, 21 laps give one number: 2:18.735. Grouped by driver they give a table: Jordan Hayes 2:18.596 and Priya Natarajan 2:18.862. With a lap axis they give a chart with a line for each driver.</desc>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0L10 5L0 10z" fill="#c8ec70"/>
+    </marker>
+  </defs>
+  <style>
+    .box { fill: #2a2a2a; stroke: #6a6a6a; }
+    .zone { fill: #151515; stroke: #4a4a4a; }
+    .head { fill: #e4e4e4; font-size: 15px; font-weight: 700; }
+    .name { fill: #e4e4e4; font-size: 14px; }
+    .sub { fill: #9a9a9a; font-size: 12px; }
+    .big { fill: #c8ec70; font-size: 30px; font-weight: 700; }
+    .flow { fill: none; stroke: #c8ec70; stroke-width: 1.5; marker-end: url(#a); }
+    .lap { fill: #2a2a2a; stroke: #6a6a6a; }
+    .racing { fill: #35431a; stroke: #c8ec70; }
+    .stop { fill: #3a2420; stroke: #e0573c; }
+    .blue { stroke: #338cec; } .orange { stroke: #ef6b2b; }
+  </style>
+  <rect width="720" height="264" rx="8" fill="#0d0d0d"/>
+  <text class="head" x="360" y="28" text-anchor="middle">The same 21 laps, asked three ways</text>
+  <rect class="zone" x="16" y="48" width="208" height="200" rx="6"/>
+  <text class="name" x="120" y="74" text-anchor="middle">No group, no axis</text>
+  <text class="sub" x="120" y="92" text-anchor="middle">one number</text>
+  <rect class="zone" x="256" y="48" width="208" height="200" rx="6"/>
+  <text class="name" x="360" y="74" text-anchor="middle">Group by driver</text>
+  <text class="sub" x="360" y="92" text-anchor="middle">a table</text>
+  <rect class="zone" x="496" y="48" width="208" height="200" rx="6"/>
+  <text class="name" x="600" y="74" text-anchor="middle">Axis: lap</text>
+  <text class="sub" x="600" y="92" text-anchor="middle">a chart</text>
+  <text class="big" x="120" y="172" text-anchor="middle">2:18.735</text>
+  <text class="sub" x="120" y="196" text-anchor="middle">21 laps</text>
+  <text class="sub" x="272" y="128">Driver</text>
+  <text class="sub" x="448" y="128" text-anchor="end">Average</text>
+  <path d="M272 138H448" stroke="#4a4a4a"/>
+  <text class="name" x="272" y="162">Jordan Hayes</text>
+  <text class="name" x="448" y="162" text-anchor="end">2:18.596</text>
+  <text class="name" x="272" y="188">Priya Natarajan</text>
+  <text class="name" x="448" y="188" text-anchor="end">2:18.862</text>
+  <path d="M516 112V220H688" fill="none" stroke="#4a4a4a"/>
+  <polyline class="blue" fill="none" stroke-width="2" points="522,208 529,196 536,172 543,178 550,186 557,170 564,150 571,164 578,168 585,142"/>
+  <polyline class="orange" fill="none" stroke-width="2" points="606,178 613,152 620,158 627,176 634,160 641,140 648,156 655,166 662,142 669,132 676,154"/>
+  <text class="sub" x="602" y="240" text-anchor="middle">Lap</text>
+</svg>

@@ -265,6 +265,29 @@ describe('LinesView layers', () => {
     host.remove();
   });
 
+  /** Where the y axis's lowest and highest ticks sit, down from the top. */
+  const yEnds = () => {
+    const ys = [...host.querySelectorAll('svg text[text-anchor="end"]')].map((t) =>
+      Number(t.getAttribute('y')),
+    );
+    return { lowest: ys[0]!, highest: ys[ys.length - 1]! };
+  };
+
+  it('ticks places in whole numbers only', () => {
+    draw({ field: 'position', yRange: [1, 4] });
+    const ticks = [...host.querySelectorAll('svg text[text-anchor="end"]')];
+    expect(ticks.map((t) => Number(t.textContent))).toEqual([1, 2, 3, 4]);
+  });
+
+  it('puts 1st at the top of a position chart, and higher values at the top of others', () => {
+    for (const field of ['position', 'class_position']) {
+      draw({ field });
+      expect(yEnds().lowest, field).toBeLessThan(yEnds().highest);
+    }
+    draw({ field: 'lap_time' });
+    expect(yEnds().lowest).toBeGreaterThan(yEnds().highest);
+  });
+
   it("draws each line's reference as a dashed level", () => {
     draw();
     const ref = host.querySelector('[data-testid="reference"]')!;

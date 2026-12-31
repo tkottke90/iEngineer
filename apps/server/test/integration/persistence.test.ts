@@ -35,7 +35,7 @@ import { MAX_SESSION_LAPS } from '@iracing-engineer/types';
 import { FuelSettingsDao } from '../../src/dao/fuel-settings.dao.js';
 import { StopsDao } from '../../src/dao/stops.dao.js';
 import { createSessionsRouter } from '../../src/handlers/sessions.js';
-import { callRouter, passUser } from '../helpers/router-harness.js';
+import { asUser, callRouter } from '../helpers/router-harness.js';
 import type { PersistRecord } from '../../src/types/persist-records.js';
 import { TestTypes } from '../helpers/test-types.js';
 
@@ -263,7 +263,8 @@ describe('PostgreSQL persistence', function () {
       'SELECT session_id, track_name, extract(epoch from started_at) * 1000 AS started_ms FROM sessions WHERE session_key = $1',
       [key],
     );
-    expect(rows[0].session_id).to.equal(77);
+    // A bigint column: the raw driver gives it as text.
+    expect(Number(rows[0].session_id)).to.equal(77);
     expect(rows[0].track_name).to.equal('Okayama');
     expect(Math.round(Number(rows[0].started_ms))).to.equal(t0);
   });
@@ -525,8 +526,13 @@ describe('PostgreSQL persistence', function () {
       contract: contractFromJson<Contract>(contractJson),
       url: DATABASE_URL!,
     }) as unknown as Db;
-    const app = { dao: { raceEvents: RaceEventsDao.createInstance(db) } };
-    const router = createSessionsRouter({ requireUser: passUser }) as unknown as Parameters<
+    // An admin sees every session, so the route's access check needs no bindings here.
+    const app = {
+      dao: { raceEvents: RaceEventsDao.createInstance(db) },
+      config: { getSection: () => ({ adminGroup: 'admins' }) },
+    };
+    const admin = asUser({ id: 1, displayName: 'Admin', groups: ['admins'] });
+    const router = createSessionsRouter({ requireUser: admin }) as unknown as Parameters<
       typeof callRouter
     >[0];
     const get = async (query: Record<string, unknown> = {}) => {
