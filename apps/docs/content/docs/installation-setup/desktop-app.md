@@ -27,7 +27,7 @@ The app then shows **Signed in as** your name, and the **Telemetry** line reads 
 
 ## Race
 
-Start iRacing and join a session. The **Live** tab shows that the app is publishing, and your session
+Start iRacing and join a session. The **Status** page shows that the app is publishing, and your session
 appears in the web app. This also [links your iRacing account](/docs/user-preferences/iracing-account/).
 
 ## If it doesn't connect
