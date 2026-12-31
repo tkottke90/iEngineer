@@ -17,6 +17,12 @@ Under **show**, a number has one view, a table can be **table** or **bars**, and
 
 Point at a chart to read the values.
 
+## Order
+
+Tables and bars list the **best first**: the quickest times, the leading places, the steadiest driver.
+Counts and totals, such as laps or fuel, list the largest first. When a chart has more lines than it
+shows, the best are kept.
+
 ## Layers
 
 With a chart of cars, **layers** adds pit stops, stint starts and driver changes as marks on the

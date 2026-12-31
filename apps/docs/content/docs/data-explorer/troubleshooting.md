@@ -19,13 +19,12 @@ Check, in this order:
 
 ## Numbers that look wrong
 
-| What you see                      | Why                                                         |
-| --------------------------------- | ----------------------------------------------------------- |
-| An average slower than you expect | The query covers **every car**. Filter to yours             |
-| The slowest is ranked first       | Tables rank highest first. Choose **lowest** under **Rows** |
-| Very slow laps in a chart         | **Valid for pace** is set to **any**                        |
-| Gaps in a line                    | No data there, or a pit stop                                |
-| Nothing changed after an edit     | Select **Run**                                              |
+| What you see                      | Why                                             |
+| --------------------------------- | ----------------------------------------------- |
+| An average slower than you expect | The query covers **every car**. Filter to yours |
+| Very slow laps in a chart         | **Valid for pace** is set to **any**            |
+| Gaps in a line                    | No data there, or a pit stop                    |
+| Nothing changed after an edit     | Select **Run**                                  |
 
 ## Errors
 

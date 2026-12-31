@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 264" width="720" height="264" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
   <title id="t">One set of laps, three kinds of result</title>
-  <desc id="d">With no group and no axis, 21 laps give one number: 2:18.735. Grouped by driver they give a table: Priya Natarajan 2:18.862 and Jordan Hayes 2:18.596. With a lap axis they give a chart with a line for each driver.</desc>
+  <desc id="d">With no group and no axis, 21 laps give one number: 2:18.735. Grouped by driver they give a table: Jordan Hayes 2:18.596 and Priya Natarajan 2:18.862. With a lap axis they give a chart with a line for each driver.</desc>
   <defs>
     <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
       <path d="M0 0L10 5L0 10z" fill="#c8ec70"/>
@@ -35,10 +35,10 @@
   <text class="sub" x="272" y="128">Driver</text>
   <text class="sub" x="448" y="128" text-anchor="end">Average</text>
   <path d="M272 138H448" stroke="#4a4a4a"/>
-  <text class="name" x="272" y="162">Priya Natarajan</text>
-  <text class="name" x="448" y="162" text-anchor="end">2:18.862</text>
-  <text class="name" x="272" y="188">Jordan Hayes</text>
-  <text class="name" x="448" y="188" text-anchor="end">2:18.596</text>
+  <text class="name" x="272" y="162">Jordan Hayes</text>
+  <text class="name" x="448" y="162" text-anchor="end">2:18.596</text>
+  <text class="name" x="272" y="188">Priya Natarajan</text>
+  <text class="name" x="448" y="188" text-anchor="end">2:18.862</text>
   <path d="M516 112V220H688" fill="none" stroke="#4a4a4a"/>
   <polyline class="blue" fill="none" stroke-width="2" points="522,208 529,196 536,172 543,178 550,186 557,170 564,150 571,164 578,168 585,142"/>
   <polyline class="orange" fill="none" stroke-width="2" points="606,178 613,152 620,158 627,176 634,160 641,140 648,156 655,166 662,142 669,132 676,154"/>

@@ -66,6 +66,25 @@ export function shapeOf(
   return dimensions.length > 0 ? 'rows' : 'value';
 }
 
+const LOWER_IS_BETTER = new Set([
+  'lap_time',
+  'duration_s',
+  'position',
+  'class_position',
+  'gap_to_leader',
+]);
+
+/**
+ * How groups rank when the query names no order: best first (Docs/Specs/data-explorer-best-first.md). It also decides
+ * which lines and rows the cap keeps. A count or a total is more the higher it is, whatever it counts.
+ */
+export function bestFirst({ field, aggregation }: ExploreQuery): 'ASC' | 'DESC' {
+  if (aggregation === 'count' || aggregation === 'sum') return 'DESC';
+  // A spread is better small only for lap times, where it is consistency.
+  if (aggregation === 'stddev') return field === 'lap_time' ? 'ASC' : 'DESC';
+  return LOWER_IS_BETTER.has(field) ? 'ASC' : 'DESC';
+}
+
 /**
  * Compiles a validated explorer query into one parameterized SELECT (Docs/Specs/data-explorer-view.md §2). Every
  * identifier comes from the whitelist; every value is a bound parameter. The WHERE is the metrics' own (`whereFor`) over
@@ -83,7 +102,7 @@ export function buildExploreQuery(
   const parts = isSampleSource(query.source);
   const inner = innerSelect(query, scope, dims, parts, params, limits.maxPoints);
   const groups = dims.map((_, i) => `g${i}`);
-  const dir = query.topK?.order === 'asc' ? 'ASC' : 'DESC';
+  const dir = query.topK ? (query.topK.order === 'asc' ? 'ASC' : 'DESC') : bestFirst(query);
   const pp = query.aggregation === 'percentile' ? params.param(query.p) : null;
   const agg = (c: (col: string) => string = (x) => x) => aggregation(query, parts, pp, c);
   const samples = (c: (col: string) => string = (x) => x) =>

@@ -29,8 +29,8 @@ Select **+ group**, tick **driver**, and **Run**. The one number becomes a row f
 
 {% shot "explore-by-driver", "The same 21 laps, by driver" %}
 
-Jordan's 10 laps and Priya's 11 are the 21 from before. The table ranks **highest first**, so with lap
-times the **slowest driver is on top**.
+Jordan's 10 laps and Priya's 11 are the 21 from before. The table ranks **best first**, so the quicker
+driver is on top.
 
 ## 4. See it over the race
 

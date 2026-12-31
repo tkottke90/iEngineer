@@ -1,6 +1,6 @@
 # Design: Data Explorer ranks best first, and positions read the right way up
 
-**Status:** Proposed. **Size:** small change, in the Data Explorer docs pull request.
+**Status:** Implemented. **Size:** small change, in the Data Explorer docs pull request.
 
 ## Why
 

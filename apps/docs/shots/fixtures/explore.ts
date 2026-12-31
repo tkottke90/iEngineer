@@ -11,6 +11,7 @@ import type {
   ExploreResult,
 } from '@iracing-engineer/types';
 import type { MetricDefinition } from '../../../server/src/types/metrics.js';
+import { bestFirst } from '../../../server/src/utils/explore-query.utils.js';
 import { BUILTINS } from '../../../server/src/entities/metrics/builtins.js';
 import { catalogue } from '../../../server/src/utils/explore-whitelist.utils.js';
 import { APP_SHELL } from './app';
@@ -236,7 +237,7 @@ export function run(query: ExploreQuery): ExploreResult {
   }
 
   if (query.groupBy.length) {
-    const order = query.topK?.order ?? 'desc';
+    const order = query.topK?.order ?? (bestFirst(query) === 'ASC' ? 'asc' : 'desc');
     let out = [...groups.entries()]
       .map(([key, ls]) => ({
         groups: JSON.parse(key),

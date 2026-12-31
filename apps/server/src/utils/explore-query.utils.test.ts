@@ -77,14 +77,14 @@ describe('buildExploreQuery', () => {
   });
 
   describe('rows shape', () => {
-    it(`should group by driver and rank by value descending with the group total ${TestTypes.UNIT}`, () => {
+    it(`should group by driver and rank lap times lowest first with the group total ${TestTypes.UNIT}`, () => {
       const b = build({ groupBy: ['driver'] });
       expect(b.shape).to.equal('rows');
       expect(b.dimensions).to.deep.equal(['driver']);
       expect(b.text).to.equal(
         'SELECT g0, avg(v) AS value, count(v) AS samples, count(*) OVER () AS total FROM (' +
           'SELECT t.driver_id AS g0, t.lap_time AS v, t.completed_at AS o FROM laps t WHERE t.session_key = ANY($1::text[]) ' +
-          'AND (t.lap_time) IS NOT NULL) w GROUP BY g0 ORDER BY value DESC NULLS LAST, g0 LIMIT 200',
+          'AND (t.lap_time) IS NOT NULL) w GROUP BY g0 ORDER BY value ASC NULLS LAST, g0 LIMIT 200',
       );
     });
 
@@ -122,7 +122,7 @@ describe('buildExploreQuery', () => {
       const b = build({ sessions: ['k1', 'k2'], groupBy: ['driver'] }, two);
       expect(b.dimensions).to.deep.equal(['driver', 'session']);
       expect(b.text).to.include('SELECT t.driver_id AS g0, t.session_key AS g1');
-      expect(b.text).to.include('GROUP BY g0, g1 ORDER BY value DESC NULLS LAST, g0, g1');
+      expect(b.text).to.include('GROUP BY g0, g1 ORDER BY value ASC NULLS LAST, g0, g1');
     });
 
     it(`should not add the session twice when it is already a group ${TestTypes.UNIT}`, () => {
@@ -141,6 +141,42 @@ describe('buildExploreQuery', () => {
       const b = build({ groupBy: ['car'] });
       expect(b.text).to.include('count(*) OVER () AS total');
       expect(b.limit).to.equal(200);
+    });
+  });
+
+  describe('ranking with no topK', () => {
+    const ranked = (q: Partial<ExploreQuery>) =>
+      /ORDER BY value (ASC|DESC)/.exec(build({ groupBy: ['car'], ...q }).text)![1];
+
+    it(`should put the lowest first where lower is better ${TestTypes.UNIT}`, () => {
+      for (const aggregation of ['avg', 'min', 'max', 'stddev', 'first', 'last'] as const) {
+        expect(ranked({ aggregation }), aggregation).to.equal('ASC');
+      }
+      expect(ranked({ source: 'pit_stops', field: 'duration_s' })).to.equal('ASC');
+      for (const field of ['position', 'class_position', 'gap_to_leader']) {
+        expect(ranked({ source: 'car_samples', field }), field).to.equal('ASC');
+      }
+    });
+
+    it(`should put the highest first for counts, totals and everything else ${TestTypes.UNIT}`, () => {
+      expect(ranked({ aggregation: 'count' })).to.equal('DESC');
+      expect(ranked({ aggregation: 'sum' })).to.equal('DESC');
+      expect(ranked({ field: 'fuel_used' })).to.equal('DESC');
+      expect(ranked({ source: 'stints', field: 'duration' })).to.equal('DESC');
+      expect(ranked({ source: 'car_samples', field: 'gap_ahead' })).to.equal('DESC');
+      expect(ranked({ source: 'pit_stops', field: 'duration_s', aggregation: 'stddev' })).to.equal(
+        'DESC',
+      );
+    });
+
+    it(`should keep the best lines when the cap cuts some ${TestTypes.UNIT}`, () => {
+      expect(build({ axis: 'lap', groupBy: ['car'] }).text).to.include(
+        'ORDER BY total ASC NULLS LAST, g0 LIMIT 10',
+      );
+    });
+
+    it(`should do as asked when there is a topK ${TestTypes.UNIT}`, () => {
+      expect(ranked({ topK: { k: 5, order: 'desc' } })).to.equal('DESC');
     });
   });
 
@@ -163,11 +199,11 @@ describe('buildExploreQuery', () => {
       expect(b.limit).to.equal(10);
       expect(b.text).to.include(
         'top AS (SELECT g0, avg(v) AS total, count(*) OVER () AS groups FROM base GROUP BY g0 ' +
-          'ORDER BY total DESC NULLS LAST, g0 LIMIT 10)',
+          'ORDER BY total ASC NULLS LAST, g0 LIMIT 10)',
       );
       expect(b.text).to.include(
         'SELECT r.*, tp.total, tp.groups FROM ranked r JOIN top tp ON r.g0 IS NOT DISTINCT FROM tp.g0 ' +
-          'WHERE r.rn <= 1000 ORDER BY tp.total DESC NULLS LAST, r.g0, r.x',
+          'WHERE r.rn <= 1000 ORDER BY tp.total ASC NULLS LAST, r.g0, r.x',
       );
     });
 

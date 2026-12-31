@@ -73,7 +73,7 @@ Each session reads only the cars its picks named. A relative pick that matched n
 | Query             | Shape    | Body                                                                                                                                             |
 | ----------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
 | no axis, no group | `value`  | `{ value, samples }`                                                                                                                             |
-| a group, no axis  | `rows`   | `{ rows: [{ groups, value, samples }] }`, ranked by value (`topK.order`, else descending), nulls last                                            |
+| a group, no axis  | `rows`   | `{ rows: [{ groups, value, samples }] }`, ranked by value (`topK.order`, else best first), nulls last                                            |
 | an axis           | `series` | `{ series: [{ groups, points: [{ x, y, flags? }], carIdx?, pick?, reference? }], markers? }`, lines ranked by their overall value, points by `x` |
 
 Every result also carries:
@@ -96,6 +96,8 @@ A series line also carries `carIdx` when it is one car's (a car group, or the on
 - **class:** the class name, `No class` for a null id;
 - **stint:** `Stint <n>`;
 - **session:** `<track> · <day> <month> · <session type>` (the type is left out when unknown), plus the sub-session id when two sessions in the result share that label.
+
+**Best first.** With no `topK`, rows and lines are ranked, and cut, lowest first for `avg`, `min`, `max`, `percentile`, `first` and `last` of `lap_time`, `duration_s`, `position`, `class_position` and `gap_to_leader`, and for `stddev` of `lap_time`; highest first for everything else, `count` and `sum` included. This replaced "descending" without a major version (`Docs/Specs/data-explorer-best-first.md`): the only consumer is the web app, shipped in the same image as the server.
 
 **No data is `null`, never 0:** a value, a row's value and a point's `y`. A series is sparse: an axis step with no rows has no point.
 

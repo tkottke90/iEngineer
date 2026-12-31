@@ -29,9 +29,9 @@ These use **every car** unless you add a car filter. Fuel is only ever yours.
 | Who around us is slowing?         | Who's fading         | Rolling pace for you, ahead, behind, leader |
 | Is one driver slower?             | Driver pace          | Laps by driver with each average            |
 
-{% shot "explore-position-battle", "Position battle: first place is at the bottom" %}
+{% shot "explore-position-battle", "Position battle: first place is at the top" %}
 
-On a position chart **1st is at the bottom**, so a line going down is a car gaining places.
+On a position chart **1st is at the top**, so a line going up is a car gaining places.
 
 {% shot "explore-gap", "Gap to the car ahead" %}
 

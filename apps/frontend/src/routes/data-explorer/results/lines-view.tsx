@@ -43,6 +43,9 @@ export interface LinesViewProps {
   yRange?: YRange | null;
 }
 
+/** Places count down from 1st, so their axis is turned over: gaining a place reads as going up. */
+const PLACES = new Set(['position', 'class_position']);
+
 /** A line's name: the relative picks that chose it, then its groups ("Car ahead · #23 Apex"). */
 export function lineLabel(s: ExploreSeries, field: string): string {
   const label = groupLabel(s.groups, humanize(field));
@@ -75,7 +78,7 @@ export function LinesView({
     .range([M.l, W - M.r]);
   const y = scaleLinear()
     .domain(yd)
-    .range([H - M.b, M.t]);
+    .range(PLACES.has(field) ? [M.t, H - M.b] : [H - M.b, M.t]);
   // Laps and stints are whole numbers: a fractional tick would repeat a label. The lap distance is in tenths.
   const xTicks = axis === 'lapDistance' ? x.ticks(10) : x.ticks(10).filter(Number.isInteger);
   // A hidden flagged lap is missing data, as any other.
