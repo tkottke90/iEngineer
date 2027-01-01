@@ -59,8 +59,8 @@ export class AlertRunner {
     this.#now = deps.now ?? Date.now;
   }
 
+  /** The first check waits an interval, so a restarted server has heard from the cars before it judges them. */
   start(): void {
-    void this.tick();
     this.#timer = setInterval(() => void this.tick(), this.deps.intervalMs ?? 15_000);
     this.#timer.unref?.();
   }
@@ -129,6 +129,9 @@ export class AlertRunner {
     };
     const actions = dueAlerts({
       slots: times.slots,
+      planned: new Map(
+        bundle.positions.filter((p) => p.role === 'driver').map((p) => [p.slotNo, p.userId]),
+      ),
       source: times.source,
       rows,
       leadMinOf: (userId) => leads.get(userId) ?? 10,

@@ -10,7 +10,11 @@ const MINUTE_MS = 60_000;
 
 /** The slot times of the last forecast made while the car ran normally (`schedules.alert_times`). */
 export interface HeldTimes {
+  /** The Race session they are of: another link or race starts with none. */
+  key: string;
   at: string;
+  /** When a timed repair said the car would be back. Kept, as the game stops saying once the car goes quiet. */
+  backAt?: string;
   slots: { slotNo: number; start: string; end: string }[];
 }
 
@@ -60,6 +64,7 @@ export class AlertTimes {
     if (running) {
       const slots = slotsOf(forecast);
       await this.deps.save(id, {
+        key: linked.key,
         at: new Date(now).toISOString(),
         slots: slots.map((s) => ({
           slotNo: s.slotNo,
@@ -78,7 +83,8 @@ export class AlertTimes {
     }
 
     const inPits = car?.onPitRoad ?? false;
-    const held = schedule.alertTimes as HeldTimes | null;
+    const saved = schedule.alertTimes as HeldTimes | null;
+    const held = saved?.key === linked.key ? saved : null;
     // A car that has not yet run leaves nothing to hold: the plan's times, not a forecast sliding with the clock.
     if (!held) {
       const slots = planned(forecast, schedule.stintMin);
@@ -87,7 +93,13 @@ export class AlertTimes {
     const heldAt = Date.parse(held.at);
     // A repair the game has timed delays everything after it by all the time lost since the car last ran.
     const repairS = pit?.heldRepair?.leftS ?? pit?.service.repairLeft ?? 0;
-    const lost = repairS > 0 ? now + repairS * 1000 - heldAt : 0;
+    const known = held.backAt ? Date.parse(held.backAt) : 0;
+    const backAt = repairS > 0 ? Math.max(known, now + repairS * 1000) : known;
+    // Written only when it moves by more than a check's jitter.
+    if (backAt - known > 10_000) {
+      await this.deps.save(id, { ...held, backAt: new Date(backAt).toISOString() });
+    }
+    const lost = backAt > 0 ? backAt - heldAt : 0;
     const times = new Map(held.slots.map((s) => [s.slotNo, s]));
     const later = (ms: number) => (ms > heldAt ? ms + lost : ms);
     const slots = slotsOf(forecast).map((slot) => {
@@ -102,7 +114,7 @@ export class AlertTimes {
       lapMs,
       stopInLaps: null,
       inPits,
-      staleSince: car === undefined ? new Date(heldAt) : null,
+      staleSince: fresh ? null : new Date(heldAt),
     };
   }
 }

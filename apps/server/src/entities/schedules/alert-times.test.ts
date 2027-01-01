@@ -62,6 +62,7 @@ describe('AlertTimes', () => {
     }).timesFor({ id: 9, ownerId: 1, stintMin: 60, alertTimes }, now);
 
   const held = {
+    key: 'k',
     at: iso(T0 + 20 * MIN),
     slots: [{ slotNo: 2, start: iso(T0 + 65 * MIN), end: iso(T0 + 125 * MIN) }],
   };
@@ -103,6 +104,18 @@ describe('AlertTimes', () => {
     // Last good at +20, back at +35: fifteen minutes lost.
     expect(times).to.include({ source: 'held', inPits: true, staleSince: null });
     expect(samOf(times)).to.equal(T0 + 80 * MIN);
+  });
+
+  it(`should keep a repair's delay once the game stops reporting it ${TestTypes.UNIT}`, async () => {
+    car.onPitRoad = true;
+
+    const times = await timesAt(T0 + 40 * MIN, { ...held, backAt: iso(T0 + 35 * MIN) });
+
+    expect(samOf(times)).to.equal(T0 + 80 * MIN);
+  });
+
+  it(`should ignore times held from another race ${TestTypes.UNIT}`, async () => {
+    expect((await timesAt(T0 + 40 * MIN, { ...held, key: 'other' })).source).to.equal('plan');
   });
 
   it(`should use the planned times when the car never ran ${TestTypes.UNIT}`, async () => {

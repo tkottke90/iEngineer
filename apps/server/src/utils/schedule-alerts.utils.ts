@@ -16,8 +16,10 @@ export interface AlertSlot {
 export type AlertSource = 'live' | 'held' | 'plan';
 
 export interface AlertInput {
-  /** In slot order. */
+  /** In slot order, dropped ones left out. */
   slots: readonly AlertSlot[];
+  /** Who the plan has driving each slot, whatever has happened on track. */
+  planned: ReadonlyMap<number, number>;
   source: AlertSource;
   /** The schedule's alerts, oldest first. */
   rows: readonly ScheduleAlertRow[];
@@ -62,10 +64,15 @@ interface Turn {
   slots: number[];
   start: number;
   fromUserId: number | null;
+  /**
+   * The previous driver stayed in through a stop into a slot planned for this one: a drive-through, or a change of
+   * mind. Nothing says which, so no time is announced; the handover still follows the car's next stop.
+   */
+  deferred: boolean;
 }
 
 /** The turns still to start: runs of one driver over the running and ahead slots, those not yet under way. */
-function upcomingTurns(slots: readonly AlertSlot[]): Turn[] {
+function upcomingTurns(slots: readonly AlertSlot[], planned: ReadonlyMap<number, number>): Turn[] {
   const turns: Turn[] = [];
   let current: Turn | null = null;
   let previous: number | null = null;
@@ -85,8 +92,23 @@ function upcomingTurns(slots: readonly AlertSlot[]): Turn[] {
         start: slot.start,
         // A turn already under way has no handover to announce.
         fromUserId: previous === slot.driverId ? null : previous,
+        deferred: false,
       };
       if (slot.state === 'ahead') turns.push(current);
+    }
+    const due = planned.get(slot.slotNo);
+    if (slot.state === 'running' && previous === slot.driverId && due !== undefined) {
+      if (due !== slot.driverId && slot.driverId !== null) {
+        // Their later slots join this turn.
+        current = {
+          userId: due,
+          slots: [slot.slotNo],
+          start: slot.end,
+          fromUserId: slot.driverId,
+          deferred: true,
+        };
+        turns.push(current);
+      }
     }
     previous = slot.driverId;
   }
@@ -99,15 +121,16 @@ export function dueAlerts(input: AlertInput): AlertAction[] {
   const { slots, rows, now, source } = input;
   const actions: AlertAction[] = [];
   const current = rows.filter((r) => r.replacedAt === null);
-  const turns = upcomingTurns(slots);
+  const turns = upcomingTurns(slots, input.planned);
   const running = slots.find((s) => s.state === 'running') ?? null;
+  // The last slot the car has reached: a stop closes a stint before the next one opens, leaving none running.
+  const reached = slots.filter((s) => s.state !== 'ahead').at(-1) ?? null;
 
-  // A member who no longer drives any of an alert's slots has lost the turn.
+  // A member the plan no longer has on any of an alert's slots has lost the turn. Only the plan decides: stops and
+  // lap pace move what the forecast says of a slot without anyone changing their mind.
   for (const row of current) {
     if (row.sentAt === null) continue;
-    const stillTheirs = slots.some(
-      (s) => row.slots.includes(s.slotNo) && s.driverId === row.userId,
-    );
+    const stillTheirs = row.slots.some((n) => input.planned.get(n) === row.userId);
     if (!stillTheirs) actions.push({ type: 'cancel', row });
   }
 
@@ -135,7 +158,9 @@ export function dueAlerts(input: AlertInput): AlertAction[] {
       }
     };
 
-    if (!alert) {
+    if (turn.deferred) {
+      // Nothing to announce or correct until it is clear when they get in.
+    } else if (!alert) {
       if (leadDue && !started) send('turn', false);
     } else if (alert.sentAt === null) {
       retry(alert);
@@ -153,29 +178,38 @@ export function dueAlerts(input: AlertInput): AlertAction[] {
     }
 
     // Handover (N4): the next turn only, with someone to take over from, and nobody having answered.
-    if (index !== 0 || turn.fromUserId === null || started) continue;
+    if (index !== 0 || turn.fromUserId === null || (started && !turn.deferred)) continue;
     if (mine.some((r) => r.ackedAt !== null)) continue;
     const handover = mine.find((r) => r.kind === 'handover');
     if (handover) {
       retry(handover);
       continue;
     }
-    const lastSlotRunning = running !== null && running.slotNo === turn.slots[0]! - 1;
+    const before = turn.deferred ? turn.slots[0]! : turn.slots[0]! - 1;
+    const lastSlotRunning = running !== null && running.slotNo === before;
 
     const early = mine.find((r) => r.kind === 'early_pit');
     if (early) retry(early);
-    else if (input.inPits && lastSlotRunning) send('early_pit', false);
+    else if (input.inPits && reached?.slotNo === before) send('early_pit', false);
 
+    if (turn.deferred) {
+      if (source === 'live' && input.stopInLaps !== null && input.stopInLaps <= HANDOVER_LAPS) {
+        send('handover', true);
+      }
+      continue;
+    }
     const byTime = input.lapMs !== null && now >= turn.start - HANDOVER_LAPS * input.lapMs;
     if (source !== 'live') {
       if (byTime) send('handover', false);
     } else if (lastSlotRunning) {
-      // The fuel-based stop when it falls in this slot or just after it; else the slot's end.
+      // The fuel-based stop when it falls near this slot's end; an earlier one is no handover. Else the slot's end.
       const stopAt =
         input.stopInLaps !== null && input.lapMs !== null
           ? now + input.stopInLaps * input.lapMs
           : null;
-      const inReach = stopAt !== null && stopAt <= running.end + (running.end - running.start) / 2;
+      const length = running.end - running.start;
+      const inReach =
+        stopAt !== null && stopAt >= running.end - length / 4 && stopAt <= running.end + length / 2;
       if (inReach ? input.stopInLaps! <= HANDOVER_LAPS : byTime) send('handover', true);
     }
   }

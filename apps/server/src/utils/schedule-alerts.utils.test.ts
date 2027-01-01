@@ -40,9 +40,18 @@ const row = (over: Partial<ScheduleAlertRow> = {}): ScheduleAlertRow =>
     ...over,
   }) as ScheduleAlertRow;
 
+const plan = (
+  entries: [number, number][] = [
+    [1, ALEX],
+    [2, SAM],
+    [3, SAM],
+  ],
+) => new Map(entries);
+
 const due = (over: Partial<AlertInput> = {}) =>
   dueAlerts({
     slots: slots(),
+    planned: plan(),
     source: 'live',
     rows: [],
     leadMinOf: () => 10,
@@ -127,7 +136,16 @@ describe('dueAlerts', () => {
   it(`should tell a member who lost the turn, and alert the new driver ${TestTypes.UNIT}`, () => {
     const swapped = slots().map((s) => (s.driverId === SAM ? { ...s, driverId: 3 } : s));
 
-    const actions = due({ rows: [row()], slots: swapped, now: T0 + 52 * MIN });
+    const actions = due({
+      rows: [row()],
+      slots: swapped,
+      planned: plan([
+        [1, ALEX],
+        [2, 3],
+        [3, 3],
+      ]),
+      now: T0 + 52 * MIN,
+    });
 
     expect(brief(actions)).to.deep.equal(['cancel', 'send turn']);
   });
@@ -149,7 +167,7 @@ describe('dueAlerts', () => {
   });
 
   it(`should follow the fuel-based stop when it falls in the slot ${TestTypes.UNIT}`, () => {
-    const early = due({ rows: [row()], stopInLaps: 2, now: T0 + 40 * MIN });
+    const early = due({ rows: [row()], stopInLaps: 2, now: T0 + 43 * MIN });
     const later = due({ rows: [row()], stopInLaps: 5, now: T0 + 57 * MIN });
 
     expect(brief(early)).to.deep.equal(['send handover']);
@@ -174,6 +192,49 @@ describe('dueAlerts', () => {
     const actions = due({ rows: [row()], source: 'plan', now: T0 + 57 * MIN });
 
     expect(actions[0]).to.include({ kind: 'handover', box: false });
+  });
+
+  /** Alex took a drive-through: the stint after it is numbered slot 2, which the plan gave Sam. */
+  const droveThrough: AlertSlot[] = [
+    { slotNo: 1, state: 'done', driverId: ALEX, start: T0, end: T0 + 55 * MIN },
+    { slotNo: 2, state: 'running', driverId: ALEX, start: T0 + 55 * MIN, end: T0 + 115 * MIN },
+    { slotNo: 3, state: 'ahead', driverId: SAM, start: T0 + 115 * MIN, end: T0 + 175 * MIN },
+  ];
+
+  it(`should keep the incoming driver's alert through a drive-through ${TestTypes.UNIT}`, () => {
+    expect(due({ rows: [row()], slots: droveThrough, now: T0 + 57 * MIN })).to.deep.equal([]);
+  });
+
+  it(`should still call them in for the next stop after a drive-through ${TestTypes.UNIT}`, () => {
+    const actions = due({ rows: [row()], slots: droveThrough, stopInLaps: 2, now: T0 + 60 * MIN });
+
+    expect(brief(actions)).to.deep.equal(['send handover']);
+  });
+
+  it(`should warn of a stop that has closed the outgoing stint ${TestTypes.UNIT}`, () => {
+    const stopped: AlertSlot[] = slots().map((s) => ({
+      ...s,
+      state: s.slotNo === 1 ? 'done' : s.state,
+    }));
+    const actions = due({
+      rows: [row()],
+      slots: stopped,
+      inPits: true,
+      source: 'held',
+      now: T0 + 40 * MIN,
+    });
+
+    expect(brief(actions)).to.deep.equal(['send early_pit']);
+  });
+
+  it(`should not call a fuel stop in mid-stint a handover ${TestTypes.UNIT}`, () => {
+    expect(due({ rows: [row()], stopInLaps: 2, now: T0 + 25 * MIN })).to.deep.equal([]);
+  });
+
+  it(`should keep an alert whose slot drops off the forecast ${TestTypes.UNIT}`, () => {
+    expect(due({ rows: [row()], slots: slots().slice(0, 1), now: T0 + 52 * MIN })).to.deep.equal(
+      [],
+    );
   });
 
   it(`should give the race's first turn no handover ${TestTypes.UNIT}`, () => {

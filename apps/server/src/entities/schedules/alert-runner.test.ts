@@ -103,6 +103,10 @@ describe('AlertRunner', () => {
         detail: async () =>
           ({
             row,
+            positions: [
+              { slotNo: 1, role: 'driver', userId: ALEX },
+              { slotNo: 2, role: 'driver', userId: SAM },
+            ],
             members: [
               { userId: ALEX, alertLeadMin: 10 },
               { userId: SAM, alertLeadMin: 10 },

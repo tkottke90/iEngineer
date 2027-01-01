@@ -91,6 +91,14 @@ A schedule is checked while its status is **Final** or **Live**, it has a channe
 - On held or planned times it is sent about 2 laps before that time, worded with the time, never "box".
 - None for the first turn of the race, or once the incoming driver is recorded in the car.
 
+**Found in review** (these narrow the rules above):
+
+- A fuel stop counts as the handover only when it falls in the last quarter of the outgoing slot or up to half a slot after it. An earlier one is not a handover.
+- If the previous driver stays in through a stop into a slot planned for someone else (a drive-through, or a change of mind), that driver's alert is left as it is, no new time is announced, and the handover goes out at the car's next fuel stop.
+- Only a change to the plan's positions takes a turn away from a member. Stops and lap pace never do.
+- A timed repair's expected return is remembered, so it still counts after the car goes quiet. Held times belong to one Race session.
+- After a restart, the first check waits 15 s so the server has heard from the cars.
+
 ## 4. Messages
 
 ```
