@@ -33,12 +33,9 @@ A stop longer than this counts as a repair. The default is 3 minutes.
 
 ## Repair alerts
 
-The switch is meant to send a Discord message when a repair is detected, asking the team to confirm
-it, and another when it ends.
-
-{% future %}
-No repair alerts are sent yet. The switch is saved but does nothing.
-{% endfuture %}
+When the schedule is [off plan](/docs/scheduler/off-plan/) because of a repair, the channel is asked
+whether it is one, and told when the car is back. Turn this off here. See
+[Turn alerts](/docs/scheduler/turn-alerts/).
 
 ## Alert channel
 

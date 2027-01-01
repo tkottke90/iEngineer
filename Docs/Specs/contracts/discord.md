@@ -74,3 +74,7 @@ A turn alert's button has `custom_id` `schedule:<alert id>`. It acts only when c
 ## Plan updates
 
 Design: `Docs/Specs/discord-plan-alerts.md`. One message to a Final or Live schedule's channel, "Plan update · <name>": whether it went off plan, then one line per affected member (assignment changes, moved times, fair share). It has no buttons. `allowed_mentions.users` lists only the linked members named. Text is cut at 2,000 characters with a count of the members left out. At most one every 10 minutes, after 2 minutes without an edit; going off plan is sent at once.
+
+## Repair alerts
+
+Design: `Docs/Specs/discord-repair-alerts.md`. Messages to a Live schedule's channel with no mentions: the question, and "Repair finished". The question's buttons have `custom_id` `repair:<schedule id>:<stop entry, ms>:y|n`. A click acts only through the schedule owner's bot and from a Discord account a member has connected; the first answer is written as the stop's `repair` correction (`true` or `false`) and the buttons are removed. Anyone else, and a later click, are answered privately.

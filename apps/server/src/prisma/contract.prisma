@@ -626,6 +626,8 @@ model Schedules {
   alertTimes       Json(storage: jsonb)?  @map("alert_times")
   // What the team was last told about the plan (Docs/Specs/discord-plan-alerts.md §4).
   announced        Json(storage: jsonb)?
+  // The repair questions asked (Docs/Specs/discord-repair-alerts.md §4).
+  repairAsks       Json(storage: jsonb)?  @map("repair_asks")
   createdAt        DateTime(precision: 6) @default(now()) @map("created_at")
   updatedAt        DateTime(precision: 6) @default(now()) @map("updated_at")
   owner            Users                  @relation(fields: [ownerId], references: [id], onDelete: Cascade, map: "schedules_owner_id_fkey")

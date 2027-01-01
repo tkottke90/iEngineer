@@ -6,6 +6,8 @@ import { DiscordBots } from './entities/discord/bots.js';
 import { DiscordFeatures } from './entities/discord/features.js';
 import { registerSessionJoined } from './entities/discord/features/session-joined.js';
 import { TestMessage } from './entities/discord/features/test-message.js';
+import { registerRepairButtons } from './entities/discord/features/repair-alerts.js';
+import { RepairAlerter } from './entities/schedules/repair-alerter.js';
 import { registerAlertButton } from './entities/discord/features/schedule-alerts.js';
 import { AlertRunner } from './entities/schedules/alert-runner.js';
 import { AlertTimes } from './entities/schedules/alert-times.js';
@@ -72,8 +74,29 @@ export function setupDiscord(app: Application) {
     acknowledged: changed,
   });
   const planUpdates = new PlanUpdater({ schedules: app.dao.schedules, bots });
+  const repairs = new RepairAlerter({
+    schedules: app.dao.schedules,
+    bots,
+    actuals: app.scheduleActuals,
+  });
+  registerRepairButtons({
+    features,
+    users: app.dao.users,
+    scheduleOf: async (id) => {
+      const bundle = await app.dao.schedules.detail(id);
+      return (
+        bundle && {
+          ownerId: bundle.row.ownerId,
+          name: bundle.row.name,
+          memberIds: bundle.members.map((m) => m.userId),
+        }
+      );
+    },
+    actuals: app.scheduleActuals,
+  });
   const alerts = new AlertRunner({
     planUpdates,
+    repairs,
     schedules: app.dao.schedules,
     alerts: app.dao.scheduleAlerts,
     users: app.dao.users,

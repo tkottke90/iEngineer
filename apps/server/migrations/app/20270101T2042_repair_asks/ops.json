@@ -1,0 +1,62 @@
+[
+  {
+    "id": "column.public.schedules.repair_asks",
+    "label": "Add column \"repair_asks\" to \"schedules\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "repair_asks",
+        "table": "schedules"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"repair_asks\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "schedules",
+          "repair_asks"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"repair_asks\" on \"schedules\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"repair_asks\"",
+        "sql": "ALTER TABLE \"public\".\"schedules\" ADD COLUMN \"repair_asks\" jsonb"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"repair_asks\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "schedules",
+          "repair_asks"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"repair_asks\" on \"schedules\""
+        }
+      },
+      {
+        "description": "verify column \"repair_asks\" has type \"jsonb\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "schedules",
+          "repair_asks",
+          "jsonb"
+        ]
+      }
+    ]
+  }
+]

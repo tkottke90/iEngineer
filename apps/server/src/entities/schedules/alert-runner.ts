@@ -12,6 +12,7 @@ import {
 import { discordStatusOf } from '../discord/rest.js';
 import type { AlertTimes, ScheduleTimes } from './alert-times.js';
 import type { PlanUpdater } from './plan-updater.js';
+import type { RepairAlerter } from './repair-alerter.js';
 
 export interface AlertRunnerDeps {
   schedules: Pick<SchedulesDao, 'alerting' | 'detail'>;
@@ -23,6 +24,7 @@ export interface AlertRunnerDeps {
   bots: Pick<DiscordBots, 'botOf' | 'posted' | 'report'>;
   times: Pick<AlertTimes, 'timesFor'>;
   planUpdates: Pick<PlanUpdater, 'update'>;
+  repairs: Pick<RepairAlerter, 'run'>;
   /** Tells a schedule's open pages its alerts changed. */
   changed: (scheduleId: number) => void;
   logger: Pick<NamespacedLogger, 'warn'>;
@@ -155,6 +157,7 @@ export class AlertRunner {
       memberOf: pass.memberOf,
       now,
     });
+    await this.deps.repairs.run({ bundle, bot, now });
   }
 
   async #apply(pass: Pass, action: AlertAction): Promise<void> {

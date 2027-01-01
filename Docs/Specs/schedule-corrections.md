@@ -97,3 +97,8 @@ Stacked PRs on `feat/endurance-schedule`:
 - **The spotter goes "Back to the plan"**, not to telemetry, which never records one.
 - **The history names no member** in a correction (PR 3), as it names none for a position: "corrected stint 7's driver". Slots, times and stop kinds are named ("corrected stint 7's slot to 5").
 - **Two fixes the integration suite found** (PR 2), in code from earlier sub-projects: `clearPositions` used the ORM's `where().delete()`, which removes one row, so a shorter race or a removed member kept all but one of the names it should clear (now `deleteAll()`); and after End race a stint, stop or tow still open stayed running while the reading's clock moved on (they now close at `race_ended_at`).
+
+## Later changes
+
+- A `repair` correction takes `true` as well as `false` (`discord-repair-alerts.md` §3): `true` makes the repair `confirmed` and keeps the stop's kind, turning an `ordinary` or `tow` stop into a `repair`.
+- A stop is matched to its corrections by entry time within 60 s, not exactly: a stop under way and its finished record can differ by a little.

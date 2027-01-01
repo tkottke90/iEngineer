@@ -242,7 +242,7 @@ export function SetupDrawer({
           label="Repair alerts"
           checked={v.repairAlerts}
           disabled={off}
-          note="Not sent yet: repair alerts are still to come."
+          note="Discord alerts when a repair starts and ends."
           onCommit={(repairAlerts) => edit({ repairAlerts })}
         />
         {d.can.editSetup && <AlertChannel setup={setup} />}

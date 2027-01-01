@@ -146,6 +146,7 @@ describe('AlertRunner', () => {
       bots: { botOf: async () => bot, posted: stub().resolves(), report },
       times: { timesFor: async () => times() },
       changed,
+      repairs: { run: async () => {} },
       planUpdates: new PlanUpdater({
         schedules: {
           saveAnnounced: async (_id, announced) =>

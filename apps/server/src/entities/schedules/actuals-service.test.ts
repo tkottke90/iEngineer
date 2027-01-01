@@ -360,7 +360,7 @@ describe('ScheduleActualsService', () => {
       answer(STINTS);
       const c = { target: 'stint', key: '1', field: 'driver' } as const;
       const actuals = await service.correct(4, BEN, c, TOM);
-      expect(correct.firstCall.args).to.deep.equal([4, BEN, '9001:2', c, TOM]);
+      expect(correct.firstCall.args).to.deep.equal([4, BEN, '9001:2', c, TOM, {}]);
       expect(notifyActuals.calledOnceWith(4)).to.equal(true);
       expect(actuals.session).to.equal('9001:2');
     });

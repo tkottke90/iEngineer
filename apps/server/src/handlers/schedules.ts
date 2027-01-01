@@ -52,7 +52,7 @@ const CORRECTION_VALUES: Record<CorrectionField, z.ZodType> = {
   end: z.iso.datetime({ offset: true }),
   slot: z.number().int().positive(),
   kind: z.enum(ACTUAL_STOP_KINDS),
-  repair: z.literal(false),
+  repair: z.boolean(),
 };
 
 function checkCorrectionKey(c: ScheduleCorrectionKey, ctx: z.RefinementCtx): void {
