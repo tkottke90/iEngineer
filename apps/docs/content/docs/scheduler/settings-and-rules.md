@@ -45,3 +45,5 @@ No repair alerts are sent yet. The switch is saved but does nothing.
 The owner picks the Discord server and channel that the schedule's
 [turn alerts](/docs/scheduler/turn-alerts/) post to, at the foot of the setup drawer. It saves as soon
 as you pick it.
+
+{% shot "schedule-alert-channel", "Choosing where alerts post", width=360 %}
