@@ -42,9 +42,12 @@ A Live schedule with a channel, a usable bot and **Repair alerts** on. A stop of
 - it is classed as a repair, by the game or by its length, including one with a driver change;
 - nobody has already set it by hand;
 - the schedule is off plan (A6c);
-- the incident it belongs to is still running, or cost more than the off-plan threshold.
+- the incident it belongs to has cost more than the off-plan threshold, even if something else put the schedule off plan first;
+- it is still open, or ended within the last 15 minutes, so switching alerts on mid-race does not post a backlog (builder's-check call).
 
 Each stop is asked about once. With the default thresholds (repair 3 min, off plan 10 min) a short repair is never asked about.
+
+**One stop, one identity (a fix this needs first).** A stop under way takes its entry time from the pit-entry event, and the finished record takes it from the telemetry frame. Corrections match that time exactly, so one made while the car is in the pits is very likely lost when it leaves. Corrections and alert state will instead match a stop whose entry time is within 60 s. This also fixes the web app.
 
 ## 2. The messages
 
@@ -66,7 +69,7 @@ Repair finished: 23 min in the pits.
 ## 3. Answering
 
 - Only a schedule member who has connected Discord. Anyone else gets a private note saying how to connect.
-- **Repair** marks the stop a confirmed repair and keeps its kind, so a driver change stays one. **Not a repair** clears it (N13). Both are the existing correction on the stop, by the presser, shown as manual.
+- **Repair** marks the stop a confirmed repair and keeps its kind, so a driver change stays one. **Not a repair** clears it (N13). Both are the existing correction on the stop, by the presser, shown as manual. A press also removes a stop kind set earlier in the web app, which would otherwise override it; so the latest answer counts (builder's-check call).
 - This needs one change to corrections: the `repair` field accepts `true` (confirmed) as well as `false`. Today a repair guessed from its length stays "probable" after being marked by hand.
 - The change log keeps each change of answer. Pressing the answer already showing records nothing and replies privately.
 - A Completed schedule refuses, as the web app does.
