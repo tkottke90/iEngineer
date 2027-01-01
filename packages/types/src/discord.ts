@@ -60,6 +60,34 @@ export interface DiscordLinkStatus {
   account: { name: string } | null;
 }
 
+/** Why a schedule sends no alerts (Docs/Specs/discord-schedule-alerts.md §2). */
+export type ScheduleAlertsOff =
+  | 'off'
+  | 'no_channel'
+  | 'no_bot'
+  | 'token_rejected'
+  | 'not_final'
+  | 'completed'
+  | 'no_start';
+
+/** `GET /api/v1/schedules/:id/alerts`. */
+export interface ScheduleAlertsStatus {
+  channel: DiscordDestination | null;
+  /** Null while alerts are being sent. */
+  off: ScheduleAlertsOff | null;
+  /** The bot's last failed post, for the owner only. */
+  postError: string | null;
+  /** Members who have not connected a Discord account. */
+  unlinked: number[];
+  /** The current alert messages, and who has acknowledged. */
+  alerts: { userId: number; slots: number[]; acknowledgedAt: string | null }[];
+}
+
+/** `PUT /api/v1/schedules/:id/discord`: where the schedule's alerts post, or nowhere. */
+export interface ScheduleChannelRequest {
+  destination: DiscordDestination | null;
+}
+
 /** The permissions the install link asks for: view channel (1 << 10) and send messages (1 << 11). */
 export const DISCORD_BOT_PERMISSIONS = 3072;
 

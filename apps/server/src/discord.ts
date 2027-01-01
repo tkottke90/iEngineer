@@ -1,4 +1,5 @@
 import type { Application } from 'express';
+import { ScheduleAlertStatus } from './entities/schedules/alert-status.js';
 import { discordOauthOf, discordSecretKeyOf, publicUrlOf } from './config.js';
 import { DiscordLink } from './entities/discord/oauth.js';
 import { DiscordBots } from './entities/discord/bots.js';
@@ -12,6 +13,13 @@ import { shownNameOf } from './dto/users.dto.js';
  * `discord.secretKey`. Features register here, before the server starts, so they hear every session from its start.
  */
 export function setupDiscord(app: Application) {
+  app.scheduleAlertStatus = new ScheduleAlertStatus({
+    schedules: app.schedules,
+    rows: async (id) => (await app.dao.schedules.detail(id))!.row,
+    alerts: app.dao.scheduleAlerts,
+    users: app.dao.users,
+    bots: () => app.discord?.bots ?? null,
+  });
   const key = discordSecretKeyOf(app.config);
   const logger = app.logger.createChildLogger('discord');
   if (!key) {

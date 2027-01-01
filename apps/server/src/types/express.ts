@@ -70,6 +70,8 @@ declare module 'express-serve-static-core' {
     liveViewers: import('../entities/live-viewers.js').LiveViewers;
     agentEvents: import('../mcp/events.js').AgentEventLog;
     agentWebhooks: import('../mcp/webhooks.js').AgentWebhooks;
+    /** What a schedule's page shows about its alerts (Docs/Specs/discord-schedule-alerts.md §2). */
+    scheduleAlertStatus: import('../entities/schedules/alert-status.js').ScheduleAlertStatus;
     /** Users' Discord bots and the features on them (Docs/Specs/discord-core.md); null while Discord is off. */
     discord: {
       bots: import('../entities/discord/bots.js').DiscordBots;

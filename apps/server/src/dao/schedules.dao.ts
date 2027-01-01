@@ -197,7 +197,10 @@ export interface NewSchedule {
   ownerId: number;
   inviteToken: string;
   colour: string;
-  fields: Partial<ScheduleSettingsFields>;
+  fields: Partial<ScheduleSettingsFields> & {
+    discordGuildId?: string | null;
+    discordChannelId?: string | null;
+  };
   changes: readonly NewScheduleChange[];
 }
 

@@ -245,7 +245,8 @@ export type ScheduleChangeKind =
   | 'fair_share'
   | 'plan_state'
   | 'pin'
-  | 'slot_plan';
+  | 'slot_plan'
+  | 'discord';
 
 /** One changed target within a change group: the value it replaced and the value it set. */
 export interface ScheduleChange {

@@ -49,6 +49,8 @@ const NEVER_UNDONE: readonly ScheduleChangeKind[] = [
   'member_joined',
   'member_removed',
   'link',
+  // The alert channel is changed by choosing again (Docs/Specs/discord-schedule-alerts.md §2).
+  'discord',
   // Corrections change only by correcting again (Docs/Specs/schedule-corrections.md §2).
   'correction',
   // The plan state follows the plan: undoing a plan change moves it (Docs/Specs/schedule-off-plan.md §3).
