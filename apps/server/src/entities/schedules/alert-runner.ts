@@ -39,6 +39,12 @@ interface Pass {
 /** Errors a further try cannot mend: a refused token, no access, the channel gone. */
 const FINAL_STATUSES = [401, 403, 404];
 
+/** A Final schedule nobody linked, a day past its planned end: nothing will come due, and nobody ends it. */
+function overAndGone(row: ScheduleRow, now: number): boolean {
+  if (row.status !== 'final' || row.linkState === 'linked' || !row.startsAt) return false;
+  return now > row.startsAt.getTime() + (row.durationMin ?? 0) * 60_000 + 24 * 60 * 60_000;
+}
+
 /**
  * Posts each schedule's due turn alerts (Docs/Specs/discord-schedule-alerts.md §3): every 15 s, and at once when a car
  * enters the pits. Off the live path: a failure is logged and the next check tries again.
@@ -101,13 +107,16 @@ export class AlertRunner {
     if (!bot || bot.tokenRejected) return;
 
     const now = this.#now();
+    if (overAndGone(row, now)) return;
     const times = await this.deps.times.timesFor(row, now);
     // Without a start time the plan has no clock to alert by.
     if (times.source === 'plan' && row.startsAt === null) return;
-    const [rows, accounts] = await Promise.all([
+    const [sent, accounts] = await Promise.all([
       this.deps.alerts.ofSchedule(id),
       this.deps.users.discordOf(bundle.members.map((m) => m.userId)),
     ]);
+    // A post that never got through to a channel the owner has since replaced is tried afresh in the new one.
+    const rows = sent.filter((a) => a.sentAt !== null || a.channelId === row.discordChannelId);
     const leads = new Map(bundle.members.map((m) => [m.userId, m.alertLeadMin]));
     const pass: Pass = {
       row,

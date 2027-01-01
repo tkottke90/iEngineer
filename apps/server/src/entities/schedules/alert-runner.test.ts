@@ -25,12 +25,17 @@ function alertStore() {
     rows,
     ofSchedule: async () => rows.map((r) => ({ ...r })),
     findById: async (id: number) => rows.find((r) => r.id === id) ?? null,
-    claim: async (a: { start: Date; userId: number; kind: string; slots: number[] }) => {
+    claim: async (a: {
+      start: Date;
+      userId: number;
+      kind: string;
+      slots: number[];
+      channelId: string;
+    }) => {
       const row = {
         ...a,
         id: rows.length + 1,
         scheduleId: 9,
-        channelId: 'c',
         announcedStart: a.start,
         shownStart: a.start,
         shownAt: new Date(0),
@@ -212,6 +217,25 @@ describe('AlertRunner', () => {
     expect(createMessage.callCount).to.equal(2);
     expect(editMessage.firstCall.args[2].content).to.equal('This alert was replaced.');
     expect(JSON.stringify(await press(1, SAM_DISCORD))).to.contain('was replaced');
+  });
+
+  it(`should try again in a channel the owner changes to ${TestTypes.ORCHESTRATION}`, async () => {
+    createMessage.rejects(Object.assign(new Error('Missing Access'), { status: 403 }));
+    await at(T0 + 50 * MIN);
+    createMessage.resetBehavior();
+    createMessage.resolves({ id: 'm2' });
+    row.discordChannelId = 'other';
+
+    await at(T0 + 51 * MIN);
+
+    expect(createMessage.lastCall.args[0]).to.equal('other');
+    row.discordChannelId = 'c';
+  });
+
+  it(`should stop checking a Final schedule long past its end ${TestTypes.ORCHESTRATION}`, async () => {
+    await at(T0 + 48 * 60 * MIN);
+
+    expect(createMessage.called).to.equal(false);
   });
 
   it(`should not post twice after a restart ${TestTypes.ORCHESTRATION}`, async () => {
