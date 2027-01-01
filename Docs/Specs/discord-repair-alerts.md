@@ -12,7 +12,7 @@ A repair is guessed from how long a stop runs, or read from the game. The people
 ## Goals
 
 - When the schedule is off plan with a repair behind it, the channel is asked whether it is one.
-- Any team member can answer from Discord; the latest answer counts and shows in the web app.
+- Any team member can answer from Discord, once; the answer shows in the web app, where it can be changed.
 - The team hears when the repair ends.
 - The **Repair alerts** switch turns all of it off.
 
@@ -56,12 +56,12 @@ Neither pings anyone.
 ```
 The car has been stopped 11 min with a suspected repair. Is it one?
 [ Repair ]  [ Not a repair ]
-   → Marked a repair by Sam at <t:…:t>
+   → (buttons gone) Marked a repair by Sam at <t:…:t>
 
 Repair finished: 23 min in the pits.
 ```
 
-- The question keeps its buttons after an answer, so it can be changed. It shows the current answer and who gave it, whether given in Discord or the web app.
+- An answer removes both buttons. The message shows the current answer and who gave it, whether given in Discord or the web app. To change it, use the web app; the message follows.
 - **Finished** is a new message, sent when the car leaves the pits, if the stop was asked about and still counts as a repair.
 - A stop first seen after it ended gets one message, in the past tense with the buttons, and no finished message.
 - After a plan update for going off plan, the question is posted second.
@@ -71,7 +71,7 @@ Repair finished: 23 min in the pits.
 - Only a schedule member who has connected Discord. Anyone else gets a private note saying how to connect.
 - **Repair** marks the stop a confirmed repair and keeps its kind, so a driver change stays one. **Not a repair** clears it (N13). Both are the existing correction on the stop, by the presser, shown as manual. A press also removes a stop kind set earlier in the web app, which would otherwise override it; so the latest answer counts (builder's-check call).
 - This needs one change to corrections: the `repair` field accepts `true` (confirmed) as well as `false`. Today a repair guessed from its length stays "probable" after being marked by hand.
-- The change log keeps each change of answer. Pressing the answer already showing records nothing and replies privately.
+- The change log keeps each change of answer. A second press that arrives before the buttons are gone gets a private note saying who answered.
 - A Completed schedule refuses, as the web app does.
 
 ## 4. State
