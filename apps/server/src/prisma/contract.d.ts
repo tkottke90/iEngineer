@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'1a653da6dd000b180ec34d8181c9ac4b5497a18db76ebd3d93827f6328abdb1f'>;
+  StorageHashBase<'d362f4840eea3ab6f52a3de39c185d02d1626f36fe4c42ed8608197df745f182'>;
 export type ExecutionHash =
   ExecutionHashBase<'18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d'>;
 export type ProfileHash =
@@ -742,6 +742,7 @@ export namespace Models {
   };
   export type public_Schedules = {
     alertTimes: FieldOutputTypes['public']['Schedules']['alertTimes'];
+    announced: FieldOutputTypes['public']['Schedules']['announced'];
     carIdx: FieldOutputTypes['public']['Schedules']['carIdx'];
     createdAt: FieldOutputTypes['public']['Schedules']['createdAt'];
     discordChannelId: FieldOutputTypes['public']['Schedules']['discordChannelId'];
@@ -4034,6 +4035,12 @@ type ContractBase = Omit<
             readonly schedules: {
               columns: {
                 readonly alert_times: {
+                  readonly dataType: 'pg/jsonb';
+                  readonly codecId: 'pg/jsonb@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly announced: {
                   readonly dataType: 'pg/jsonb';
                   readonly codecId: 'pg/jsonb@1';
                   readonly nullable: true;
@@ -8040,6 +8047,10 @@ type ContractBase = Omit<
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/jsonb@1' };
               };
+              readonly announced: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/jsonb@1' };
+              };
               readonly carIdx: {
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
@@ -8277,6 +8288,7 @@ type ContractBase = Omit<
               readonly namespaceId: 'public';
               readonly fields: {
                 readonly alertTimes: { readonly column: 'alert_times' };
+                readonly announced: { readonly column: 'announced' };
                 readonly carIdx: { readonly column: 'car_idx' };
                 readonly createdAt: { readonly column: 'created_at' };
                 readonly discordChannelId: { readonly column: 'discord_channel_id' };

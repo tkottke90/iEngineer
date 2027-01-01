@@ -9,6 +9,7 @@ import { TestMessage } from './entities/discord/features/test-message.js';
 import { registerAlertButton } from './entities/discord/features/schedule-alerts.js';
 import { AlertRunner } from './entities/schedules/alert-runner.js';
 import { AlertTimes } from './entities/schedules/alert-times.js';
+import { PlanUpdater } from './entities/schedules/plan-updater.js';
 import { shownNameOf } from './dto/users.dto.js';
 import { scheduleRoom } from './schedules.js';
 import { baseOfKey } from './utils/schedule-link.utils.js';
@@ -70,7 +71,9 @@ export function setupDiscord(app: Application) {
     ownerOf: async (id) => (await app.dao.schedules.detail(id))?.row.ownerId ?? null,
     acknowledged: changed,
   });
+  const planUpdates = new PlanUpdater({ schedules: app.dao.schedules, bots });
   const alerts = new AlertRunner({
+    planUpdates,
     schedules: app.dao.schedules,
     alerts: app.dao.scheduleAlerts,
     users: app.dao.users,
@@ -91,6 +94,8 @@ export function setupDiscord(app: Application) {
       if (s.carIdx === event.carIdx) void alerts.run(s.id);
     }
   });
+  // Going off plan is news that does not wait for the next check.
+  app.scheduleOffPlan.onTransition((t) => void alerts.run(t.id));
   app.discord = { bots, features, testMessage, link, alerts };
   return app.discord;
 }

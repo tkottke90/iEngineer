@@ -18,6 +18,8 @@ describe('AlertTimes', () => {
   const forecast = () => ({
     basis,
     lapTime: { workingMs: 2 * MIN },
+    plan: { state: 'on', driftMin: 0 },
+    fairShare: { drivers: [] },
     slots: [
       {
         slotNo: 1,

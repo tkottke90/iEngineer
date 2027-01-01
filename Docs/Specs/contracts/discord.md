@@ -70,3 +70,7 @@ The redirect URL registered with Discord is `<api.publicUrl>/api/v1/discord/link
 | `PUT /api/v1/schedules/:id/discord` `{ destination }` | The owner, not once Completed: sets or clears the channel, checked against their bot.                                                                      |
 
 A turn alert's button has `custom_id` `schedule:<alert id>`. It acts only when clicked through the bot of the schedule's owner, by the Discord account of the addressed member; anyone else is answered privately, as is a click on a replaced alert. The schedule's room gets `schedule:update { id, kind: 'alerts' }` when alerts are sent or acknowledged.
+
+## Plan updates
+
+Design: `Docs/Specs/discord-plan-alerts.md`. One message to a Final or Live schedule's channel, "Plan update · <name>": whether it went off plan, then one line per affected member (assignment changes, moved times, fair share). It has no buttons. `allowed_mentions.users` lists only the linked members named. Text is cut at 2,000 characters with a count of the members left out. At most one every 10 minutes, after 2 minutes without an edit; going off plan is sent at once.

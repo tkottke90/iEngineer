@@ -27,6 +27,10 @@ export interface ScheduleTimes {
   inPits: boolean;
   /** When the held times date from, if they are held for want of telemetry. */
   staleSince: Date | null;
+  /** When the held times date from, for whatever reason they are held. */
+  heldSince: Date | null;
+  /** The forecast they were read from: its drift and fair share (Docs/Specs/discord-plan-alerts.md §2). */
+  forecast: ScheduleForecast;
 }
 
 export interface AlertTimesDeps {
@@ -50,7 +54,7 @@ export class AlertTimes {
     const forecast = await this.deps.forecast.forecastFor(id, schedule.ownerId);
     const linked = forecast.basis === 'race' ? await this.deps.race(id) : null;
     const lapMs = forecast.lapTime.workingMs;
-    const idle = { stopInLaps: null, inPits: false, staleSince: null };
+    const idle = { stopInLaps: null, inPits: false, staleSince: null, heldSince: null, forecast };
     if (!linked) return { source: 'plan', slots: slotsOf(forecast), lapMs, ...idle };
 
     const context = this.deps.session(linked.key);
@@ -79,6 +83,8 @@ export class AlertTimes {
         stopInLaps: pit?.nextStop?.lapsToGo ?? null,
         inPits: false,
         staleSince: null,
+        heldSince: null,
+        forecast,
       };
     }
 
@@ -88,7 +94,7 @@ export class AlertTimes {
     // A car that has not yet run leaves nothing to hold: the plan's times, not a forecast sliding with the clock.
     if (!held) {
       const slots = planned(forecast, schedule.stintMin);
-      return { source: 'plan', slots, lapMs, stopInLaps: null, inPits, staleSince: null };
+      return { source: 'plan', slots, lapMs, ...idle, inPits };
     }
     const heldAt = Date.parse(held.at);
     // A repair the game has timed delays everything after it by all the time lost since the car last ran.
@@ -115,6 +121,8 @@ export class AlertTimes {
       stopInLaps: null,
       inPits,
       staleSince: fresh ? null : new Date(heldAt),
+      heldSince: new Date(heldAt),
+      forecast,
     };
   }
 }
