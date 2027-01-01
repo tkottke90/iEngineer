@@ -68,6 +68,7 @@ pub fn run() {
             update_status,
             update_check,
             update_install,
+            open_docs,
         ])
         .setup(|app| {
             // Logging first so every later task logs to stdout and the on-disk

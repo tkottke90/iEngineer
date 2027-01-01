@@ -14,7 +14,8 @@ const win = vi.hoisted(() => ({
 
 vi.mock('@tauri-apps/api/window', () => ({ getCurrentWindow: () => win }));
 vi.mock('@tauri-apps/api/app', () => ({ getVersion: () => Promise.resolve('1.0.0') }));
-vi.mock('@tauri-apps/api/core', () => ({ invoke: () => Promise.resolve({ state: 'upToDate' }) }));
+const invoke = vi.hoisted(() => vi.fn(() => Promise.resolve({ state: 'upToDate' })));
+vi.mock('@tauri-apps/api/core', () => ({ invoke }));
 vi.mock('@tauri-apps/api/event', () => ({ listen: () => Promise.resolve(() => {}) }));
 
 describe('TitleBar', () => {
@@ -41,6 +42,13 @@ describe('TitleBar', () => {
     await act(async () => {});
     expect(view.container.firstElementChild?.hasAttribute('data-tauri-drag-region')).toBe(true);
     expect(view.getByLabelText('Close').hasAttribute('data-tauri-drag-region')).toBe(false);
+  });
+
+  it('opens the documentation', async () => {
+    const view = render(<TitleBar />);
+    await act(async () => {});
+    fireEvent.click(view.getByText('Docs'));
+    expect(invoke).toHaveBeenCalledWith('open_docs');
   });
 
   it('offers Restore while the window is maximized', async () => {
