@@ -1,6 +1,6 @@
 # Design: schedule turn alerts in Discord (sub-project 7b, part 1)
 
-**Status:** draft, awaiting approval. Issue #88.
+**Status:** approved 2027-01-01. Issue #88.
 **Requirements:** `Docs/Product/endurance-schedule-requirements.md` section 16: N1–N4, N8, N10 (turn alerts), N16, R2, R5.
 **Builds on:** `discord-core.md`, `contracts/discord.md`, `schedule-forecast.md`, `schedule-live-view.md`, `pit-plan-next-stop.md`.
 **Scope:** `apps/server`, `apps/frontend`, `packages/types`, `apps/docs`, one additive migration, one optional config block.
@@ -87,7 +87,7 @@ A schedule is checked while its status is **Final** or **Live**, it has a channe
 **Handover alert (N4, changed):** to the incoming driver, only if they have not acknowledged the turn alert.
 
 - About 2 laps before the predicted stop in the outgoing turn's last slot. The prediction is the car's next stop from stint length and fuel when there is one, else the forecast slot end.
-- A pit entry in the outgoing turn's last slot sends at once, worded "The car is in the pits, you may be up". It can be a drive-through or a repair, so it does not use up the "box in about 2 laps" alert (builder's-check call).
+- A pit entry in the outgoing turn's last slot sends at once, worded "The car is in the pits, you may be up", with the same "I'm ready" button. It can be a drive-through or a repair, so it does not use up the "box in about 2 laps" alert (builder's-check call).
 - On held or planned times it is sent about 2 laps before that time, worded with the time, never "box".
 - None for the first turn of the race, or once the incoming driver is recorded in the car.
 
