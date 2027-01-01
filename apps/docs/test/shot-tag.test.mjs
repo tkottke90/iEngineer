@@ -69,6 +69,6 @@ test('a diagram is a captioned figure that links to itself', () => {
   const html = diagram('hosting', 'Where "it" runs');
   assert.match(html, /^<figure class="diagram">\n<a href="\/img\/hosting\.svg">/);
   assert.match(html, /alt="Where &quot;it&quot; runs"/);
-  assert.match(html, /<figcaption>Where &quot;it&quot; runs<\/figcaption>/);
+  assert.match(html, /<figcaption[^>]*>Where &quot;it&quot; runs<\/figcaption>/);
   assert.throws(() => diagram('hosting'), /needs a caption/);
 });
