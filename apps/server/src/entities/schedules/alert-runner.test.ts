@@ -7,6 +7,7 @@ import { DiscordFeatures } from '../discord/features.js';
 import { registerAlertButton } from '../discord/features/schedule-alerts.js';
 import type { BotHandle } from '../discord/bots.js';
 import { AlertRunner } from './alert-runner.js';
+import { PlanUpdater } from './plan-updater.js';
 import type { ScheduleTimes } from './alert-times.js';
 import { TestTypes } from '../../../test/helpers/test-types.js';
 
@@ -82,7 +83,14 @@ describe('AlertRunner', () => {
     offPlanMin: 10,
     stintMin: 60,
     discordChannelId: 'c',
+    durationMin: 120,
+    lapTimeMs: null as number | null,
+    planState: 'on',
+    announced: null as Record<string, unknown> | null,
   };
+
+  /** Who the plan has in each slot; a test reshuffles it. */
+  let drivers: number[];
 
   const times = (): ScheduleTimes => ({
     source: 'live',
@@ -90,10 +98,30 @@ describe('AlertRunner', () => {
     stopInLaps: null,
     inPits: false,
     staleSince: null,
+    heldSince: null,
+    forecast: {
+      basis: 'race',
+      plan: { state: 'on', driftMin: 0 },
+      fairShare: { value: null, drivers: [] },
+    } as never,
     slots: [
       { slotNo: 1, state: 'running', driverId: ALEX, start: T0, end: samStart },
       { slotNo: 2, state: 'ahead', driverId: SAM, start: samStart, end: samStart + 60 * MIN },
     ],
+  });
+
+  const member = (userId: number) => ({
+    userId,
+    alertLeadMin: 10,
+    colour: '#000000',
+    joinedAt: new Date(T0),
+    availability: {},
+    availabilitySetAt: null,
+    preferredHours: [],
+    timeZone: null,
+    targetStints: null,
+    preferencesSetAt: null,
+    fairShareOptOut: false,
   });
 
   const makeRunner = () =>
@@ -103,14 +131,10 @@ describe('AlertRunner', () => {
         detail: async () =>
           ({
             row,
-            positions: [
-              { slotNo: 1, role: 'driver', userId: ALEX },
-              { slotNo: 2, role: 'driver', userId: SAM },
-            ],
-            members: [
-              { userId: ALEX, alertLeadMin: 10 },
-              { userId: SAM, alertLeadMin: 10 },
-            ],
+            positions: drivers.map((userId, i) => ({ slotNo: i + 1, role: 'driver', userId })),
+            pins: [],
+            last: null,
+            members: [member(ALEX), member(SAM)],
             names: new Map([
               [ALEX, 'Alex'],
               [SAM, 'Sam'],
@@ -122,6 +146,13 @@ describe('AlertRunner', () => {
       bots: { botOf: async () => bot, posted: stub().resolves(), report },
       times: { timesFor: async () => times() },
       changed,
+      planUpdates: new PlanUpdater({
+        schedules: {
+          saveAnnounced: async (_id, announced) =>
+            void (row.announced = structuredClone(announced) as never),
+        },
+        bots: { posted: stub().resolves(), report },
+      }),
       logger: { warn: stub() } as never,
       now: () => now,
     });
@@ -144,6 +175,10 @@ describe('AlertRunner', () => {
 
   beforeEach(() => {
     samStart = T0 + 60 * MIN;
+    drivers = [ALEX, SAM];
+    row.announced = null;
+    row.planState = 'on';
+    row.status = 'final';
     store = alertStore();
     createMessage = stub().callsFake(async () => ({ id: `m${createMessage.callCount}` }));
     editMessage = stub().resolves();
@@ -240,6 +275,53 @@ describe('AlertRunner', () => {
     await at(T0 + 48 * 60 * MIN);
 
     expect(createMessage.called).to.equal(false);
+  });
+
+  const updates = () =>
+    createMessage
+      .getCalls()
+      .map((c) => c.args[1].content as string)
+      .filter((c) => c.startsWith('Plan update'));
+
+  it(`should post one update for a reshuffle, and no more after a restart ${TestTypes.ORCHESTRATION}`, async () => {
+    await at(T0 - 60 * MIN);
+    drivers = [SAM, ALEX];
+
+    await at(T0 - 59 * MIN);
+    runner = makeRunner();
+    await at(T0 - 58 * MIN);
+
+    expect(updates()).to.have.length(1);
+    expect(updates()[0]).to.contain(`<@${SAM_DISCORD}>`);
+  });
+
+  it(`should keep updates ten minutes apart, but not hold back off plan ${TestTypes.ORCHESTRATION}`, async () => {
+    row.status = 'live';
+    await at(T0 - 60 * MIN);
+    drivers = [SAM, ALEX];
+    await at(T0 - 59 * MIN);
+    drivers = [ALEX, SAM];
+    await at(T0 - 55 * MIN);
+    expect(updates()).to.have.length(1);
+
+    row.planState = 'off';
+    await at(T0 - 54 * MIN);
+
+    expect(updates()).to.have.length(2);
+    expect(updates()[1]).to.contain('Off plan').and.to.contain(`<@${SAM_DISCORD}>`);
+  });
+
+  it(`should try a failed update again no sooner than ten minutes later ${TestTypes.ORCHESTRATION}`, async () => {
+    await at(T0 - 60 * MIN);
+    drivers = [SAM, ALEX];
+    createMessage.rejects(Object.assign(new Error('boom'), { status: 500 }));
+
+    await at(T0 - 59 * MIN);
+    await at(T0 - 55 * MIN);
+    expect(updates()).to.have.length(1);
+    await at(T0 - 48 * MIN);
+
+    expect(updates()).to.have.length(2);
   });
 
   it(`should not post twice after a restart ${TestTypes.ORCHESTRATION}`, async () => {

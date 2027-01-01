@@ -11,6 +11,7 @@ import {
 } from '../discord/features/schedule-alerts.js';
 import { discordStatusOf } from '../discord/rest.js';
 import type { AlertTimes, ScheduleTimes } from './alert-times.js';
+import type { PlanUpdater } from './plan-updater.js';
 
 export interface AlertRunnerDeps {
   schedules: Pick<SchedulesDao, 'alerting' | 'detail'>;
@@ -21,6 +22,7 @@ export interface AlertRunnerDeps {
   users: Pick<UserDao, 'discordOf'>;
   bots: Pick<DiscordBots, 'botOf' | 'posted' | 'report'>;
   times: Pick<AlertTimes, 'timesFor'>;
+  planUpdates: Pick<PlanUpdater, 'update'>;
   /** Tells a schedule's open pages its alerts changed. */
   changed: (scheduleId: number) => void;
   logger: Pick<NamespacedLogger, 'warn'>;
@@ -109,8 +111,6 @@ export class AlertRunner {
     const now = this.#now();
     if (overAndGone(row, now)) return;
     const times = await this.deps.times.timesFor(row, now);
-    // Without a start time the plan has no clock to alert by.
-    if (times.source === 'plan' && row.startsAt === null) return;
     const [sent, accounts] = await Promise.all([
       this.deps.alerts.ofSchedule(id),
       this.deps.users.discordOf(bundle.members.map((m) => m.userId)),
@@ -127,22 +127,34 @@ export class AlertRunner {
         discordId: accounts.get(userId)?.id ?? null,
       }),
     };
-    const actions = dueAlerts({
+    // Without a start time the plan has no clock to alert by; plan updates still go out.
+    const clocked = !(times.source === 'plan' && row.startsAt === null);
+    const due = {
       slots: times.slots,
       planned: new Map(
         bundle.positions.filter((p) => p.role === 'driver').map((p) => [p.slotNo, p.userId]),
       ),
       source: times.source,
       rows,
-      leadMinOf: (userId) => leads.get(userId) ?? 10,
+      leadMinOf: (userId: number) => leads.get(userId) ?? 10,
       offPlanMin: row.offPlanMin,
       lapMs: times.lapMs,
       stopInLaps: times.stopInLaps,
       inPits: times.inPits,
       now,
-    });
+    };
+    const actions = clocked ? dueAlerts(due) : [];
     for (const action of actions) await this.#apply(pass, action);
     if (actions.length > 0) this.deps.changed(id);
+    await this.deps.planUpdates.update({
+      bundle,
+      bot,
+      times,
+      // Read again after posting, so a move a turn alert has just announced is not repeated.
+      alerts: actions.length > 0 ? await this.deps.alerts.ofSchedule(id) : rows,
+      memberOf: pass.memberOf,
+      now,
+    });
   }
 
   async #apply(pass: Pass, action: AlertAction): Promise<void> {

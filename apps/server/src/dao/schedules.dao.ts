@@ -293,6 +293,13 @@ export class SchedulesDao {
     });
   }
 
+  /** Keeps what the team was last told about the plan; `updatedAt` stays put. */
+  async saveAnnounced(id: number, announced: unknown): Promise<void> {
+    await this.db.orm.public.Schedules.where({ id }).update({
+      announced: announced as ScheduleRow['announced'],
+    });
+  }
+
   /** Creates a schedule with its owner as the first member and its first log entries; resolves to its id. */
   create(s: NewSchedule): Promise<number> {
     return this.db.transaction(async (tx) => {
