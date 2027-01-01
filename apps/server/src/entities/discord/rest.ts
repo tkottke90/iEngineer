@@ -7,6 +7,7 @@ import {
   type APIMessage,
   type RESTGetAPICurrentUserGuildsResult,
   type RESTGetAPIGuildChannelsResult,
+  type RESTPatchAPIChannelMessageJSONBody,
   type RESTPostAPIChannelMessageJSONBody,
 } from 'discord-api-types/v10';
 
@@ -32,6 +33,8 @@ export function discordApi(rest: REST) {
       rest.get(Routes.guildChannels(guildId)) as Promise<RESTGetAPIGuildChannelsResult>,
     createMessage: (channelId: string, body: RESTPostAPIChannelMessageJSONBody) =>
       rest.post(Routes.channelMessages(channelId), { body }) as Promise<APIMessage>,
+    editMessage: (channelId: string, messageId: string, body: RESTPatchAPIChannelMessageJSONBody) =>
+      rest.patch(Routes.channelMessage(channelId, messageId), { body }) as Promise<APIMessage>,
     /** Edits the message an interaction came from, after a deferred answer; the interaction's token authorises it. */
     editOriginal: (
       applicationId: string,

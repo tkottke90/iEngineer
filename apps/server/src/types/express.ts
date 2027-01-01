@@ -78,6 +78,7 @@ declare module 'express-serve-static-core' {
       features: import('../entities/discord/features.js').DiscordFeatures;
       testMessage: import('../entities/discord/features/test-message.js').TestMessage;
       link: import('../entities/discord/oauth.js').DiscordLink;
+      alerts: import('../entities/schedules/alert-runner.js').AlertRunner;
     } | null;
     start: () => void;
   }

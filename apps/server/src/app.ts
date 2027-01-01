@@ -198,6 +198,8 @@ export async function createApp() {
       // Resume the sessions this server was in before the consumers replay into them. Both wait for Redis.
       await app.sessions.recover();
       void app.scheduleLinks.resyncLive();
+      // After the sessions recover, so the first check does not take a running car for a silent one.
+      app.discord?.alerts.start();
       app.sessions.start({
         idleMs: app.config.getSection('pipeline', PipelineConfigSchema).idleSessionMs,
       });
@@ -216,6 +218,7 @@ export async function createApp() {
       app.sessionMembership.stop();
       app.scheduleLinks.stop();
       app.scheduleOffPlan.stop();
+      app.discord?.alerts.stop();
       app.liveViewers.stop();
       app.agentEvents.stop();
       app.agentWebhooks.stop();
