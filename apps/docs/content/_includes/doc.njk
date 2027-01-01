@@ -41,7 +41,7 @@ layout: base.njk
     <script type="module" src="/js/nav-sections.mjs"></script>
   </aside>
   <div class="doc-scroll min-w-0 flex-1 py-8" tabindex="-1">
-    <main class="prose max-w-3xl">
+    <main class="prose max-w-[unset] [&_:is(p,h1,h2,h3,li)]:max-w-[65ch] [&_:is(p,h1,h2,h3,li)]:w-fit p-4">
       <h1>{{ title }}</h1>
       {{ content | safe }}
     </main>
