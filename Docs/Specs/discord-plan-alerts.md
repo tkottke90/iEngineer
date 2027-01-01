@@ -50,7 +50,7 @@ Compared with the snapshot. Slots that have started are never reported.
 - **Assignment:** a member gains or loses a slot, driving or spotting.
 - **Moved time:** a member's slot now starts more than the off-plan threshold (N8) from the time last announced. Times are part 1's: live, held or planned.
 - A move that part 1 is about to announce with a fresh turn alert is left out.
-- **Off plan:** once each time the schedule goes off plan, with how far behind or ahead it is. Going back on plan is not announced (A6e). It counts as a new time off plan only after 10 minutes back on plan, so a schedule hovering at the threshold posts once (builder's-check call).
+- **Off plan:** once each time the schedule goes off plan, with how far behind or ahead it is. While the car is stopped the message says for how long instead ("car stopped for 12 min"): it is posted at once, and the moved turn times follow in a later update, under the usual spacing, once the car is running. Going back on plan is not announced (A6e). It counts as a new time off plan only after 10 minutes back on plan, so a schedule hovering at the threshold posts once (builder's-check call).
 - Off plan is a state of **Live** schedules only, where the ways to adjust exist. A Final schedule whose race is running gets no off-plan notice; its fair share is still checked (builder's-check call).
 - A schedule that reads off plan only because telemetry has gone is not announced (builder's-check call).
 - **Fair share, before the race:** from the plan, once per driver.
