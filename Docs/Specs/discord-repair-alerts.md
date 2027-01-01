@@ -1,6 +1,6 @@
 # Design: repair alerts in Discord (sub-project 7d)
 
-**Status:** draft, awaiting approval. Issue #88.
+**Status:** approved 2027-01-01. Issue #88.
 **Requirements:** `Docs/Product/endurance-schedule-requirements.md`: N11–N15, A6c, A6d, RT3, RT4, RT8.
 **Builds on:** `discord-schedule-alerts.md`, `discord-plan-alerts.md`, `schedule-actuals.md`, `schedule-corrections.md`.
 **Scope:** `apps/server`, `apps/frontend`, `packages/types`, `apps/docs`, one additive migration. Stacked on part 2.
@@ -27,11 +27,11 @@ Pinging anyone, chasing an unanswered question (N9), merging with the plan updat
 
 ## Approaches
 
-| Approach | Trade-off | |
-| --- | --- | --- |
-| A. Check the recorded stops on part 1's 15 s check | One truth with the web app, survives restarts; up to 15 s late | **picked** |
-| B. React to pit events | Instant, but a stop becomes a repair later, and a restart misses events | rejected |
-| C. Ask on the off-plan switch | Misses a repair that starts while already off plan | rejected |
+| Approach                                           | Trade-off                                                               |            |
+| -------------------------------------------------- | ----------------------------------------------------------------------- | ---------- |
+| A. Check the recorded stops on part 1's 15 s check | One truth with the web app, survives restarts; up to 15 s late          | **picked** |
+| B. React to pit events                             | Instant, but a stop becomes a repair later, and a restart misses events | rejected   |
+| C. Ask on the off-plan switch                      | Misses a repair that starts while already off plan                      | rejected   |
 
 Combining the question with the plan update's off-plan line was also considered and rejected: two messages are clearer, and only one of them has buttons.
 
