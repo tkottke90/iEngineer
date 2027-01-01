@@ -90,6 +90,26 @@ describe('planUpdate', () => {
     expect(itemsOf(more, SAM)).to.deep.equal(['moved']);
   });
 
+  it(`should report no move while a driver runs past their stint ${TestTypes.UNIT}`, () => {
+    // Sam drives slot 3, beyond any turn alert: its start slides with the overrunning slot before it.
+    const before = planUpdate({ ...base, positions: positions(3) }).kept;
+    const now = T0 + 150 * MIN;
+    const overrun = [
+      { ...slot(2, 0, 'running'), end: now },
+      { ...slot(3), start: now + 60 * MIN, end: now + 120 * MIN },
+    ];
+
+    const result = update({
+      snapshot: before,
+      positions: positions(3),
+      slots: overrun,
+      source: 'live',
+      now,
+    });
+
+    expect(result.news).to.equal(null);
+  });
+
   it(`should report no move while the times are held ${TestTypes.UNIT}`, () => {
     expect(update({ slots: [slot(1), slot(2, 40)], source: 'held' }).news).to.equal(null);
   });

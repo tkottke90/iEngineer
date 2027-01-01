@@ -752,6 +752,19 @@ describe('actualsOf, one stop under two entry times', () => {
     expect(result.stops).to.have.length(1);
   });
 
+  it('applies a correction to a stop still under way', () => {
+    const result = actualsOf(
+      input({
+        live: { driverId: null, inPit: { enteredAt: at(20), repairLeftS: null } },
+        corrections: [mark(at(20), 'repair', true)],
+        now: at(25),
+      }),
+    );
+
+    expect(result.stops[0]!.manual).to.include({ by: 'Tom' });
+    expect(result.stops[0]!.repair).to.include({ certainty: 'confirmed' });
+  });
+
   it('marks a guessed repair confirmed when someone says it is one', () => {
     const result = actualsOf(
       input({ stops: [stop(20, 28)], corrections: [mark(at(20), 'repair', true)] }),

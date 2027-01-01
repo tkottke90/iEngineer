@@ -115,6 +115,19 @@ function upcomingTurns(slots: readonly AlertSlot[], planned: ReadonlyMap<number,
   return turns;
 }
 
+/**
+ * Whether the driver has run past their stint. The forecast cannot end the running slot in the past, so its end, and
+ * every start after it, then slides with the clock and says nothing new.
+ */
+export function overrunning(
+  slots: readonly AlertSlot[],
+  source: AlertSource,
+  now: number,
+): boolean {
+  const running = slots.find((s) => s.state === 'running');
+  return source === 'live' && running !== undefined && running.end - now < GRACE_MS;
+}
+
 const overlaps = (a: readonly number[], b: readonly number[]) => a.some((n) => b.includes(n));
 
 export function dueAlerts(input: AlertInput): AlertAction[] {
@@ -125,6 +138,8 @@ export function dueAlerts(input: AlertInput): AlertAction[] {
   const running = slots.find((s) => s.state === 'running') ?? null;
   // The last slot the car has reached: a stop closes a stint before the next one opens, leaving none running.
   const reached = slots.filter((s) => s.state !== 'ahead').at(-1) ?? null;
+
+  const sliding = overrunning(slots, source, now);
 
   // A member the plan no longer has on any of an alert's slots has lost the turn. Only the plan decides: stops and
   // lap pace move what the forecast says of a slot without anyone changing their mind.
@@ -167,6 +182,8 @@ export function dueAlerts(input: AlertInput): AlertAction[] {
       if (leadDue && !started) send('turn', false);
     } else if (alert.sentAt === null) {
       retry(alert);
+    } else if (sliding) {
+      // They were told once; the handover below still stands.
     } else if (
       source !== 'held' &&
       Math.abs(turn.start - alert.announcedStart.getTime()) > input.offPlanMin * MINUTE_MS

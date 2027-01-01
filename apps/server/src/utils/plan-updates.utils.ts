@@ -1,5 +1,5 @@
 import type { ScheduleAlertRow } from '../dao/schedule-alerts.dao.js';
-import type { AlertSlot, AlertSource } from './schedule-alerts.utils.js';
+import { overrunning, type AlertSlot, type AlertSource } from './schedule-alerts.utils.js';
 
 // What a schedule's team has not yet heard (Docs/Specs/discord-plan-alerts.md §1, §2): the plan as it stands compared
 // with a snapshot of what they were last told, as a pure function.
@@ -147,7 +147,8 @@ export function planUpdate(input: PlanUpdateInput): PlanUpdate {
       continue;
     }
     const from = Date.parse(was.start);
-    if (input.source === 'held' || Math.abs(start - from) <= input.offPlanMin * MINUTE_MS) {
+    const sliding = input.source === 'held' || overrunning(input.slots, input.source, now);
+    if (sliding || Math.abs(start - from) <= input.offPlanMin * MINUTE_MS) {
       // A slot that changed hands was just announced at its current time.
       if (!reassigned) unmoved.set(key, was.start);
       continue;
