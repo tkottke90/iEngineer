@@ -1,4 +1,9 @@
-import type { DiscordBotStatus, DiscordChannel, DiscordGuild } from '@iracing-engineer/types';
+import type {
+  DiscordBotStatus,
+  DiscordChannel,
+  DiscordGuild,
+  DiscordLinkStatus,
+} from '@iracing-engineer/types';
 import { request, type Requester } from './schedules.service';
 
 // The caller's own Discord bot (Docs/Specs/discord-core.md §4, Docs/Specs/contracts/discord.md). Every route is 404
@@ -43,6 +48,19 @@ export function setDiscordDestination(
 /** Posts a test message with a Confirm button to the chosen channel. */
 export function sendDiscordTest(send: Requester = request): Promise<DiscordBotStatus> {
   return send('POST', `${BOT}/test`);
+}
+
+const LINK = '/api/v1/discord/link';
+
+/** A page load, not a fetch: the server redirects on to Discord. */
+export const DISCORD_LINK_START = `${LINK}/start`;
+
+export function getDiscordLink(send: Requester = request): Promise<DiscordLinkStatus> {
+  return send('GET', LINK);
+}
+
+export function unlinkDiscord(send: Requester = request): Promise<void> {
+  return send('DELETE', LINK);
 }
 
 export const discordApi = {

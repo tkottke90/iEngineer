@@ -315,6 +315,8 @@ export function changeText(
   nameOf: NameOf = () => undefined,
 ): string {
   switch (change.kind) {
+    case 'discord':
+      return change.after === null ? 'stopped the Discord alerts' : 'chose the alert channel';
     case 'created':
       return 'created the schedule';
     case 'copied':

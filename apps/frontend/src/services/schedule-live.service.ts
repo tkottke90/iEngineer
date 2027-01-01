@@ -17,6 +17,8 @@ export interface ScheduleSignals {
      * watcher stored a new plan state (Docs/Specs/schedule-off-plan.md).
      */
     onActuals?: () => void,
+    /** Told when an alert was sent or acknowledged. */
+    onAlerts?: () => void,
   ): () => void;
 }
 
@@ -26,12 +28,13 @@ export function createScheduleSignals(
   socket: Pick<SocketClient, 'subscribe'> = defaultSocket,
 ): ScheduleSignals {
   return {
-    subscribe(id, listener, onActuals) {
+    subscribe(id, listener, onActuals, onAlerts) {
       return socket.subscribe(
         'schedule',
         (details) => {
           if (!isRecord(details) || details.id !== id) return;
           if (details.kind === 'actuals' || details.kind === 'plan') return onActuals?.();
+          if (details.kind === 'alerts') return onAlerts?.();
           const { lastGroupId } = details;
           if (typeof lastGroupId === 'string' || lastGroupId === null) listener(lastGroupId);
         },

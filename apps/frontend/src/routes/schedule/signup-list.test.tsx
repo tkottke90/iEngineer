@@ -83,6 +83,8 @@ describe('SignupList', () => {
       setScheduleCorrection: vi.fn(),
       removeScheduleCorrection: vi.fn(),
       setSchedulePin: vi.fn(),
+      getScheduleAlerts: vi.fn(),
+      setScheduleChannel: vi.fn(),
     };
   });
 

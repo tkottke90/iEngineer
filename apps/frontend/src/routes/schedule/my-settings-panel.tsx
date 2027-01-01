@@ -69,6 +69,11 @@ export function MySettingsPanel({
         )}
         <Row label="Alerts">{me.alertLeadMin} min before your turn</Row>
       </dl>
+      {setup.alerts.value?.unlinked.includes(d.you) && (
+        <p class="m-0 text-xs">
+          <a href="/preferences/discord">Connect Discord</a> to be pinged and to acknowledge alerts.
+        </p>
+      )}
       {missed.length > 0 && (
         <ul aria-label="Preferences the plan misses" class="m-0 list-none p-0 text-xs">
           {missed.map((line) => (
