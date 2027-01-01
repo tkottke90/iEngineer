@@ -14,7 +14,7 @@ iEngineer has two parts. You install both.
 
 ## How it fits together
 
-[![The racing PC runs iRacing, the desktop app and OBS. The server runs Redis, the iEngineer server and PostgreSQL. Browsers, the desktop app and the server all use a sign-in provider.](/img/hosting.svg)](/img/hosting.svg)
+{% diagram "hosting", "The racing PC runs iRacing, the desktop app and OBS. The server runs Redis, the iEngineer server and PostgreSQL. Browsers, the desktop app and the server all use a sign-in provider." %}
 
 ## What you need
 

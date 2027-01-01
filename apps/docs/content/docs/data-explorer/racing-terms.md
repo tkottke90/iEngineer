@@ -11,7 +11,7 @@ Get these wrong and the numbers look wrong.
 A **stint** is a car's run between stops. The **in lap** is the one that ends in the pits, and belongs
 to the stint it ends. The **out lap** starts the next one.
 
-[![Laps around a pit stop: the in lap ends one stint and the out lap starts the next](/img/stint-anatomy.svg)](/img/stint-anatomy.svg)
+{% diagram "stint-anatomy", "Laps around a pit stop: the in lap ends one stint and the out lap starts the next" %}
 
 ## Valid for pace
 

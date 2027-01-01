@@ -34,6 +34,19 @@ export function displaySize(pixelWidth, pixelHeight, limit) {
 const escape = (text) =>
   text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
+/** `{% diagram "name", "caption" %}`: a hand-drawn SVG in `content/img/`, linked to itself to open full size. */
+export function diagram(name, caption) {
+  if (!caption) throw new Error(`The diagram "${name}" needs a caption`);
+  const src = `/img/${name}.svg`;
+  const text = escape(caption);
+  return [
+    '<figure class="diagram">',
+    `<a href="${src}"><img src="${src}" alt="${text}"></a>`,
+    `<figcaption class="text-center max-w-[65ch] mx-auto">${text}</figcaption>`,
+    '</figure>',
+  ].join('\n');
+}
+
 /** The shortcode, reading images from `dir`. Paths are root-absolute: HtmlBasePlugin adds the version's prefix. */
 export function createShotTag(dir) {
   return function shot(name, caption, options = {}) {

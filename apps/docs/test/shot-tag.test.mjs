@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { createShotTag, displaySize } from '../src/shot-tag.mjs';
+import { createShotTag, displaySize, diagram } from '../src/shot-tag.mjs';
 
 /** The smallest file that states a size: the PNG signature and the IHDR chunk's first fields. */
 function png(width, height) {
@@ -63,4 +63,12 @@ test('no blank lines, which would end the HTML block in Markdown', () => {
 test('a missing image or caption fails', () => {
   assert.throws(() => tag('nope', 'x'), /nope/);
   assert.throws(() => tag('desktop', ''), /caption/);
+});
+
+test('a diagram is a captioned figure that links to itself', () => {
+  const html = diagram('hosting', 'Where "it" runs');
+  assert.match(html, /^<figure class="diagram">\n<a href="\/img\/hosting\.svg">/);
+  assert.match(html, /alt="Where &quot;it&quot; runs"/);
+  assert.match(html, /<figcaption>Where &quot;it&quot; runs<\/figcaption>/);
+  assert.throws(() => diagram('hosting'), /needs a caption/);
 });

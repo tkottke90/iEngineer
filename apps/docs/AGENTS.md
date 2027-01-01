@@ -14,7 +14,7 @@ Wrap a description of something the app does not do yet in `{% future %}` … `{
 
 ## Diagrams
 
-Hand-written SVG in `content/img/`, linked to itself so it opens full size. They are not screenshots: `content/img/shots/` and the rules below are for those only.
+Hand-written SVG in `content/img/`, put in a page with `{% diagram "<name>", "What it shows" %}`: a centred figure that opens full size. The caption is also the alt text. They are not screenshots: `content/img/shots/` and the rules below are for those only.
 
 ## Screenshots
 

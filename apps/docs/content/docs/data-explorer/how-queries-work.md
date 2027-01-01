@@ -11,7 +11,7 @@ A query takes those rows and boils them down. To answer "what was each of our dr
 you would pick the laps, keep your car's clean ones, sort them into a pile per driver, and average
 each pile. A query is those same steps.
 
-[![The five steps of a query: from, where, group, aggregate, show](/img/query-pipeline.svg)](/img/query-pipeline.svg)
+{% diagram "query-pipeline", "The five steps of a query: from, where, group, aggregate, show" %}
 
 In the app, each step is a button. Read them from left to right like a sentence.
 
@@ -32,7 +32,7 @@ In the app, each step is a button. Read them from left to right like a sentence.
 This is the part that confuses people, and it follows one rule. **The group and the axis decide the
 shape.**
 
-[![The same laps as a number, a table and a chart](/img/result-shapes.svg)](/img/result-shapes.svg)
+{% diagram "result-shapes", "The same laps as a number, a table and a chart" %}
 
 | You set          | You get  | Because                                  |
 | ---------------- | -------- | ---------------------------------------- |
