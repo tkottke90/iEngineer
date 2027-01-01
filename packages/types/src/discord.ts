@@ -53,6 +53,13 @@ export interface DiscordConnectRequest {
   token: string;
 }
 
+/** The caller's connected Discord account (`GET /api/v1/discord/link`, Docs/Specs/discord-schedule-alerts.md §1). */
+export interface DiscordLinkStatus {
+  /** Whether this server can connect accounts: it has a Discord app for it and a public address. */
+  available: boolean;
+  account: { name: string } | null;
+}
+
 /** The permissions the install link asks for: view channel (1 << 10) and send messages (1 << 11). */
 export const DISCORD_BOT_PERMISSIONS = 3072;
 

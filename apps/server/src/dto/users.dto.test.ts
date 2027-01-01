@@ -82,8 +82,6 @@ describe('toUserDTO', () => {
       groups: ['authentik Admins', 'iengineer-users'],
       iracingId: '123456',
       iracingName: null,
-      discordId: null,
-      discordName: null,
       iracingPending: null,
       preferences: DEFAULT_PREFERENCES,
       createdAt: new Date('2026-11-01T10:00:00.000Z'),

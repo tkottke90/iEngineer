@@ -1414,8 +1414,6 @@ describe('auth-strategies', () => {
         groups: ['authentik Admins', 'iengineer-users'],
         iracingId: null,
         iracingName: null,
-        discordId: null,
-        discordName: null,
         iracingPending: null,
         preferences: DEFAULT_PREFERENCES,
         createdAt: USER_ROW.createdAt,

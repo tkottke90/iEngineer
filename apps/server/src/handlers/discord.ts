@@ -1,6 +1,7 @@
 import { Router, type Request, type RequestHandler } from 'express';
 import { z } from 'zod';
 import { ZodBodyValidator, ZodParamValidator } from '../middleware/validation.js';
+import { appUrlOf } from '../config.js';
 import { DiscordError } from '../errors/discord-error.js';
 import type { Viewer } from '../entities/session-access.js';
 
@@ -29,6 +30,31 @@ const userOf = (req: Request) => (req.user as Viewer).id;
 export function createDiscordRouter({ requireUser }: DiscordRouterDeps): Router {
   const router = Router();
   router.use(requireUser);
+
+  // Connect Discord (Docs/Specs/discord-schedule-alerts.md §1). Start and callback are page loads, not API calls.
+  router.get('/link', async (req, res) => {
+    res.json(await discordOf(req).link.status(userOf(req)));
+  });
+
+  router.get('/link/start', (req, res) => {
+    res.redirect(discordOf(req).link.start(userOf(req)));
+  });
+
+  router.get('/link/callback', async (req, res) => {
+    const { code, state } = req.query;
+    const result = await discordOf(req).link.finish(
+      userOf(req),
+      typeof code === 'string' ? code : null,
+      typeof state === 'string' ? state : '',
+    );
+    const app = appUrlOf(req.app.config)?.replace(/\/$/, '') ?? '';
+    res.redirect(`${app}/preferences/discord?link=${result}`);
+  });
+
+  router.delete('/link', async (req, res) => {
+    await discordOf(req).link.unlink(userOf(req));
+    res.status(204).end();
+  });
 
   router.get('/bot', async (req, res) => {
     res.json(await discordOf(req).bots.status(userOf(req)));

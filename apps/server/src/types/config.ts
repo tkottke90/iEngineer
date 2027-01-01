@@ -136,6 +136,10 @@ export const DiscordConfigSchema = z
   .object({
     /** 32 random bytes, base64, that encrypt the bot tokens: `${DISCORD_SECRET_KEY}`. */
     secretKey: z.string().optional(),
+    /** The Discord application members connect their accounts through: `${DISCORD_CLIENT_ID}` and its secret. */
+    oauth: z
+      .object({ clientId: z.string().optional(), clientSecret: z.string().optional() })
+      .optional(),
   })
   .default({});
 

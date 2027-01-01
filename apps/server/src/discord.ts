@@ -1,5 +1,6 @@
 import type { Application } from 'express';
-import { discordSecretKeyOf, publicUrlOf } from './config.js';
+import { discordOauthOf, discordSecretKeyOf, publicUrlOf } from './config.js';
+import { DiscordLink } from './entities/discord/oauth.js';
 import { DiscordBots } from './entities/discord/bots.js';
 import { DiscordFeatures } from './entities/discord/features.js';
 import { registerSessionJoined } from './entities/discord/features/session-joined.js';
@@ -37,6 +38,13 @@ export function setupDiscord(app: Application) {
     },
     logger,
   });
-  app.discord = { bots, features, testMessage };
+  const link = new DiscordLink({
+    key,
+    oauth: discordOauthOf(app.config),
+    publicUrl: () => publicUrlOf(app.config),
+    users: app.dao.users,
+    logger,
+  });
+  app.discord = { bots, features, testMessage, link };
   return app.discord;
 }
