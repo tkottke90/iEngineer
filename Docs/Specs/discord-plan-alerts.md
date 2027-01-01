@@ -28,11 +28,11 @@ Repair alerts (part 3), acknowledge buttons on updates, a switch to turn updates
 
 ## Approaches
 
-| Approach | Trade-off | |
-| --- | --- | --- |
-| A. Compare the plan with a stored snapshot of what the team was last told | Undone edits cancel out, survives restarts; cannot say who edited | **picked** |
-| B. Build the message from the change log | Names the editor, but must net out edits, and moved times are not logged | rejected |
-| C. Every source queues a notice | Immediate, but a missed source is a silent gap | rejected |
+| Approach                                                                  | Trade-off                                                                |            |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ---------- |
+| A. Compare the plan with a stored snapshot of what the team was last told | Undone edits cancel out, survives restarts; cannot say who edited        | **picked** |
+| B. Build the message from the change log                                  | Names the editor, but must net out edits, and moved times are not logged | rejected   |
+| C. Every source queues a notice                                           | Immediate, but a missed source is a silent gap                           | rejected   |
 
 ## 1. When
 
@@ -57,6 +57,13 @@ Compared with the snapshot. Slots that have started are never reported.
 - **Fair share, in the race:** from the forecast, once a driver has been short for 10 minutes without a break, once per driver. Only counted while the times are live. Opted-out drivers are never listed (F5).
 
 A change that is undone before the update goes out is not news.
+
+**Found in review** (these narrow the rules above):
+
+- A slot has started once its time has passed, whether or not a race session is linked.
+- A pit stop or dropout restarts the ten-minute fair share clock.
+- Only a person's edit starts the two-minute wait, not the watcher's own log entries.
+- A stop under 2 minutes does not replace the drift in the off-plan line.
 
 ## 3. The message
 

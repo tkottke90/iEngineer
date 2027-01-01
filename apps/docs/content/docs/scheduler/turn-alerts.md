@@ -40,8 +40,23 @@ Two or more stints in a row are one turn, with one alert. Spotters get none.
 Handover timing is an estimate from your stint length and fuel. Don't treat "box in about 2 laps" as
 a pit call.
 
+## Plan updates
+
+Once the schedule is Final, the same channel gets a **Plan update** when:
+
+- you gain or lose a slot, driving or spotting;
+- your slot's start moves by more than the [off-plan threshold](/docs/scheduler/off-plan/), unless a
+  new turn alert already says so;
+- the schedule goes off plan (Live only);
+- a driver is short of the fair share, in the plan or for 10 minutes during the race. Opted-out
+  drivers are left out.
+
+It is one message, sent after two minutes without an edit and at most every ten minutes, so a round of
+changes doesn't flood the channel. Going off plan is sent at once. While the car is stopped it says
+for how long, and the new turn times follow once it is running.
+
 ## Not yet
 
 {% future %}
-No alerts are sent about changes to who drives, going off plan, the fair share or repairs.
+No repair alerts are sent.
 {% endfuture %}
