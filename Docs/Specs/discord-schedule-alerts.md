@@ -30,6 +30,7 @@ Part 2 and 3 alerts, spotter alerts, direct messages, escalation (N9), slash com
 
 - A driver who has not answered getting no second ping.
 - Silence because a racing PC or its connection died.
+- Telling a driver a time the server has good reason to know is wrong.
 - The channel filling with a new message each time the forecast moves a few minutes.
 
 ## Approaches
@@ -76,7 +77,9 @@ A schedule is checked while its status is **Final** or **Live**, it has a channe
 
 - A linked Race session that has started: the race forecast, whether or not the owner has pressed Go Live (builder's-check call).
 - "Telemetry" means any data about the team's car from any client in the session, not only one in the car. This needs a last-seen time per car (builder's-check call).
-- Otherwise the planned times, including when the linked car has sent no telemetry for 2 minutes. The forecast alone must not be used then: with no laps arriving, its running slot slides with the clock and the next turn never comes due.
+- **Held:** while the car has sent no telemetry for 2 minutes, or is stopped, towing, in the pits or in the garage, alerts use the last good forecast: the one from when it was last running normally. A repair time reported by the game is added. The live forecast must not be used then: with no laps arriving, its running slot slides with the clock. Alerts still come due on the held times, and no "moved" ping is sent until the car runs again.
+- A message built on held times because telemetry is missing says "based on data from <time>".
+- Planned times are used before the race, and when the car never sent any data.
 - A schedule with no start time and no tracked race sends nothing.
 
 **Turn alert (N3):** when the turn starts within the member's lead time. After a restart, an overdue one is still sent if the turn has not started.
@@ -85,7 +88,7 @@ A schedule is checked while its status is **Final** or **Live**, it has a channe
 
 - About 2 laps before the predicted stop in the outgoing turn's last slot. The prediction is the car's next stop from stint length and fuel when there is one, else the forecast slot end.
 - A pit entry in the outgoing turn's last slot sends at once, worded "The car is in the pits, you may be up". It can be a drive-through or a repair, so it does not use up the "box in about 2 laps" alert (builder's-check call).
-- Without live telemetry it is sent about 2 planned laps before the planned time, worded with the time, never "box".
+- On held or planned times it is sent about 2 laps before that time, worded with the time, never "box".
 - None for the first turn of the race, or once the incoming driver is recorded in the car.
 
 ## 4. Messages
@@ -106,6 +109,7 @@ A schedule is checked while its status is **Final** or **Live**, it has a channe
 - Any change to the start time edits the latest turn alert in place, silently.
 - A move of more than the schedule's off-plan threshold (N8), measured from the time last **pinged**, posts a new alert. The old button then answers "This alert was replaced", and the new one needs its own acknowledgement.
 - A member who loses the turn has their message edited to "This turn has changed", with no ping. Telling them properly is part 2 (N5).
+- Switching from held times back to the live forecast is a move like any other, under the same threshold.
 - A turn keeps its alerts when its slots shift but still overlap and the driver is the same; it is not a new turn.
 
 ## 6. State
@@ -114,6 +118,7 @@ Additive migration:
 
 - `users`: Discord id (unique) and name.
 - `schedules`: Discord guild and channel ids.
+- The last good forecast's turn times per schedule, so a restart during a dropout or repair does not lose them.
 - A `schedule_alerts` table: schedule, member, kind (turn, handover), slots, the time announced, message and channel ids, sent, acknowledged, replaced.
 
 The row is claimed before posting, so a restart cannot post twice. A post that fails for a passing reason is released and tried again at the next check, at most 3 times. A 403 or 404 is not retried.
@@ -124,7 +129,7 @@ It still does nothing until part 3. Its help text and the Scheduler docs say rep
 
 ## 8. Testing
 
-- Unit: which alerts are due, as a pure function of turns, times, sent rows and now; moves at, under and over the threshold; stale telemetry.
+- Unit: which alerts are due, as a pure function of turns, times, sent rows and now; moves at, under and over the threshold; held times during a dropout, a repair and after a restart.
 - Orchestration with the Discord REST client stubbed and signed interactions: send, acknowledge, wrong presser, replaced button, restart, failed post.
 - OAuth callback with Discord stubbed: bad state, account already claimed.
 - Integration: the DAO against PostgreSQL.
