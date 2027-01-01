@@ -46,9 +46,12 @@ function phrases(items: readonly NewsItem[]): string[] {
   return out;
 }
 
+/** A stop shorter than this is an ordinary one: the drift says more than the stop does. */
+const STOPPED_MIN = 2;
+
 function offLine({ driftMin, stoppedMin }: NonNullable<News['off']>): string {
   const what =
-    stoppedMin !== null
+    stoppedMin !== null && (stoppedMin >= STOPPED_MIN || !driftMin)
       ? `car stopped for ${stoppedMin} min`
       : driftMin
         ? `${Math.abs(driftMin)} min ${driftMin > 0 ? 'behind' : 'ahead'}`

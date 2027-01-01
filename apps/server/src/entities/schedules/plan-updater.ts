@@ -56,7 +56,8 @@ export class PlanUpdater {
       planShort: raceStarted ? [] : planShortfalls(bundle),
       raceShort: raceStarted ? raceShortfalls(times) : [],
       offPlanMin: row.offPlanMin,
-      lastEditAt: bundle.last?.at.getTime() ?? null,
+      // A person's edit only: the off-plan watcher logs its own switches, which could otherwise hold news back.
+      lastEditAt: bundle.last && bundle.last.userId !== null ? bundle.last.at.getTime() : null,
       turnAlerts: alerts,
       leadMinOf: (userId) => leads.get(userId) ?? 10,
       now,

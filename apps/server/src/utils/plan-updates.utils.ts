@@ -117,7 +117,10 @@ export function planUpdate(input: PlanUpdateInput): PlanUpdate {
   const add = (userId: number, item: NewsItem) =>
     members.set(userId, [...(members.get(userId) ?? []), item]);
 
-  const started = new Set(input.slots.filter((s) => s.state !== 'ahead').map((s) => s.slotNo));
+  // Before a race session is linked every slot reads as ahead, so the clock says which have started.
+  const started = new Set(
+    input.slots.filter((s) => s.state !== 'ahead' || s.start <= now).map((s) => s.slotNo),
+  );
   /** Slots whose start stays as announced: moved too little, or held. */
   const unmoved = new Map<string, string>();
   const slotNos = new Set([...Object.keys(told.slots), ...Object.keys(plan)]);
@@ -137,7 +140,7 @@ export function planUpdate(input: PlanUpdateInput): PlanUpdate {
       if (before !== null) add(before, { type: 'lost', role, slotNo, start: from });
       if (after !== null) add(after, { type: 'gained', role, slotNo, start });
     }
-    if (reassigned || !was || !is || start === null) continue;
+    if (!was || !is || start === null) continue;
     // A start nobody was told is taken as read.
     if (was.start === null) {
       kept.slots[key] = { ...was, start: is.start };
@@ -145,18 +148,20 @@ export function planUpdate(input: PlanUpdateInput): PlanUpdate {
     }
     const from = Date.parse(was.start);
     if (input.source === 'held' || Math.abs(start - from) <= input.offPlanMin * MINUTE_MS) {
-      unmoved.set(key, was.start);
+      // A slot that changed hands was just announced at its current time.
+      if (!reassigned) unmoved.set(key, was.start);
       continue;
     }
-    for (const role of ROLES) {
-      const userId = is[role];
-      if (userId === null) continue;
-      if (role === 'driver' && saidByTurnAlert(input, userId, slotNo, start)) {
-        kept.slots[key] = { ...was, start: is.start };
-        continue;
-      }
-      add(userId, { type: 'moved', role, slotNo, from, to: start });
+    // Only those who keep their place: whoever is new to the slot has just been told its time.
+    const staying = ROLES.filter((role) => is[role] !== null && was[role] === is[role]);
+    const untold = staying.filter(
+      (role) => role !== 'driver' || !saidByTurnAlert(input, is.driver!, slotNo, start),
+    );
+    for (const role of untold) {
+      add(is[role]!, { type: 'moved', role, slotNo, from, to: start });
     }
+    // With nothing left for an update to say, the turn alert's word is taken as told.
+    if (!reassigned && untold.length === 0) kept.slots[key] = { ...was, start: is.start };
   }
 
   const fairPlan = new Set(told.fairPlan);
@@ -169,6 +174,8 @@ export function planUpdate(input: PlanUpdateInput): PlanUpdate {
   }
 
   const fairRace = new Set(told.fairRace);
+  // "Without a break": a stretch nobody could check, a stop or a dropout, starts the clock again.
+  if (input.raceStarted && input.source !== 'live') kept.shortSince = {};
   if (input.raceStarted && input.source === 'live') {
     const shortNow = new Set(input.raceShort.map((s) => String(s.userId)));
     for (const userId of Object.keys(kept.shortSince)) {

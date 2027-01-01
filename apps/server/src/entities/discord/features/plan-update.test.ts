@@ -31,6 +31,14 @@ describe('planUpdateMessage', () => {
     expect(body.allowed_mentions).to.deep.equal({ parse: [], users: ['1'] });
   });
 
+  it(`should give the drift, not a stop that has only just begun ${TestTypes.UNIT}`, () => {
+    const text = (stoppedMin: number) =>
+      planUpdateMessage({ off: { driftMin: 14, stoppedMin }, members: [] }, 'Spa', linked).content;
+
+    expect(text(0)).to.contain('14 min behind');
+    expect(text(12)).to.contain('car stopped for 12 min');
+  });
+
   it(`should cut a long update and ping only those it names ${TestTypes.UNIT}`, () => {
     const members = Array.from({ length: 100 }, (_, userId) => ({
       userId,

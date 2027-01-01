@@ -120,6 +120,57 @@ describe('planUpdate', () => {
     ).to.deep.equal([2]);
   });
 
+  const short = [{ userId: SAM, laps: 41, needed: 52 }];
+
+  /** Alex spots slot 2, which Sam drives and has had a turn alert for. */
+  const spotted = [...positions(), { slotNo: 2, role: 'spotter', userId: ALEX }];
+  const alerted = {
+    kind: 'turn',
+    userId: SAM,
+    slots: [2],
+    sentAt: new Date(NOW),
+    replacedAt: null,
+  } as unknown as ScheduleAlertRow;
+
+  it(`should still tell the spotter of a move the driver's alert covers ${TestTypes.UNIT}`, () => {
+    const before = planUpdate({ ...base, positions: spotted }).kept;
+    const moved = {
+      snapshot: before,
+      positions: spotted,
+      slots: [slot(1), slot(2, 30)],
+      turnAlerts: [alerted],
+    };
+
+    const waiting = update({ ...moved, lastEditAt: NOW });
+    const later = update({ ...moved, snapshot: waiting.kept });
+
+    expect(itemsOf(later, ALEX)).to.deep.equal(['moved']);
+    expect(itemsOf(later, SAM)).to.deep.equal([]);
+  });
+
+  it(`should tell who keeps their place of a move, when another leaves the slot ${TestTypes.UNIT}`, () => {
+    const before = planUpdate({ ...base, positions: spotted }).kept;
+
+    const result = update({ snapshot: before, slots: [slot(1), slot(2, 60)] });
+
+    expect(itemsOf(result, ALEX)).to.deep.equal(['lost']);
+    expect(itemsOf(result, SAM)).to.deep.equal(['moved']);
+  });
+
+  it(`should not report a slot whose time has passed, linked or not ${TestTypes.UNIT}`, () => {
+    const result = update({ positions: [positions()[1]!], now: T0 + 30 * MIN });
+
+    expect(result.news).to.equal(null);
+  });
+
+  it(`should start the shortfall clock again after a stop ${TestTypes.UNIT}`, () => {
+    const race = { raceStarted: true, source: 'live' as const, raceShort: short };
+    const first = update(race).kept;
+    const stopped = update({ ...race, source: 'held', snapshot: first, now: NOW + 5 * MIN }).kept;
+
+    expect(update({ ...race, snapshot: stopped, now: NOW + 11 * MIN }).news).to.equal(null);
+  });
+
   const off = { state: 'off' as const, driftMin: 18, stoppedSince: null };
 
   it(`should announce off plan at once, and only once ${TestTypes.UNIT}`, () => {
@@ -149,8 +200,6 @@ describe('planUpdate', () => {
     const settled = update({ off: on, snapshot: backOn, now: NOW + 11 * MIN }).kept;
     expect(update({ off, snapshot: settled, now: NOW + 12 * MIN }).news?.off).to.not.equal(null);
   });
-
-  const short = [{ userId: SAM, laps: 41, needed: 52 }];
 
   it(`should flag a plan that is short of fair share once ${TestTypes.UNIT}`, () => {
     const first = planUpdate({ ...base, planShort: short });
