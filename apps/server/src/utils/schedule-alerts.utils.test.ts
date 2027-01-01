@@ -237,6 +237,15 @@ describe('dueAlerts', () => {
     );
   });
 
+  it(`should send the handover on planned times past the first turn ${TestTypes.UNIT}`, () => {
+    // Before a race is tracked every slot reads as ahead, those long past included.
+    const planned: AlertSlot[] = slots().map((s) => ({ ...s, state: 'ahead' }));
+
+    const actions = due({ rows: [row()], slots: planned, source: 'plan', now: T0 + 57 * MIN });
+
+    expect(brief(actions)).to.deep.equal(['send handover']);
+  });
+
   it(`should give the race's first turn no handover ${TestTypes.UNIT}`, () => {
     const opening: AlertSlot[] = [
       { slotNo: 1, state: 'ahead', driverId: SAM, start: T0, end: T0 + 60 * MIN },

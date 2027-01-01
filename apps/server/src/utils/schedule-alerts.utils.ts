@@ -134,7 +134,10 @@ export function dueAlerts(input: AlertInput): AlertAction[] {
     if (!stillTheirs) actions.push({ type: 'cancel', row });
   }
 
-  for (const [index, turn] of turns.entries()) {
+  // The first turn still to start: on planned times those long past are listed too.
+  const next = turns.find((t) => t.deferred || now <= t.start + GRACE_MS);
+
+  for (const turn of turns) {
     const mine = current.filter((r) => r.userId === turn.userId && overlaps(r.slots, turn.slots));
     const started = now > turn.start + GRACE_MS;
 
@@ -178,7 +181,7 @@ export function dueAlerts(input: AlertInput): AlertAction[] {
     }
 
     // Handover (N4): the next turn only, with someone to take over from, and nobody having answered.
-    if (index !== 0 || turn.fromUserId === null || (started && !turn.deferred)) continue;
+    if (turn !== next || turn.fromUserId === null) continue;
     if (mine.some((r) => r.ackedAt !== null)) continue;
     const handover = mine.find((r) => r.kind === 'handover');
     if (handover) {
