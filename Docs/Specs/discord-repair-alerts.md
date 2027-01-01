@@ -69,7 +69,7 @@ Repair finished: 23 min in the pits.
 ## 3. Answering
 
 - Only a schedule member who has connected Discord. Anyone else gets a private note saying how to connect.
-- **Repair** marks the stop a confirmed repair and keeps its kind, so a driver change stays one. **Not a repair** clears it (N13). Both are the existing correction on the stop, by the presser, shown as manual. A press also removes a stop kind set earlier in the web app, which would otherwise override it; so the latest answer counts (builder's-check call).
+- **Repair** marks the stop a confirmed repair and keeps its kind, so a driver change stays one. **Not a repair** clears it (N13). Both are the existing correction on the stop, by the presser, shown as manual. A stop already set by hand, in either place, cannot be answered again from Discord.
 - This needs one change to corrections: the `repair` field accepts `true` (confirmed) as well as `false`. Today a repair guessed from its length stays "probable" after being marked by hand.
 - The change log keeps each change of answer. A second press that arrives before the buttons are gone gets a private note saying who answered.
 - A Completed schedule refuses, as the web app does.
