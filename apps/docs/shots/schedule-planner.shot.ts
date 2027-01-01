@@ -19,6 +19,7 @@ defineShot(import.meta.url, {
       postError: null,
       unlinked: [],
       alerts: [],
+      buttons: 'ok',
     },
     // The page header's status, with no race running.
     '/api/v1/dashboard': samples.none,

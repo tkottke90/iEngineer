@@ -196,6 +196,7 @@ export function scheduleShot(late: number) {
         postError: null,
         unlinked: [],
         alerts: [],
+        buttons: 'ok',
       },
     },
     channels: { ...raceChannels(), schedule: { id: 4, lastGroupId: DETAIL.lastGroupId } },

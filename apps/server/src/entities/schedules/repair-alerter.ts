@@ -63,7 +63,10 @@ export class RepairAlerter {
   ): Promise<void> {
     const { stop } = action;
     const question = () => repairQuestion(row.id, row.name, stop);
-    if (action.type === 'ask' || action.type === 'retry') {
+    if (action.type === 'watch') {
+      asks.push({ ...newAsk(stop, row.discordChannelId!), quiet: true });
+      await save();
+    } else if (action.type === 'ask' || action.type === 'retry') {
       const ask = action.type === 'retry' ? action.ask : newAsk(stop, row.discordChannelId!);
       if (action.type === 'ask') asks.push(ask);
       ask.shown = answerOf(stop);

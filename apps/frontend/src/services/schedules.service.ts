@@ -77,6 +77,11 @@ export function setScheduleChannel(
   return send('PUT', `${schedulePath(id)}/discord`, { destination });
 }
 
+/** Posts a test message, with a Confirm button, to the schedule's alert channel. The owner's. */
+export function sendScheduleTest(id: number, send: Requester = request): Promise<void> {
+  return send('POST', `${schedulePath(id)}/discord/test`);
+}
+
 export function copySchedule(id: number, send: Requester = request): Promise<ScheduleDetail> {
   return send('POST', `${schedulePath(id)}/copy`);
 }

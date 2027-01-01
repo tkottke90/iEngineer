@@ -175,6 +175,7 @@ export function scheduleApi(d: ScheduleDetail, extra: Record<string, unknown> = 
       postError: null,
       unlinked: [],
       alerts: [],
+      buttons: 'ok',
     },
     '/api/v1/discord/bot': botStatus({ destination: null }),
     '/api/v1/discord/bot/guilds': [guild()],

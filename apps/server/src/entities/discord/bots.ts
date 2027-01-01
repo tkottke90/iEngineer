@@ -36,6 +36,8 @@ export interface BotHandle {
   hasPostError: boolean;
   /** That failure's reason, for the owner. */
   postError: string | null;
+  /** Discord's signed PING has reached the endpoint: clicks can arrive. */
+  endpointVerified: boolean;
   rest: REST;
   api: DiscordApi;
 }
@@ -230,6 +232,7 @@ export class DiscordBots {
       tokenRejected: row.tokenRejectedAt !== null,
       hasPostError: row.postError !== null,
       postError: row.postError,
+      endpointVerified: row.endpointVerifiedAt !== null,
       rest: client.rest,
       api: discordApi(client.rest),
     };

@@ -17,6 +17,17 @@ export function alertsOffText(alerts: ScheduleAlertsStatus | null): string | nul
   return !alerts?.off || alerts.off === 'completed' ? null : REASONS[alerts.off];
 }
 
+const BUTTONS: Record<Exclude<ScheduleAlertsStatus['buttons'], 'ok'>, string> = {
+  no_public_url: 'This server has no public address, so Discord cannot reach it.',
+  unverified: 'Discord has not reached the bot’s interactions endpoint yet.',
+};
+
+/** Why the buttons on alerts will fail, or null while they work or nothing is posted. */
+export function buttonsText(alerts: ScheduleAlertsStatus | null): string | null {
+  if (!alerts?.channel || alerts.off === 'completed' || alerts.buttons === 'ok') return null;
+  return BUTTONS[alerts.buttons] ?? null;
+}
+
 /** What to show beside the slot that starts a turn once its driver was alerted. */
 export function alertText(alerts: ScheduleAlertsStatus | null, slotNo: number): string | null {
   const sent = alerts?.alerts.filter((a) => a.slots[0] === slotNo) ?? [];
