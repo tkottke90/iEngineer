@@ -1,8 +1,9 @@
 import type { ScheduleAlertsStatus } from '@iracing-engineer/types';
 import { useSignal, useSignalEffect } from '@preact/signals';
 import { useEffect, useMemo } from 'preact/hooks';
-import { INPUT } from '@/components/camera/camera-controls';
-import { DiscordBot } from '@/models/discord-bot.model';
+import { INPUT, KEY } from '@/components/camera/camera-controls';
+import { DiscordBot, discordError } from '@/models/discord-bot.model';
+import { sendScheduleTest } from '@/services/schedules.service';
 import type { ScheduleSetup } from '@/models/schedule-setup.model';
 
 const newBot = () => new DiscordBot();
@@ -14,14 +15,17 @@ const newBot = () => new DiscordBot();
 export function AlertChannel({
   setup,
   modelFor = newBot,
+  sendTest = sendScheduleTest,
 }: {
   setup: ScheduleSetup;
   modelFor?: () => DiscordBot;
+  sendTest?: typeof sendScheduleTest;
 }) {
   const bot = useMemo(modelFor, [modelFor]);
   const saved: ScheduleAlertsStatus['channel'] = setup.alerts.value?.channel ?? null;
   const guildId = useSignal(saved?.guildId ?? '');
   const error = useSignal<string | null>(null);
+  const tested = useSignal(false);
   useEffect(() => void bot.load(), [bot]);
   useSignalEffect(() => {
     if (bot.state.value !== 'ready') return;
@@ -34,6 +38,17 @@ export function AlertChannel({
       channelId ? { guildId: guildId.value, channelId } : null,
     );
     error.value = outcome.ok ? null : outcome.message;
+    tested.value = false;
+  };
+  const test = async () => {
+    tested.value = false;
+    try {
+      await sendTest(setup.id);
+      error.value = null;
+      tested.value = true;
+    } catch (err) {
+      error.value = discordError(err);
+    }
   };
   const state = bot.state.value;
   if (state === 'loading') return null;
@@ -86,6 +101,16 @@ export function AlertChannel({
                 </option>
               ))}
             </select>
+          )}
+          {saved && saved.guildId === guildId.value && (
+            <button type="button" class={`${KEY} self-start`} onClick={() => void test()}>
+              Send test
+            </button>
+          )}
+          {tested.value && (
+            <p role="status" class="m-0 text-xs text-text-muted">
+              Sent. Press Confirm on it in Discord to check that buttons work.
+            </p>
           )}
         </>
       )}

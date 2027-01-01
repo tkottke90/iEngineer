@@ -33,16 +33,19 @@ export class TestMessage {
     deps.features.onComponent(TEST_PREFIX, (context) => this.#confirm(context));
   }
 
-  /** Posts the test message to the user's chosen channel; its confirmation starts over. */
-  async send(userId: number): Promise<DiscordBotStatus> {
+  /**
+   * Posts the test message to `channelId`, or the bot's own notification channel; its confirmation starts over.
+   */
+  async send(userId: number, channelId?: string): Promise<DiscordBotStatus> {
     const bot = await this.deps.bots.botOf(userId);
     if (!bot) throw new DiscordError('not_found', 'No bot is connected');
-    if (!bot.destination) {
+    const target = channelId ?? bot.destination?.channelId;
+    if (!target) {
       throw new DiscordError('conflict', 'Choose where notifications go first');
     }
     const nonce = randomBytes(16).toString('base64url');
     const message = await bot.api
-      .createMessage(bot.destination.channelId, testMessage(nonce))
+      .createMessage(target, testMessage(nonce))
       .catch(async (err: unknown) => {
         await this.deps.bots.report(bot, err);
         const status = discordStatusOf(err);

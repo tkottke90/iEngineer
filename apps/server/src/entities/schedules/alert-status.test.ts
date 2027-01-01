@@ -7,6 +7,7 @@ describe('ScheduleAlertStatus', () => {
   let row: Record<string, unknown>;
   let botOf: SinonStub;
   let alerts: unknown[];
+  let publicUrl: string | null;
 
   const status = (userId = 1, discordOn = true) =>
     new ScheduleAlertStatus({
@@ -14,6 +15,7 @@ describe('ScheduleAlertStatus', () => {
       rows: stub().callsFake(async () => row) as never,
       alerts: { ofSchedule: async () => alerts } as never,
       users: { discordOf: async () => new Map([[1, { id: '1', name: 'Jo' }]]) },
+      publicUrl: () => publicUrl,
       bots: () => (discordOn ? ({ botOf } as never) : null),
     }).statusFor(9, userId);
 
@@ -26,7 +28,13 @@ describe('ScheduleAlertStatus', () => {
       discordGuildId: 'g',
       discordChannelId: 'c',
     };
-    botOf = stub().resolves({ tokenRejected: false, hasPostError: false, postError: null });
+    botOf = stub().resolves({
+      tokenRejected: false,
+      hasPostError: false,
+      postError: null,
+      endpointVerified: true,
+    });
+    publicUrl = 'https://iengineer.example';
     alerts = [];
   });
 
@@ -55,6 +63,14 @@ describe('ScheduleAlertStatus', () => {
 
   it(`should say off while the server has Discord off ${TestTypes.UNIT}`, async () => {
     expect((await status(1, false)).off).to.equal('off');
+  });
+
+  it(`should say when the buttons cannot work ${TestTypes.UNIT}`, async () => {
+    expect((await status()).buttons).to.equal('ok');
+    botOf.resolves({ tokenRejected: false, postError: null, endpointVerified: false });
+    expect((await status()).buttons).to.equal('unverified');
+    publicUrl = null;
+    expect((await status()).buttons).to.equal('no_public_url');
   });
 
   it(`should tell only the owner why a post failed ${TestTypes.UNIT}`, async () => {

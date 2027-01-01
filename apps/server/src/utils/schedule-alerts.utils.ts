@@ -115,6 +115,19 @@ function upcomingTurns(slots: readonly AlertSlot[], planned: ReadonlyMap<number,
   return turns;
 }
 
+/**
+ * Whether the driver has run past their stint. The forecast cannot end the running slot in the past, so its end, and
+ * every start after it, then slides with the clock and says nothing new.
+ */
+export function overrunning(
+  slots: readonly AlertSlot[],
+  source: AlertSource,
+  now: number,
+): boolean {
+  const running = slots.find((s) => s.state === 'running');
+  return source === 'live' && running !== undefined && running.end - now < GRACE_MS;
+}
+
 const overlaps = (a: readonly number[], b: readonly number[]) => a.some((n) => b.includes(n));
 
 export function dueAlerts(input: AlertInput): AlertAction[] {
@@ -126,6 +139,8 @@ export function dueAlerts(input: AlertInput): AlertAction[] {
   // The last slot the car has reached: a stop closes a stint before the next one opens, leaving none running.
   const reached = slots.filter((s) => s.state !== 'ahead').at(-1) ?? null;
 
+  const sliding = overrunning(slots, source, now);
+
   // A member the plan no longer has on any of an alert's slots has lost the turn. Only the plan decides: stops and
   // lap pace move what the forecast says of a slot without anyone changing their mind.
   for (const row of current) {
@@ -134,7 +149,10 @@ export function dueAlerts(input: AlertInput): AlertAction[] {
     if (!stillTheirs) actions.push({ type: 'cancel', row });
   }
 
-  for (const [index, turn] of turns.entries()) {
+  // The first turn still to start: on planned times those long past are listed too.
+  const next = turns.find((t) => t.deferred || now <= t.start + GRACE_MS);
+
+  for (const turn of turns) {
     const mine = current.filter((r) => r.userId === turn.userId && overlaps(r.slots, turn.slots));
     const started = now > turn.start + GRACE_MS;
 
@@ -164,6 +182,8 @@ export function dueAlerts(input: AlertInput): AlertAction[] {
       if (leadDue && !started) send('turn', false);
     } else if (alert.sentAt === null) {
       retry(alert);
+    } else if (sliding) {
+      // They were told once; the handover below still stands.
     } else if (
       source !== 'held' &&
       Math.abs(turn.start - alert.announcedStart.getTime()) > input.offPlanMin * MINUTE_MS
@@ -178,7 +198,7 @@ export function dueAlerts(input: AlertInput): AlertAction[] {
     }
 
     // Handover (N4): the next turn only, with someone to take over from, and nobody having answered.
-    if (index !== 0 || turn.fromUserId === null || (started && !turn.deferred)) continue;
+    if (turn !== next || turn.fromUserId === null) continue;
     if (mine.some((r) => r.ackedAt !== null)) continue;
     const handover = mine.find((r) => r.kind === 'handover');
     if (handover) {

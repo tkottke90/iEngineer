@@ -54,8 +54,17 @@ describe('repairActions', () => {
     expect(due({ stops: [stop({ repair: null, kind: 'ordinary' })] })).to.deep.equal([]);
   });
 
-  it(`should not ask about one already set by hand ${TestTypes.UNIT}`, () => {
-    expect(due({ stops: [stop({ manual })] })).to.deep.equal([]);
+  it(`should watch, not ask about, one already marked a repair by hand ${TestTypes.UNIT}`, () => {
+    expect(due({ stops: [stop({ manual })] })).to.deep.equal(['watch']);
+    expect(due({ stops: [stop({ manual, repair: null, kind: 'ordinary' })] })).to.deep.equal([]);
+  });
+
+  it(`should report the finish of one it only watched ${TestTypes.UNIT}`, () => {
+    const out = stop({ exitedAt: iso(T0 + 12 * MIN), manual });
+    const watched = ask({ messageId: null, quiet: true });
+
+    expect(due({ asks: [watched], stops: [stop({ manual })] })).to.deep.equal([]);
+    expect(due({ asks: [watched], stops: [out], now: T0 + 13 * MIN })).to.deep.equal(['finish']);
   });
 
   it(`should ask once, even when the record's entry time differs ${TestTypes.UNIT}`, () => {

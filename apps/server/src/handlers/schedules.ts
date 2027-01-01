@@ -22,6 +22,7 @@ import {
   type ScheduleSettingsPatch,
 } from '@iracing-engineer/types';
 import { z } from 'zod';
+import { ScheduleError } from '../errors/schedule-error.js';
 import { DiscordError } from '../errors/discord-error.js';
 import {
   ZodBodyValidator,
@@ -306,6 +307,21 @@ export function createSchedulesRouter({ requireUser }: SchedulesRouterDeps): Rou
       res.json(await req.app.schedules.setDiscordChannel(id, userId, destination));
     },
   );
+
+  // A test to the schedule's own channel: choosing it does not show whether the bot may post there.
+  router.post('/:id/discord/test', ZodIdValidator(), async (req, res) => {
+    const id = Number(req.params.id);
+    const userId = req.user!.id;
+    const current = await req.app.schedules.get(id, userId);
+    if (!current.can.editSetup) {
+      throw new ScheduleError('forbidden', 'Only the schedule’s owner can do that');
+    }
+    if (!req.app.discord) throw new DiscordError('off', 'Discord is not set up on this server');
+    const { channel } = await req.app.scheduleAlertStatus.statusFor(id, userId);
+    if (!channel) throw new ScheduleError('invalid', 'Choose an alert channel first');
+    await req.app.discord.testMessage.send(userId, channel.channelId);
+    res.status(204).end();
+  });
 
   router.get('/:id/alerts', ZodIdValidator(), async (req, res) => {
     res.json(await req.app.scheduleAlertStatus.statusFor(Number(req.params.id), req.user!.id));

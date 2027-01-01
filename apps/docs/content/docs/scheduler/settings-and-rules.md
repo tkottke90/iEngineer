@@ -43,4 +43,8 @@ The owner picks the Discord server and channel that the schedule's
 [turn alerts](/docs/scheduler/turn-alerts/) post to, at the foot of the setup drawer. It saves as soon
 as you pick it.
 
+Then select **Send test** and press **Confirm** on the message in Discord. It shows that the bot may
+post in that channel and that its buttons reach your server. If the server cannot be reached by
+Discord, the schedule's page says the alert buttons will not work.
+
 {% shot "schedule-alert-channel", "Choosing where alerts post", width=360 %}

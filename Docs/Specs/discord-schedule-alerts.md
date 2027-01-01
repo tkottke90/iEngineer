@@ -148,3 +148,8 @@ Also: update `contracts/discord.md`, N4 in the requirements, the plan's sub-proj
 ## Left to the builder
 
 Module layout, route names, column names, where the Connect button's return lands, how often an edit may be sent.
+
+## Found in a simulated race
+
+- On planned times every slot reads as upcoming, so "the next turn" is the first one not yet started, not the first listed.
+- While a driver runs past their stint the forecast's later times slide with the clock. No "moved" alert or edit is made from them, in turn alerts or plan updates.

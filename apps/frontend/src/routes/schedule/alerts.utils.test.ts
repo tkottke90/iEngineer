@@ -1,6 +1,6 @@
 import type { ScheduleAlertsStatus } from '@iracing-engineer/types';
 import { describe, expect, it } from 'vitest';
-import { alertsOffText, alertText } from './alerts.utils';
+import { alertsOffText, alertText, buttonsText } from './alerts.utils';
 
 const status = (over: Partial<ScheduleAlertsStatus> = {}): ScheduleAlertsStatus => ({
   channel: null,
@@ -8,6 +8,7 @@ const status = (over: Partial<ScheduleAlertsStatus> = {}): ScheduleAlertsStatus 
   postError: null,
   unlinked: [],
   alerts: [],
+  buttons: 'ok',
   ...over,
 });
 
@@ -17,6 +18,15 @@ describe('alert texts', () => {
     expect(alertsOffText(status({ off: 'completed' }))).toBeNull();
     expect(alertsOffText(status())).toBeNull();
     expect(alertsOffText(null)).toBeNull();
+  });
+
+  it('warns when buttons cannot work, only once there is a channel', () => {
+    const channel = { guildId: '1', channelId: '2' };
+
+    expect(buttonsText(status({ buttons: 'unverified', channel }))).toContain('endpoint');
+    expect(buttonsText(status({ buttons: 'no_public_url', channel }))).toContain('public');
+    expect(buttonsText(status({ buttons: 'unverified' }))).toBeNull();
+    expect(buttonsText(status({ channel }))).toBeNull();
   });
 
   it('shows the acknowledgement beside the slot that starts the turn', () => {

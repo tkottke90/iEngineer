@@ -26,6 +26,7 @@ export function setupDiscord(app: Application) {
     rows: async (id) => (await app.dao.schedules.detail(id))!.row,
     alerts: app.dao.scheduleAlerts,
     users: app.dao.users,
+    publicUrl: () => publicUrlOf(app.config),
     bots: () => app.discord?.bots ?? null,
   });
   const key = discordSecretKeyOf(app.config);

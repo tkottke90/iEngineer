@@ -75,6 +75,8 @@ export interface ScheduleAlertsStatus {
   channel: DiscordDestination | null;
   /** Null while alerts are being sent. */
   off: ScheduleAlertsOff | null;
+  /** Whether a click on an alert can reach the server; alerts post either way. */
+  buttons: 'ok' | 'no_public_url' | 'unverified';
   /** The bot's last failed post, for the owner only. */
   postError: string | null;
   /** Members who have not connected a Discord account. */

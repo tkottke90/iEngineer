@@ -430,7 +430,8 @@ export function actualsOf(input: ActualsInput): ScheduleActuals {
     const repaired =
       (durationS > input.repairThresholdS && !(towed && repairPeakS === 0)) ||
       (repairPeakS ?? 0) > input.repairThresholdS;
-    stops.push({
+    // Corrected like any other: a person may answer while the car is still in the pits.
+    const underWay: ActualStop = {
       lap: null,
       enteredAt: inPit.enteredAt,
       exitedAt: null,
@@ -446,7 +447,8 @@ export function actualsOf(input: ActualsInput): ScheduleActuals {
         : null,
       change: null,
       manual: null,
-    });
+    };
+    stops.push(correctedStop(underWay));
   }
 
   const gaps: ActualGap[] = [];

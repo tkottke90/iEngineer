@@ -10,6 +10,8 @@ export interface ScheduleAlertStatusDeps {
   rows: (id: number) => Promise<ScheduleRow>;
   alerts: Pick<ScheduleAlertsDao, 'ofSchedule'>;
   users: Pick<UserDao, 'discordOf'>;
+  /** `api.publicUrl`: where Discord reaches the server with a click. */
+  publicUrl: () => string | null;
   /** Null while Discord is off. */
   bots: () => Pick<DiscordBots, 'botOf'> | null;
 }
@@ -33,6 +35,11 @@ export class ScheduleAlertStatus {
           ? { guildId: row.discordGuildId, channelId: row.discordChannelId }
           : null,
       off: this.#off(row, bot),
+      buttons: !this.deps.publicUrl()
+        ? 'no_public_url'
+        : bot && !bot.endpointVerified
+          ? 'unverified'
+          : 'ok',
       postError: userId === row.ownerId ? (bot?.postError ?? null) : null,
       unlinked: detail.members.map((m) => m.userId).filter((m) => !linked.has(m)),
       alerts: rows
