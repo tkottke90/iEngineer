@@ -78,3 +78,5 @@ Design: `Docs/Specs/discord-plan-alerts.md`. One message to a Final or Live sche
 ## Repair alerts
 
 Design: `Docs/Specs/discord-repair-alerts.md`. Messages to a Live schedule's channel with no mentions: the question, and "Repair finished". The question's buttons have `custom_id` `repair:<schedule id>:<stop entry, ms>:y|n`. A click acts only through the schedule owner's bot and from a Discord account a member has connected; the first answer is written as the stop's `repair` correction (`true` or `false`) and the buttons are removed. Anyone else, and a later click, are answered privately.
+
+`POST /api/v1/schedules/:id/discord/test` (the owner) posts the test message, with its Confirm button, to the schedule's channel: `204`. `ScheduleAlertsStatus.buttons` is `no_public_url` or `unverified` when a click cannot reach the server; alerts post either way.
