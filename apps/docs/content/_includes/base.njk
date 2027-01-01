@@ -15,7 +15,10 @@
       <a class="text-brand-400 underline" data-latest-link href="/">See the latest</a>
     </div>
     <header class="border-border flex items-center justify-between gap-4 border-b px-4 py-3">
-      <a class="font-bold" href="/">{{ site.name }}</a>
+      <a class="flex items-center gap-2 font-bold" href="/">
+        <img src="/img/logo.svg" alt="" class="size-7" />
+        {{ site.name }}
+      </a>
       <nav class="flex items-center gap-4 text-sm">
         <a class="hover:text-brand-400" href="/docs/">Docs</a>
         <span id="version-label" class="text-text-muted">v{{ site.version }}</span>
