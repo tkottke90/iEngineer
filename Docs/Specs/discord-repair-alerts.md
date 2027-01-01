@@ -94,3 +94,8 @@ Also: the Repair alerts help text, `contracts/discord.md`, the plan's table, `ap
 ## Left to the builder
 
 Module layout, the state's shape, `custom_id` data, wording.
+
+## Found in a simulated race
+
+- Corrections apply to a stop still under way, not only once it is recorded, so an answer given from the pits shows at once.
+- A repair marked by hand before anyone was asked posts no question, and still reports its end (N14).
