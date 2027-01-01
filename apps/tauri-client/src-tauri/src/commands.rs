@@ -5,6 +5,23 @@ use tracing::info;
 use crate::iracing::types::{ConnectionStatus, SessionInfo, TelemetryField, TelemetryValue};
 use crate::state::{AppConfig, AppState};
 
+// ── Help ──────────────────────────────────────────────────────────────────────
+
+/// The docs of the installed release (one copy per minor version), not the newest one's.
+const DOCS_URL: &str = concat!(
+    "https://docs.iengineer.racing/v/",
+    env!("CARGO_PKG_VERSION_MAJOR"),
+    ".",
+    env!("CARGO_PKG_VERSION_MINOR"),
+    "/"
+);
+
+/// Opens the documentation in the system browser. The address is fixed here so the webview cannot open others.
+#[tauri::command]
+pub async fn open_docs() -> Result<(), String> {
+    open::that_detached(DOCS_URL).map_err(|e| e.to_string())
+}
+
 // ── Config ────────────────────────────────────────────────────────────────────
 
 #[tauri::command]

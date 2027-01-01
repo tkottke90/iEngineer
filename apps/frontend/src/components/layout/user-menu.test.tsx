@@ -19,6 +19,8 @@ vi.mock('@/services/user.service', async () => {
 const service = await import('@/services/user.service');
 
 const { UserMenu } = await import('./user-menu');
+const { version } = (await import('../../../package.json')).default;
+const DOCS_URL = `https://docs.iengineer.racing/v/${version.replace(/\.\d+$/, '')}/`;
 
 describe('UserMenu', () => {
   const host = document.createElement('div');
@@ -44,6 +46,13 @@ describe('UserMenu', () => {
     expect(button.textContent).toContain('T. Kottke');
     expect(button.getAttribute('aria-label')).toBe('Account menu for Thomas Kottke');
     expect(button.getAttribute('popovertarget')).toBe('user-menu');
+  });
+
+  it('links to the docs of the installed version in a new tab', () => {
+    mount();
+    const link = host.querySelector(`a[href="${DOCS_URL}"]`)!;
+    expect(link.textContent).toBe('Documentation');
+    expect(link.getAttribute('target')).toBe('_blank');
   });
 
   it("shows the user's iRacing account in the menu", () => {
@@ -108,7 +117,7 @@ describe('UserMenu', () => {
     );
   });
 
-  it('offers Get client, Preferences and Log out', () => {
+  it('offers Get client, Preferences, Documentation and Log out', () => {
     mount();
     const links = [...host.querySelectorAll('#user-menu a')].map((a) => [
       a.textContent,
@@ -117,6 +126,7 @@ describe('UserMenu', () => {
     expect(links).toEqual([
       ['Get client', '/get-client'],
       ['Preferences', '/preferences'],
+      ['Documentation', DOCS_URL],
       ['Log out', '/api/v1/auth/logout'],
     ]);
   });

@@ -2,13 +2,19 @@ import { defineConfig, loadEnv } from 'vite';
 import preact from '@preact/preset-vite';
 import tailwindcss from '@tailwindcss/vite';
 import path from 'node:path';
+import { readFileSync } from 'node:fs';
 import { authGate } from './vite/auth-gate.ts';
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, import.meta.dirname, '');
   const apiTarget = env.API_URL ?? 'http://localhost:3000';
 
+  const { version } = JSON.parse(
+    readFileSync(path.join(import.meta.dirname, 'package.json'), 'utf8'),
+  ) as { version: string };
+
   return {
+    define: { __APP_VERSION__: JSON.stringify(version) },
     // preset-vite aliases react / react-dom to preact/compat for us
     // Prefresh (HMR) off: its lastSeen map keeps every rendered vnode, ~700 KB/s on a live Spotter until the tab
     // crashes (Docs/Specs/frontend-dev-memory-leak.md). A code change reloads the page instead.

@@ -13,7 +13,8 @@ and carries out the camera and OBS commands you allow. To get it, see
 
 ## The window
 
-- The **title bar** shows the version. Drag it to move the window.
+- The **title bar** shows the version. Drag it to move the window. **Docs** opens the documentation
+  for your version in your browser.
 - **Status**, **Replay** and **Settings** switch pages.
 - The three lights on the right show the state at a glance:
 

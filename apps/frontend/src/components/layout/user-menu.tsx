@@ -1,4 +1,4 @@
-import { ChevronDown, Download, LogOut, Settings } from 'lucide-preact';
+import { BookOpen, ChevronDown, Download, LogOut, Settings } from 'lucide-preact';
 import { useRef } from 'preact/hooks';
 import {
   iracingActions,
@@ -8,13 +8,18 @@ import {
 } from '@/services/user.service';
 import { IracingAccount } from './iracing-account';
 
+/** Set by vite.config.ts from package.json. */
+declare const __APP_VERSION__: string;
+
 const MENU_ID = 'user-menu';
+// The docs of the installed release (one copy per minor version), not the newest one's.
+const DOCS_URL = `https://docs.iengineer.racing/v/${__APP_VERSION__.split('.').slice(0, 2).join('.')}/`;
 
 const ITEM =
   'flex items-center gap-3 rounded-theme px-3 py-2 text-sm font-semibold tracking-[0.05em] uppercase hover:bg-surface-alt focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500';
 
 /**
- * The signed-in user's avatar; it opens a menu with their iRacing account, Get client, Preferences and Log out. A dot on the avatar
+ * The signed-in user's avatar; it opens a menu with their iRacing account, Get client, Preferences, Documentation and Log out. A dot on the avatar
  * marks an iRacing account waiting to be linked.
  */
 export function UserMenu() {
@@ -81,6 +86,12 @@ export function UserMenu() {
             <a href="/preferences" class={ITEM} onClick={close}>
               <Settings aria-hidden="true" class="size-4 text-text-muted" />
               Preferences
+            </a>
+          </li>
+          <li>
+            <a href={DOCS_URL} target="_blank" rel="noreferrer" class={ITEM} onClick={close}>
+              <BookOpen aria-hidden="true" class="size-4 text-text-muted" />
+              Documentation
             </a>
           </li>
           <li>
