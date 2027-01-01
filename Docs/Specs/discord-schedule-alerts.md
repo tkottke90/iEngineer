@@ -37,19 +37,19 @@ Part 2 and 3 alerts, spotter alerts, direct messages, escalation (N9), slash com
 
 ### Linking an account
 
-| Approach | Trade-off | |
-| --- | --- | --- |
-| A. Connect Discord (OAuth) | Verified, one click. The server admin configures one Discord app. | **picked** |
-| B. Paste a code into the bot | No new config, but clunky, and needs a posted message first | rejected |
-| C. Owner picks members | Needs the privileged members intent; a wrong pick pings a stranger | rejected |
+| Approach                     | Trade-off                                                          |            |
+| ---------------------------- | ------------------------------------------------------------------ | ---------- |
+| A. Connect Discord (OAuth)   | Verified, one click. The server admin configures one Discord app.  | **picked** |
+| B. Paste a code into the bot | No new config, but clunky, and needs a posted message first        | rejected   |
+| C. Owner picks members       | Needs the privileged members intent; a wrong pick pings a stranger | rejected   |
 
 ### Timing the alerts
 
-| Approach | Trade-off | |
-| --- | --- | --- |
+| Approach            | Trade-off                                            |                                        |
+| ------------------- | ---------------------------------------------------- | -------------------------------------- |
 | A. Check every 15 s | Nothing to reschedule; up to 15 s late; repeats work | **picked**: turn times move constantly |
-| B. Stored job queue | Exact, but every source of change must update it | rejected |
-| C. In-memory timers | As B, and still needs a sent record | rejected |
+| B. Stored job queue | Exact, but every source of change must update it     | rejected                               |
+| C. In-memory timers | As B, and still needs a sent record                  | rejected                               |
 
 ## 1. Linking (R2)
 

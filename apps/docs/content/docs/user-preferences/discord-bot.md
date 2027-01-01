@@ -4,7 +4,8 @@ order: 6
 ---
 
 You can connect your own Discord bot and have iEngineer post to a channel through it. When you join a
-session, it posts who joined, the session, the track and the car.
+session, it posts who joined, the session, the track and the car. It also posts your schedules'
+[turn alerts](/docs/scheduler/turn-alerts/).
 
 ## Before you start
 

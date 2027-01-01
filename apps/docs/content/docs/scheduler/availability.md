@@ -32,9 +32,5 @@ The panel lists what the current plan doesn't give you.
 
 ## Alert lead time
 
-How many minutes before your turn you want to be told. The default is 10.
-
-{% future %}
-No turn alerts are sent yet. The value is saved but nothing uses it. Set your own reminder. Follow
-[issue 88](https://github.com/tkottke90/iEngineer/issues/88).
-{% endfuture %}
+How many minutes before your turn you want to be told. The default is 10. See
+[Turn alerts](/docs/scheduler/turn-alerts/).

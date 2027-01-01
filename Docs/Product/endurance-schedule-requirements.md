@@ -236,7 +236,7 @@ Assumptions. These come from other work that happens before this feature. This d
 - N1. The system must integrate with Discord as a bot, and deliver alerts as messages in a Discord channel. The schedule's alerts come from its owner's bot: each user connects their own (`Docs/Specs/discord-core.md`).
 - N2. Alerts must address the affected member by their Discord identity.
 - N3. The system must alert a member before their turn as driver. The lead time is each member's own setting (R5), 10 minutes by default.
-- N4. The system must alert the next driver when the car is about to enter the pits for a handover.
+- N4. The system must alert the next driver when the car is about to enter the pits for a handover, unless that driver has acknowledged their turn alert (N10).
 - N5. The system must alert every affected member when a change to the plan alters their assignment.
 - N6. The system must alert when a driver is not on course to reach the fair share.
 - N8. A forecast change smaller than the schedule's off-plan threshold (A16) must not generate a new alert. This is the same setting as A16: below it the schedule stays on plan and sends no new alerts, and above it the schedule goes off plan (A6).

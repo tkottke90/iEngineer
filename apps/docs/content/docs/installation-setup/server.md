@@ -93,3 +93,10 @@ After a change to `.env`, use `docker compose up -d` instead.
 In `config/config.yaml`, uncomment both `discord:` and `secretKey:`. In `.env`, add
 `DISCORD_SECRET_KEY=` followed by the output of `openssl rand -base64 32`. Then run
 `docker compose up -d`. Each user then [connects a bot](/docs/user-preferences/discord-bot/).
+
+For [turn alerts](/docs/scheduler/turn-alerts/) to ping drivers, members also connect their Discord
+accounts. In the [developer portal](https://discord.com/developers/applications), create an
+application (a bot you already have will do), and under **OAuth2** add the redirect
+`https://<your address>/api/v1/discord/link/callback`, using your `api.publicUrl`. Uncomment
+`oauth:`, `clientId:` and `clientSecret:` in `config/config.yaml`, set `DISCORD_CLIENT_ID` and
+`DISCORD_CLIENT_SECRET` in `.env` from the same page of the portal, and run `docker compose up -d`.

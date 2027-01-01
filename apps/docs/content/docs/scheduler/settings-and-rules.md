@@ -37,6 +37,11 @@ The switch is meant to send a Discord message when a repair is detected, asking 
 it, and another when it ends.
 
 {% future %}
-No schedule alerts are sent yet. The switch is saved but does nothing. Don't rely on it during a race.
-Follow [issue 88](https://github.com/tkottke90/iEngineer/issues/88).
+No repair alerts are sent yet. The switch is saved but does nothing.
 {% endfuture %}
+
+## Alert channel
+
+The owner picks the Discord server and channel that the schedule's
+[turn alerts](/docs/scheduler/turn-alerts/) post to, at the foot of the setup drawer. It saves as soon
+as you pick it.
