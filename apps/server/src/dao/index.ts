@@ -14,6 +14,7 @@ import { TriggersDao } from './triggers.dao.js';
 import { TeamDao } from './team.dao.js';
 import { McpTokensDao } from './mcp-tokens.dao.js';
 import { McpWebhooksDao } from './mcp-webhooks.dao.js';
+import { ScheduleAlertsDao } from './schedule-alerts.dao.js';
 
 export function DaoList(db: Db) {
   return {
@@ -23,6 +24,7 @@ export function DaoList(db: Db) {
     clients: ClientDao.createInstance(db),
     userSessions: UserSessionsDao.createInstance(db),
     schedules: SchedulesDao.createInstance(db),
+    scheduleAlerts: ScheduleAlertsDao.createInstance(db),
     discordBots: DiscordBotsDao.createInstance(db),
     laps: LapsDao.createInstance(db),
     stops: StopsDao.createInstance(db),

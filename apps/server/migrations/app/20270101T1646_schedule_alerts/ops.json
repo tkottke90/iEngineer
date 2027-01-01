@@ -1,0 +1,599 @@
+[
+  {
+    "id": "table.schedule_alerts",
+    "label": "Create table \"schedule_alerts\"",
+    "summary": "Creates table \"schedule_alerts\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "schedule_alerts"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"schedule_alerts\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"schedule_alerts\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"schedule_alerts\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"schedule_alerts\"",
+        "sql": "CREATE TABLE \"public\".\"schedule_alerts\" (\n  \"acked_at\" timestamptz(6),\n  \"announced_start\" timestamptz(6) NOT NULL,\n  \"attempts\" int4 DEFAULT 0 NOT NULL,\n  \"channel_id\" text NOT NULL,\n  \"id\" SERIAL NOT NULL,\n  \"kind\" text NOT NULL,\n  \"message_id\" text,\n  \"replaced_at\" timestamptz(6),\n  \"schedule_id\" int4 NOT NULL,\n  \"sent_at\" timestamptz(6),\n  \"shown_at\" timestamptz(6) DEFAULT (now()) NOT NULL,\n  \"shown_start\" timestamptz(6) NOT NULL,\n  \"slots\" int2[] NOT NULL,\n  \"user_id\" int4 NOT NULL,\n  CONSTRAINT \"schedule_alerts_pkey\" PRIMARY KEY (\"id\"),\n  CONSTRAINT \"schedule_alerts_kind_check\" CHECK ((kind = ANY (ARRAY['turn'::text, 'early_pit'::text, 'handover'::text]))),\n  CONSTRAINT \"schedule_alerts_slots_elem_not_null_5b331b5b\" CHECK (array_position(\"slots\", NULL) IS NULL)\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"schedule_alerts\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"schedule_alerts\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"schedule_alerts\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "column.public.schedules.alert_times",
+    "label": "Add column \"alert_times\" to \"schedules\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "alert_times",
+        "table": "schedules"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"alert_times\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "schedules",
+          "alert_times"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"alert_times\" on \"schedules\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"alert_times\"",
+        "sql": "ALTER TABLE \"public\".\"schedules\" ADD COLUMN \"alert_times\" jsonb"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"alert_times\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "schedules",
+          "alert_times"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"alert_times\" on \"schedules\""
+        }
+      },
+      {
+        "description": "verify column \"alert_times\" has type \"jsonb\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "schedules",
+          "alert_times",
+          "jsonb"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.schedules.discord_channel_id",
+    "label": "Add column \"discord_channel_id\" to \"schedules\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "discord_channel_id",
+        "table": "schedules"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"discord_channel_id\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "schedules",
+          "discord_channel_id"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"discord_channel_id\" on \"schedules\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"discord_channel_id\"",
+        "sql": "ALTER TABLE \"public\".\"schedules\" ADD COLUMN \"discord_channel_id\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"discord_channel_id\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "schedules",
+          "discord_channel_id"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"discord_channel_id\" on \"schedules\""
+        }
+      },
+      {
+        "description": "verify column \"discord_channel_id\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "schedules",
+          "discord_channel_id",
+          "text"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.schedules.discord_guild_id",
+    "label": "Add column \"discord_guild_id\" to \"schedules\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "discord_guild_id",
+        "table": "schedules"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"discord_guild_id\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "schedules",
+          "discord_guild_id"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"discord_guild_id\" on \"schedules\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"discord_guild_id\"",
+        "sql": "ALTER TABLE \"public\".\"schedules\" ADD COLUMN \"discord_guild_id\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"discord_guild_id\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "schedules",
+          "discord_guild_id"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"discord_guild_id\" on \"schedules\""
+        }
+      },
+      {
+        "description": "verify column \"discord_guild_id\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "schedules",
+          "discord_guild_id",
+          "text"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.users.discord_id",
+    "label": "Add column \"discord_id\" to \"users\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "discord_id",
+        "table": "users"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"discord_id\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "users",
+          "discord_id"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"discord_id\" on \"users\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"discord_id\"",
+        "sql": "ALTER TABLE \"public\".\"users\" ADD COLUMN \"discord_id\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"discord_id\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "users",
+          "discord_id"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"discord_id\" on \"users\""
+        }
+      },
+      {
+        "description": "verify column \"discord_id\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "users",
+          "discord_id",
+          "text"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.users.discord_name",
+    "label": "Add column \"discord_name\" to \"users\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "discord_name",
+        "table": "users"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"discord_name\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "users",
+          "discord_name"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"discord_name\" on \"users\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"discord_name\"",
+        "sql": "ALTER TABLE \"public\".\"users\" ADD COLUMN \"discord_name\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"discord_name\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "users",
+          "discord_name"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"discord_name\" on \"users\""
+        }
+      },
+      {
+        "description": "verify column \"discord_name\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "users",
+          "discord_name",
+          "text"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.users.users_discord_id_key",
+    "label": "Add unique constraint on \"users\" (discord_id)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "users_discord_id_key",
+        "table": "users"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"users_discord_id_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "users_discord_id_key",
+          "public",
+          "\"public\".\"users\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"users_discord_id_key\" on \"users\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"users_discord_id_key\"",
+        "sql": "ALTER TABLE \"public\".\"users\" ADD CONSTRAINT \"users_discord_id_key\" UNIQUE (\"discord_id\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"users_discord_id_key\" exists on (discord_id)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "users_discord_id_key",
+          "public",
+          "\"public\".\"users\"",
+          "u",
+          "[\"discord_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.schedule_alerts.schedule_alerts_schedule_id_idx",
+    "label": "Create index \"schedule_alerts_schedule_id_idx\" on \"schedule_alerts\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "schedule_alerts_schedule_id_idx",
+        "table": "schedule_alerts"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"schedule_alerts_schedule_id_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"schedule_alerts_schedule_id_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"schedule_alerts_schedule_id_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"schedule_alerts_schedule_id_idx\"",
+        "sql": "CREATE INDEX \"schedule_alerts_schedule_id_idx\" ON \"public\".\"schedule_alerts\" (\"schedule_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"schedule_alerts_schedule_id_idx\" exists on \"schedule_alerts\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"schedule_alerts_schedule_id_idx\"",
+          "i",
+          "I",
+          "\"public\".\"schedule_alerts\"",
+          "btree",
+          "[\"schedule_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.schedule_alerts.schedule_alerts_user_id_idx",
+    "label": "Create index \"schedule_alerts_user_id_idx\" on \"schedule_alerts\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "schedule_alerts_user_id_idx",
+        "table": "schedule_alerts"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"schedule_alerts_user_id_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"schedule_alerts_user_id_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"schedule_alerts_user_id_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"schedule_alerts_user_id_idx\"",
+        "sql": "CREATE INDEX \"schedule_alerts_user_id_idx\" ON \"public\".\"schedule_alerts\" (\"user_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"schedule_alerts_user_id_idx\" exists on \"schedule_alerts\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"schedule_alerts_user_id_idx\"",
+          "i",
+          "I",
+          "\"public\".\"schedule_alerts\"",
+          "btree",
+          "[\"user_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.schedule_alerts.schedule_alerts_schedule_id_fkey",
+    "label": "Add foreign key \"schedule_alerts_schedule_id_fkey\" on \"schedule_alerts\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "schedule_alerts_schedule_id_fkey",
+        "table": "schedule_alerts"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"schedule_alerts_schedule_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "schedule_alerts_schedule_id_fkey",
+          "public",
+          "\"public\".\"schedule_alerts\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"schedule_alerts_schedule_id_fkey\" on \"schedule_alerts\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"schedule_alerts_schedule_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"schedule_alerts\"\nADD CONSTRAINT \"schedule_alerts_schedule_id_fkey\"\nFOREIGN KEY (\"schedule_id\")\nREFERENCES \"public\".\"schedules\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"schedule_alerts_schedule_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "schedule_alerts_schedule_id_fkey",
+          "public",
+          "\"public\".\"schedule_alerts\"",
+          "f",
+          "[\"schedule_id\"]",
+          "\"public\".\"schedules\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.schedule_alerts.schedule_alerts_user_id_fkey",
+    "label": "Add foreign key \"schedule_alerts_user_id_fkey\" on \"schedule_alerts\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "schedule_alerts_user_id_fkey",
+        "table": "schedule_alerts"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"schedule_alerts_user_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "schedule_alerts_user_id_fkey",
+          "public",
+          "\"public\".\"schedule_alerts\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"schedule_alerts_user_id_fkey\" on \"schedule_alerts\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"schedule_alerts_user_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"schedule_alerts\"\nADD CONSTRAINT \"schedule_alerts_user_id_fkey\"\nFOREIGN KEY (\"user_id\")\nREFERENCES \"public\".\"users\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"schedule_alerts_user_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "schedule_alerts_user_id_fkey",
+          "public",
+          "\"public\".\"schedule_alerts\"",
+          "f",
+          "[\"user_id\"]",
+          "\"public\".\"users\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  }
+]

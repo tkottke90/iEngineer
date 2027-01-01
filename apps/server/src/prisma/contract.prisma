@@ -520,6 +520,9 @@ model Users {
   // The last signed-in request from a browser, written at most hourly: agent tokens stop without it
   // (Docs/Specs/mcp-server.md).
   lastWebUse  DateTime(precision: 6)? @map("last_web_use")
+  // The Discord account the user connected, so a bot can address them (Docs/Specs/discord-schedule-alerts.md §1).
+  discordId   String?                 @unique @map("discord_id")
+  discordName String?                 @map("discord_name")
 
   mcpTokens           McpTokens[]
   overlays            Overlays[]
@@ -536,6 +539,7 @@ model Users {
   metrics             Metrics[]
   schedules           Schedules[]
   scheduleMembers     ScheduleMembers[]
+  scheduleAlerts      ScheduleAlerts[]
   scheduleChanges     ScheduleChanges[]
   schedulePositions   SchedulePositions[]
   scheduleChangeGroups ScheduleChangeGroups[]
@@ -615,6 +619,11 @@ model Schedules {
   lockedThrough    Int                    @default(0) @map("locked_through")
   // The plan's own slots once re-timed (Docs/Specs/schedule-replan.md §1): [{ n, startMin, endMin }]; null follows the settings.
   slotPlan         Json(storage: jsonb)?  @map("slot_plan")
+  // Where its alerts post, and the turn times of the last forecast made while the car ran normally
+  // (Docs/Specs/discord-schedule-alerts.md §2, §3).
+  discordGuildId   String?                @map("discord_guild_id")
+  discordChannelId String?                @map("discord_channel_id")
+  alertTimes       Json(storage: jsonb)?  @map("alert_times")
   createdAt        DateTime(precision: 6) @default(now()) @map("created_at")
   updatedAt        DateTime(precision: 6) @default(now()) @map("updated_at")
   owner            Users                  @relation(fields: [ownerId], references: [id], onDelete: Cascade, map: "schedules_owner_id_fkey")
@@ -624,6 +633,7 @@ model Schedules {
   changeGroups     ScheduleChangeGroups[]
   corrections      ScheduleCorrections[]
   pins             SchedulePins[]
+  alerts           ScheduleAlerts[]
 
   @@index([sessionBase], map: "schedules_session_base_idx")
   @@check(expression: sql`(status = ANY (ARRAY['draft'::text, 'signup_open'::text, 'final'::text, 'live'::text, 'completed'::text]))`, map: "schedules_status_check")
@@ -872,4 +882,31 @@ model OverlayStyleFileBackups {
 
   @@id([styleId, path], map: "overlay_style_file_backups_pkey")
   @@map("overlay_style_file_backups")
+}
+
+// One alert about one member's turn (Docs/Specs/discord-schedule-alerts.md §6). The row is written before the message
+// is posted, so a restart never posts it twice.
+model ScheduleAlerts {
+  id             Int                    @id(map: "schedule_alerts_pkey") @default(autoincrement())
+  scheduleId     Int                    @map("schedule_id")
+  userId         Int                    @map("user_id")
+  kind           String
+  slots          Int(storage: int2)[]
+  // The turn's start when this alert pinged, and as the message shows it now.
+  announcedStart DateTime(precision: 6) @map("announced_start")
+  shownStart     DateTime(precision: 6) @map("shown_start")
+  shownAt        DateTime(precision: 6) @default(now()) @map("shown_at")
+  channelId      String                 @map("channel_id")
+  messageId      String?                @map("message_id")
+  attempts       Int                    @default(0)
+  sentAt         DateTime(precision: 6)? @map("sent_at")
+  ackedAt        DateTime(precision: 6)? @map("acked_at")
+  replacedAt     DateTime(precision: 6)? @map("replaced_at")
+  schedule       Schedules              @relation(fields: [scheduleId], references: [id], onDelete: Cascade, map: "schedule_alerts_schedule_id_fkey", index: "schedule_alerts_schedule_id_idx")
+  user           Users                  @relation(fields: [userId], references: [id], onDelete: Cascade, map: "schedule_alerts_user_id_fkey", index: "schedule_alerts_user_id_idx")
+
+  @@index([scheduleId], map: "schedule_alerts_schedule_id_idx")
+  @@index([userId], map: "schedule_alerts_user_id_idx")
+  @@check(expression: sql`(kind = ANY (ARRAY['turn'::text, 'early_pit'::text, 'handover'::text]))`, map: "schedule_alerts_kind_check")
+  @@map("schedule_alerts")
 }
