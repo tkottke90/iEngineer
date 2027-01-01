@@ -80,16 +80,20 @@ export class RepairAlerter {
       }
       await save();
     } else if (action.type === 'edit') {
-      action.ask.shown = answerOf(stop);
-      await save();
       const body = question();
-      await bot.api
-        .editMessage(action.ask.channelId, action.ask.messageId!, {
+      try {
+        await bot.api.editMessage(action.ask.channelId, action.ask.messageId!, {
           content: body.content,
           components: body.components,
           allowed_mentions: body.allowed_mentions,
-        })
-        .catch((err: unknown) => this.deps.bots.report(bot, err));
+        });
+      } catch (err) {
+        await this.deps.bots.report(bot, err);
+        // Tried again at the next check, unless nothing would mend it: the channel must not keep the old answer.
+        if (!FINAL_STATUSES.includes(discordStatusOf(err) ?? 0)) return;
+      }
+      action.ask.shown = answerOf(stop);
+      await save();
     } else {
       action.ask.finished = true;
       await save();

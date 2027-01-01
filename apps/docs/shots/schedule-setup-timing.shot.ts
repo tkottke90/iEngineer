@@ -15,6 +15,8 @@ defineShot(import.meta.url, {
       .first()
       .click();
     await expect(page.getByRole('dialog', { name: 'Setup' })).toBeVisible();
+    // The channel picker loads after the drawer opens and would move what is pictured.
+    await expect(page.getByLabel('Discord channel')).toBeVisible();
   },
   region: (page) => page.getByRole('dialog', { name: 'Setup' }),
 });

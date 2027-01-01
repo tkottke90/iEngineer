@@ -164,6 +164,7 @@ Users' own Discord bots (`src/entities/discord/`, `Docs/Specs/discord-core.md`, 
 - **Off the live path:** a feature posts fire-and-forget and reports failures through `bots.report`, which records a rejected token or a refused post; nothing throws into telemetry or sessions.
 - **Turn alerts** (`Docs/Specs/discord-schedule-alerts.md`): which alerts are due is the pure `dueAlerts` (`utils/schedule-alerts.utils.ts`); which times they follow (live, held while the car is not running, or planned) is `AlertTimes`; `AlertRunner` (`entities/schedules/`) claims a `schedule_alerts` row before posting, so a restart never posts twice. Never time an alert from the forecast of a car that is not running: its running slot slides with the clock. Linking accounts is `entities/discord/oauth.ts` (`discordOauth` is its test seam).
 - **Plan updates** (`Docs/Specs/discord-plan-alerts.md`): everything else the team hears is one message, from comparing the plan with `schedules.announced` in the pure `planUpdate` (`utils/plan-updates.utils.ts`). `PlanUpdater` runs in the alert runner's pass after the turn alerts. New news belongs in that comparison, not in a second message.
+- **Repair alerts** (`Docs/Specs/discord-repair-alerts.md`): `repairActions` (pure) decides, `RepairAlerter` posts, after the plan update in the same pass. A stop has two entry times over its life: match stops with `sameStop`, never `===`.
 - **Discord stubs:** `discordRest.create` (`rest.ts`) is the seam; `test/helpers/discord.ts` signs requests with a test key pair.
 
 ## DAOs and DTOs

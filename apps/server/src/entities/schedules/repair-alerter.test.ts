@@ -114,7 +114,7 @@ describe('RepairAlerter', () => {
 
     const answer = await press('n');
 
-    expect(correct.firstCall.args.slice(1)).to.deep.equal([
+    expect(correct.firstCall.args.slice(1, 4)).to.deep.equal([
       SAM,
       { target: 'stop', key: iso(T0), field: 'repair' },
       false,
@@ -151,6 +151,18 @@ describe('RepairAlerter', () => {
     expect(editMessage.firstCall.args[2].components).to.deep.equal([]);
     expect(createMessage.callCount).to.equal(2);
     expect(body(1).content).to.contain('Repair finished: 23 min');
+  });
+
+  it(`should edit again after a failed edit ${TestTypes.ORCHESTRATION}`, async () => {
+    await at(T0 + 11 * MIN);
+    stop = { ...stop, manual: { by: 'Alex', at: iso(T0 + 12 * MIN) } };
+    editMessage.onFirstCall().rejects(Object.assign(new Error('boom'), { status: 500 }));
+
+    await at(T0 + 12 * MIN);
+    await at(T0 + 12 * MIN + 15_000);
+    await at(T0 + 12 * MIN + 30_000);
+
+    expect(editMessage.callCount).to.equal(2);
   });
 
   it(`should try a failed question three times ${TestTypes.ORCHESTRATION}`, async () => {

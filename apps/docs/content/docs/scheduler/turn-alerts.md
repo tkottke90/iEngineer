@@ -55,8 +55,12 @@ It is one message, sent after two minutes without an edit and at most every ten 
 changes doesn't flood the channel. Going off plan is sent at once. While the car is stopped it says
 for how long, and the new turn times follow once it is running.
 
-## Not yet
+## Repairs
 
-{% future %}
-No repair alerts are sent.
-{% endfuture %}
+While a Live schedule is off plan because of a repair, the channel is asked **Repair** or
+**Not a repair**. Anyone on the schedule who has connected Discord can answer, once. The answer is
+the same correction as on the stop in the web app, which is where to change it. When the car leaves
+the pits the channel is told the repair is finished.
+
+A repair that costs less than the off-plan threshold is never asked about. Nobody is pinged, and an
+unanswered question changes nothing. **Repair alerts** in the schedule's setup turns this off.

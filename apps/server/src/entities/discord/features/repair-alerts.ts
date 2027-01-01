@@ -106,6 +106,7 @@ export function registerRepairButtons(deps: RepairButtonDeps): void {
             userId,
             { target: 'stop', key: stop.enteredAt, field: 'repair' },
             value === 'y',
+            { onlyUnanswered: true },
           ),
         );
         const body = repairQuestion(scheduleId, schedule.name, after ?? stop);

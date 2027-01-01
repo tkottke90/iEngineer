@@ -66,6 +66,12 @@ Repair finished: 23 min in the pits.
 - A stop first seen after it ended gets one message, in the past tense with the buttons, and no finished message.
 - After a plan update for going off plan, the question is posted second.
 
+**Found in review:**
+
+- The stop under way takes the entry time from the client's own record when there is one, so it matches the finished record to the instant. The 60 s rule covers the rest.
+- The "already answered" check is made under the schedule's lock.
+- A failed edit is tried again at each check.
+
 ## 3. Answering
 
 - Only a schedule member who has connected Discord. Anyone else gets a private note saying how to connect.

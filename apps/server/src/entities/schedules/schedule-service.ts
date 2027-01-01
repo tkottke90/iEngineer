@@ -481,6 +481,7 @@ export class ScheduleService {
     sessionKey: string,
     c: ScheduleCorrectionKey,
     value: unknown,
+    { onlyUnanswered = false }: { onlyUnanswered?: boolean } = {},
   ): Promise<void> {
     return this.#run(() =>
       this.#locked(id, async (w) => {
@@ -499,14 +500,25 @@ export class ScheduleService {
           throw new ScheduleError('invalid', `Slot ${value} is not in this plan`);
         }
         // A stop corrected while under way is keyed by a slightly different entry time from its record.
-        const held =
+        const here =
           c.target === 'stop'
-            ? (await w.stopCorrections(sessionKey)).find(
-                (r) => r.field === c.field && sameStop(r.targetKey, c.key),
-              )
-            : undefined;
-        const targetKey = held?.targetKey ?? c.key;
+            ? (await w.stopCorrections(sessionKey)).filter((r) => sameStop(r.targetKey, c.key))
+            : [];
+        // Checked under the lock, so of two answers to one question only the first is taken.
+        const answered = here.find((r) => r.field === 'repair' || r.field === 'kind');
+        if (onlyUnanswered && answered) {
+          const name = (await w.namesOf([answered.userId])).get(answered.userId ?? 0);
+          throw new ScheduleError('conflict', `Already marked by ${name ?? 'someone'}.`);
+        }
+        const held = here
+          .filter((r) => r.field === c.field)
+          .sort((a, b) => b.at.getTime() - a.at.getTime());
+        const targetKey = held[0]?.targetKey ?? c.key;
         const key = { sessionKey, target: c.target, targetKey, field: c.field };
+        // Older rows for the same stop would come back once this one is removed.
+        for (const stale of held.slice(1)) {
+          await w.removeCorrection({ ...key, targetKey: stale.targetKey });
+        }
         const before = (await w.correction(key))?.value ?? null;
         if (JSON.stringify(before) === JSON.stringify(value)) return;
         await (value === null

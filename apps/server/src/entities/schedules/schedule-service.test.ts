@@ -1135,6 +1135,51 @@ describe('ScheduleService', () => {
       });
     });
 
+    it(`should take only the first answer to a repair question ${TestTypes.ORCHESTRATION}`, async () => {
+      const entry = '2027-01-02T12:00:00.000Z';
+      w.stopCorrections.resolves([
+        { field: 'repair', targetKey: entry, userId: BEN, at: new Date(), value: true },
+      ]);
+      w.namesOf.resolves(new Map([[BEN, 'Ben']]));
+
+      const answer = service.correct(
+        4,
+        BEN,
+        '9001:2',
+        { target: 'stop', key: '2027-01-02T12:00:03.000Z', field: 'repair' },
+        false,
+        { onlyUnanswered: true },
+      );
+
+      expect(await answer.catch((e: Error) => e.message)).to.equal('Already marked by Ben.');
+      expect(w.setCorrection.called).to.equal(false);
+    });
+
+    it(`should remove every row of a stop named by two entry times ${TestTypes.ORCHESTRATION}`, async () => {
+      const row = (targetKey: string, at: number) => ({
+        field: 'repair',
+        targetKey,
+        userId: BEN,
+        at: new Date(at),
+        value: false,
+      });
+      w.stopCorrections.resolves([
+        row('2027-01-02T12:00:00.000Z', 1),
+        row('2027-01-02T12:00:03.000Z', 2),
+      ]);
+      w.correction.resolves({ value: false });
+
+      await service.correct(
+        4,
+        BEN,
+        '9001:2',
+        { target: 'stop', key: '2027-01-02T12:00:03.000Z', field: 'repair' },
+        null,
+      );
+
+      expect(w.removeCorrection.callCount).to.equal(2);
+    });
+
     it(`should write and log nothing when the value is already set ${TestTypes.ORCHESTRATION}`, async () => {
       w.correction.resolves({ value: 'repair' });
       await service.correct(

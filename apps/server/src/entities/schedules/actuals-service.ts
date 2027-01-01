@@ -184,6 +184,7 @@ export class ScheduleActualsService {
     userId: number,
     c: ScheduleCorrectionKey,
     value: unknown,
+    options: { onlyUnanswered?: boolean } = {},
   ): Promise<ScheduleActuals> {
     // A stranger is refused before learning whether there is a race.
     await this.deps.schedules.get(id, userId);
@@ -194,7 +195,7 @@ export class ScheduleActualsService {
       throw toScheduleError(err);
     }
     if (!race) throw new ScheduleError('invalid', 'There is no race to correct yet');
-    await this.deps.schedules.correct(id, userId, race.key, c, value);
+    await this.deps.schedules.correct(id, userId, race.key, c, value, options);
     this.deps.notifyActuals?.(id);
     return this.actualsFor(id, userId);
   }
@@ -231,8 +232,12 @@ export class ScheduleActualsService {
     if (!context.race.getSnapshot().field[carIdx]?.onPitRoad) {
       return { driverId, inPit: null, lastStop };
     }
-    const enteredAt =
-      (await openPitEntryOf(this.pool, key, carIdx)) ?? new Date(this.#now()).toISOString();
+    // The client's own entry time first: it is what the finished record will carry, on the same clock, so the stop
+    // keeps one identity. The pit event's is the server's clock.
+    const own = strategy?.openPit()?.enteredAt;
+    const enteredAt = own
+      ? new Date(own).toISOString()
+      : ((await openPitEntryOf(this.pool, key, carIdx)) ?? new Date(this.#now()).toISOString());
     // The strategy snapshot is not cheap: read only while the car is on pit road.
     const pit = strategy?.snapshot(this.#now()).pit;
     // While the game is not reporting the repair time (the driver is out of the car), the held time counted down from the
