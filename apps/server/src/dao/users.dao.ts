@@ -20,6 +20,12 @@ export interface IracingAccepted {
   displaced: { userId: number; iracingId: string } | null;
 }
 
+/** A connected Discord account (Docs/Specs/discord-schedule-alerts.md §1). */
+export interface DiscordAccount {
+  id: string;
+  name: string;
+}
+
 export interface IracingUnlinked {
   user: User;
   before: string | null;
@@ -108,6 +114,34 @@ export class UserDao extends BaseDao<UsersCollection> {
         .where({ id })
         .update({ preferences: mergePreferences(me.preferences, patch) as User['preferences'] });
     });
+  }
+
+  /** Connects the user's Discord account; `taken` when another user holds it. */
+  async setDiscord(userId: number, account: DiscordAccount): Promise<'linked' | 'taken'> {
+    try {
+      await this.update(userId, { discordId: account.id, discordName: account.name });
+      return 'linked';
+    } catch (err) {
+      if (isUniqueViolation(err)) return 'taken';
+      throw err;
+    }
+  }
+
+  async clearDiscord(userId: number): Promise<void> {
+    await this.update(userId, { discordId: null, discordName: null });
+  }
+
+  /** The Discord accounts of those users who connected one, by user id. */
+  async discordOf(userIds: readonly number[]): Promise<Map<number, DiscordAccount>> {
+    if (userIds.length === 0) return new Map();
+    const rows = await this.collection.where((u) => u.id.in([...userIds])).all();
+    return new Map(
+      rows.flatMap((u) =>
+        u.discordId === null
+          ? []
+          : [[u.id, { id: u.discordId, name: u.discordName ?? u.discordId }] as const],
+      ),
+    );
   }
 
   /** Records a signed-in browser request. Raw SQL so `updatedAt`, which the API shows, stays put. */

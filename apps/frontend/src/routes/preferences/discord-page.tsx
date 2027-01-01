@@ -1,5 +1,6 @@
 import { useMemo } from 'preact/hooks';
 import { DiscordBot } from '@/models/discord-bot.model';
+import { DiscordAccount } from './discord-account';
 import { DiscordPanel } from './discord-panel';
 import { PreferencesLayout, PreferencesPanel } from './preferences-layout';
 
@@ -10,6 +11,7 @@ export function DiscordPage({ modelFor = newModel }: { modelFor?: () => DiscordB
   const model = useMemo(modelFor, [modelFor]);
   return (
     <PreferencesLayout page="discord">
+      <DiscordAccount />
       <PreferencesPanel title="Discord">
         <DiscordPanel model={model} />
       </PreferencesPanel>

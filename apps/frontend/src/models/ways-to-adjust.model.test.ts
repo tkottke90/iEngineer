@@ -79,6 +79,8 @@ function build(over: Partial<ScheduleSetupApi> = {}, ways = [suggestion('keep')]
     setScheduleCorrection: vi.fn(),
     removeScheduleCorrection: vi.fn(),
     setSchedulePin: vi.fn(),
+    getScheduleAlerts: vi.fn(),
+    setScheduleChannel: vi.fn(),
     ...over,
   };
   const setup = new ScheduleSetup(4, api, { subscribe: () => () => {} });

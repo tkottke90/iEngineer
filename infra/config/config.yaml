@@ -46,6 +46,11 @@ database:
 # keys stops the server, so uncomment both or neither.
 # discord:
 #   secretKey: ${DISCORD_SECRET_KEY}
+#   # Members connect their Discord accounts through this application, so schedule alerts can ping them. Register
+#   # <api.publicUrl>/api/v1/discord/link/callback as its redirect URL.
+#   oauth:
+#     clientId: ${DISCORD_CLIENT_ID}
+#     clientSecret: ${DISCORD_CLIENT_SECRET}
 
 # AI agents connected with a token (Preferences, Agents).
 # mcp:

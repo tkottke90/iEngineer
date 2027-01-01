@@ -11,6 +11,7 @@ import { KEY } from '@/components/camera/camera-controls';
 import { ConfirmDialog } from '@/components/dialog';
 import { Drawer } from '@/components/drawer';
 import type { ScheduleSetup } from '@/models/schedule-setup.model';
+import { AlertChannel } from './alert-channel';
 import {
   changedFields,
   clearsText,
@@ -241,9 +242,10 @@ export function SetupDrawer({
           label="Repair alerts"
           checked={v.repairAlerts}
           disabled={off}
-          note="Discord alerts when a repair starts and ends."
+          note="Not sent yet: repair alerts are still to come."
           onCommit={(repairAlerts) => edit({ repairAlerts })}
         />
+        {d.can.editSetup && <AlertChannel setup={setup} />}
         <h3 class={`m-0 ${HEADING}`}>Rules</h3>
         <p class="m-0 text-xs text-text-muted">
           A fixed set. Breaking a rule shows a warning and never blocks a signup.

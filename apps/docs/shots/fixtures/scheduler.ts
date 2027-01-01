@@ -1,3 +1,10 @@
+import {
+  botStatus,
+  channel,
+  CHANNEL_ID,
+  guild,
+  GUILD_ID,
+} from '../../../frontend/src/testing/discord';
 /** The Scheduler pages' answers: an 8-hour race being planned, and the same team's 6-hour race under way. */
 import type {
   ScheduleChange,
@@ -162,6 +169,16 @@ export function scheduleApi(d: ScheduleDetail, extra: Record<string, unknown> = 
     ...SHELL,
     [`/api/v1/schedules/${d.id}`]: d,
     [`/api/v1/schedules/${d.id}/changes`]: { groups: CHANGES, next: null },
+    [`/api/v1/schedules/${d.id}/alerts`]: {
+      channel: { guildId: GUILD_ID, channelId: CHANNEL_ID },
+      off: null,
+      postError: null,
+      unlinked: [],
+      alerts: [],
+    },
+    '/api/v1/discord/bot': botStatus({ destination: null }),
+    '/api/v1/discord/bot/guilds': [guild()],
+    [`/api/v1/discord/bot/guilds/${GUILD_ID}/channels`]: [channel()],
     ...extra,
   };
 }

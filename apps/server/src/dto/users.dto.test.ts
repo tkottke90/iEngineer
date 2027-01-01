@@ -19,6 +19,8 @@ const RECORD: User = {
   displayName: 'Name At Signup',
   iracing_id: '123456',
   iracingName: null,
+  discordId: null,
+  discordName: null,
   iracingPendingId: null,
   iracingPendingName: null,
   iracingPendingReason: null,

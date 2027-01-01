@@ -34,6 +34,7 @@ export function preferencesApi(
     '/api/v1/auth/me': { ...USER, ...over, preferences },
     '/api/v1/users/me/clients': { clients: CLIENTS },
     '/api/v1/dashboard': samples.none,
+    '/api/v1/discord/link': { available: true, account: null },
   };
 }
 

@@ -48,3 +48,25 @@ A call to Discord that it refuses with `401` marks the token rejected (`tokenRej
 ## Install link
 
 `https://discord.com/oauth2/authorize?client_id=<applicationId>&scope=bot&permissions=3072&integration_type=0`: a guild install asking for View Channel and Send Messages (`discordInstallUrl`).
+
+## Connecting an account
+
+Design: `Docs/Specs/discord-schedule-alerts.md`. One Discord application per server (`discord.oauth`), OAuth2 with scope `identify`. Signed in; each route acts on the caller.
+
+| Route                               | Answer                                                                                                                                                |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ----- | ------------------------------------------------ |
+| `GET /api/v1/discord/link`          | `DiscordLinkStatus`: whether the server can connect accounts, and the caller's account name.                                                          |
+| `GET /api/v1/discord/link/start`    | A redirect to Discord's consent page; `state` is signed, names the caller and lasts 10 minutes. `404 off` without `discord.oauth` or `api.publicUrl`. |
+| `GET /api/v1/discord/link/callback` | A redirect to `/preferences/discord?link=ok                                                                                                           | taken | failed`. `taken`: another user has that account. |
+| `DELETE /api/v1/discord/link`       | `204`; forgets the account.                                                                                                                           |
+
+The redirect URL registered with Discord is `<api.publicUrl>/api/v1/discord/link/callback`. No Discord access token is kept.
+
+## Schedule alerts
+
+| Route                                                 | Answer                                                                                                                                                     |
+| ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/v1/schedules/:id/alerts`                    | Members: `ScheduleAlertsStatus` (the channel, why none are sent, unlinked members, current alerts and acknowledgements; the post error to the owner only). |
+| `PUT /api/v1/schedules/:id/discord` `{ destination }` | The owner, not once Completed: sets or clears the channel, checked against their bot.                                                                      |
+
+A turn alert's button has `custom_id` `schedule:<alert id>`. It acts only when clicked through the bot of the schedule's owner, by the Discord account of the addressed member; anyone else is answered privately, as is a click on a replaced alert. The schedule's room gets `schedule:update { id, kind: 'alerts' }` when alerts are sent or acknowledged.

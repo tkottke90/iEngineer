@@ -14,6 +14,7 @@ import {
   type PinWrite,
   type ReplanRequest,
   type MySchedulePatch,
+  type ScheduleChannelRequest,
   type ScheduleCorrectionKey,
   type ScheduleCorrectionRequest,
   type ScheduleLinkRequest,
@@ -21,6 +22,7 @@ import {
   type ScheduleSettingsPatch,
 } from '@iracing-engineer/types';
 import { z } from 'zod';
+import { DiscordError } from '../errors/discord-error.js';
 import {
   ZodBodyValidator,
   ZodIdValidator,
@@ -70,6 +72,11 @@ export const CorrectionBodySchema = correctionKey
       ctx.addIssue({ code: 'custom', path: ['value'], message: `Not a ${c.field} value` });
     }
   });
+
+const snowflake = z.string().regex(/^\d{17,20}$/, 'Not a Discord id');
+export const ChannelBodySchema = z.strictObject({
+  destination: z.strictObject({ guildId: snowflake, channelId: snowflake }).nullable(),
+});
 
 export const FairShareBodySchema = z.strictObject({ optOut: z.boolean() });
 export const PinBodySchema = z.strictObject({ pinned: z.boolean() });
@@ -274,6 +281,36 @@ export function createSchedulesRouter({ requireUser }: SchedulesRouterDeps): Rou
   );
 
   // What happened in the linked Race session (Docs/Specs/schedule-actuals.md §2): members only.
+  // The alert channel (Docs/Specs/discord-schedule-alerts.md §2): the owner's, checked with their bot.
+  router.put(
+    '/:id/discord',
+    ZodIdValidator(),
+    ZodBodyValidator(ChannelBodySchema),
+    async (req, res) => {
+      const id = Number(req.params.id);
+      const userId = req.user!.id;
+      const { destination } = req.body as ScheduleChannelRequest;
+      if (destination) {
+        const current = await req.app.schedules.get(id, userId);
+        // The bot checked is the caller's own, so only someone who may set the channel gets that far.
+        if (current.can.editSetup) {
+          if (!req.app.discord)
+            throw new DiscordError('off', 'Discord is not set up on this server');
+          await req.app.discord.bots.assertPostable(
+            userId,
+            destination.guildId,
+            destination.channelId,
+          );
+        }
+      }
+      res.json(await req.app.schedules.setDiscordChannel(id, userId, destination));
+    },
+  );
+
+  router.get('/:id/alerts', ZodIdValidator(), async (req, res) => {
+    res.json(await req.app.scheduleAlertStatus.statusFor(Number(req.params.id), req.user!.id));
+  });
+
   router.get('/:id/actuals', ZodIdValidator(), async (req, res) => {
     res.json(await req.app.scheduleActuals.actualsFor(Number(req.params.id), req.user!.id));
   });

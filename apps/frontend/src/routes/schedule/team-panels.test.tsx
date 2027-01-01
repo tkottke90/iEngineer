@@ -77,6 +77,8 @@ describe('the Team panel and drawer', () => {
       setScheduleCorrection: vi.fn(),
       removeScheduleCorrection: vi.fn(),
       setSchedulePin: vi.fn(),
+      getScheduleAlerts: vi.fn(),
+      setScheduleChannel: vi.fn(),
     };
   });
 

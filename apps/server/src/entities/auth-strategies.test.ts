@@ -104,6 +104,8 @@ const USER_ROW: User = {
   displayName: 'Jane Racer',
   iracing_id: null,
   iracingName: null,
+  discordId: null,
+  discordName: null,
   iracingPendingId: null,
   iracingPendingName: null,
   iracingPendingReason: null,

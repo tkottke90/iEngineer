@@ -29,6 +29,8 @@ const api = (over: Partial<ScheduleSetupApi> = {}): ScheduleSetupApi => ({
   setScheduleCorrection: vi.fn(),
   removeScheduleCorrection: vi.fn(),
   setSchedulePin: vi.fn(),
+  getScheduleAlerts: vi.fn(),
+  setScheduleChannel: vi.fn(),
   ...over,
 });
 
@@ -804,5 +806,32 @@ describe('ScheduleSetup', () => {
       await setup.refresh();
       expect(setup.notices.value.map((n) => n.group.id)).toEqual(['20', '19', '18', '17', '16']);
     });
+  });
+});
+
+describe('ScheduleSetup alerts', () => {
+  const status = {
+    channel: null,
+    off: 'no_channel' as const,
+    postError: null,
+    unlinked: [],
+    alerts: [],
+  };
+
+  it('fetches the alert status again when the server says alerts changed', async () => {
+    const getScheduleAlerts = vi.fn().mockResolvedValue(status);
+    let onAlerts: (() => void) | undefined;
+    const setup = new ScheduleSetup(4, api({ getScheduleAlerts }), {
+      subscribe: (_id, _changed, _actuals, alerts) => {
+        onAlerts = alerts;
+        return () => {};
+      },
+    });
+    const stop = setup.watch();
+
+    onAlerts!();
+    await vi.waitFor(() => expect(setup.alerts.value).toEqual(status));
+
+    stop();
   });
 });

@@ -10,6 +10,7 @@ import { useEffect } from 'preact/hooks';
 import { KEY, TOUCH_KEY } from '@/components/camera/camera-controls';
 import type { ScheduleSetup } from '@/models/schedule-setup.model';
 import { CorrectDrawer } from '@/routes/schedule/correct-drawer';
+import { alertText } from '@/routes/schedule/alerts.utils';
 import { Panel } from '@/routes/schedule/setup-panels';
 import { ActualLine, PinToggle, PositionChips } from '@/routes/schedule/slot-actions';
 import { clock, schedulePath, warningText } from '@/routes/schedule/schedule.utils';
@@ -119,6 +120,9 @@ export function SlotList({
                   </span>
                 )}
                 {s.state === 'added' && <span class="text-text-muted">added</span>}
+                {setup && alertText(setup.alerts.value, s.slotNo) && (
+                  <span class="text-text-muted">{alertText(setup.alerts.value, s.slotNo)}</span>
+                )}
                 {dropped && <span>dropped</span>}
                 {canEdit(s) && (
                   <button

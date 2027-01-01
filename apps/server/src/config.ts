@@ -81,3 +81,11 @@ export function discordSecretKeyOf(config: Config): Buffer | null {
   }
   return key;
 }
+
+/** The Discord app members connect their accounts through, or null unless both its id and secret are set. */
+export function discordOauthOf(config: Config): { clientId: string; clientSecret: string } | null {
+  const oauth = config.getSection('discord', DiscordConfigSchema).oauth;
+  const clientId = oauth?.clientId?.trim();
+  const clientSecret = oauth?.clientSecret?.trim();
+  return clientId && clientSecret ? { clientId, clientSecret } : null;
+}

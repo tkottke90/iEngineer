@@ -13,6 +13,7 @@ import { DANGER_KEY } from '@/components/dialog';
 import { ScheduleSetup } from '@/models/schedule-setup.model';
 import { driftText } from '@/routes/race-control/schedule-view/schedule-view.utils';
 import { socket } from '@/services/socket';
+import { AlertsNotice } from './alerts-notice';
 import { MySettingsPanel } from './my-settings-panel';
 import { RacePanel } from './race-panel';
 import { STATUS_BANNERS, STATUS_LABELS, statusState } from './schedule.utils';
@@ -106,6 +107,7 @@ function Setup({
         onLink={() => (linking.value = true)}
         onGoLive={() => void run(() => setup.goLive())}
       />
+      <AlertsNotice setup={setup} />
       <AppliedNotice setup={setup} id={d.id} />
       <OverwriteNotices setup={setup} />
       {actionError && (

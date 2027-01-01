@@ -34,6 +34,8 @@ export interface BotHandle {
   tokenRejected: boolean;
   /** A post has failed since the last success. */
   hasPostError: boolean;
+  /** That failure's reason, for the owner. */
+  postError: string | null;
   rest: REST;
   api: DiscordApi;
 }
@@ -121,18 +123,23 @@ export class DiscordBots {
       .map((c) => ({ id: c.id, name: c.name ?? c.id }));
   }
 
-  /** Where notifications go: refused unless the bot is in that server and the channel is one it can post in. */
-  async setDestination(
-    userId: number,
-    guildId: string,
-    channelId: string,
-  ): Promise<DiscordBotStatus> {
+  /** Refuses unless the user's bot is in that server and the channel is one it can post in. */
+  async assertPostable(userId: number, guildId: string, channelId: string): Promise<void> {
     if (!(await this.guilds(userId)).some((g) => g.id === guildId)) {
       throw new DiscordError('invalid', 'The bot is not in that server');
     }
     if (!(await this.channels(userId, guildId)).some((c) => c.id === channelId)) {
       throw new DiscordError('invalid', 'The bot cannot post in that channel');
     }
+  }
+
+  /** Where notifications go: refused unless the bot is in that server and the channel is one it can post in. */
+  async setDestination(
+    userId: number,
+    guildId: string,
+    channelId: string,
+  ): Promise<DiscordBotStatus> {
+    await this.assertPostable(userId, guildId, channelId);
     const row = await this.deps.dao.setDestination(userId, guildId, channelId);
     if (!row) throw noBot();
     return this.statusOf(row);
@@ -222,6 +229,7 @@ export class DiscordBots {
         row.guildId && row.channelId ? { guildId: row.guildId, channelId: row.channelId } : null,
       tokenRejected: row.tokenRejectedAt !== null,
       hasPostError: row.postError !== null,
+      postError: row.postError,
       rest: client.rest,
       api: discordApi(client.rest),
     };

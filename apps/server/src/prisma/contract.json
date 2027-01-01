@@ -108,6 +108,10 @@
       "model": "RaceEvents",
       "namespace": "public"
     },
+    "schedule_alerts": {
+      "model": "ScheduleAlerts",
+      "namespace": "public"
+    },
     "schedule_change_groups": {
       "model": "ScheduleChangeGroups",
       "namespace": "public"
@@ -3179,6 +3183,211 @@
               "table": "race_events"
             }
           },
+          "ScheduleAlerts": {
+            "fields": {
+              "ackedAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 6
+                  }
+                }
+              },
+              "announcedStart": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 6
+                  }
+                }
+              },
+              "attempts": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "channelId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "id": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "kind": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "messageId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "replacedAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 6
+                  }
+                }
+              },
+              "scheduleId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "sentAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 6
+                  }
+                }
+              },
+              "shownAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 6
+                  }
+                }
+              },
+              "shownStart": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 6
+                  }
+                }
+              },
+              "slots": {
+                "many": {
+                  "elementNullable": false
+                },
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int2@1",
+                  "kind": "scalar"
+                }
+              },
+              "userId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {
+              "schedule": {
+                "cardinality": "N:1",
+                "nullable": false,
+                "on": {
+                  "localFields": [
+                    "scheduleId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "Schedules",
+                  "namespace": "public"
+                }
+              },
+              "user": {
+                "cardinality": "N:1",
+                "nullable": false,
+                "on": {
+                  "localFields": [
+                    "userId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "Users",
+                  "namespace": "public"
+                }
+              }
+            },
+            "storage": {
+              "fields": {
+                "ackedAt": {
+                  "column": "acked_at"
+                },
+                "announcedStart": {
+                  "column": "announced_start"
+                },
+                "attempts": {
+                  "column": "attempts"
+                },
+                "channelId": {
+                  "column": "channel_id"
+                },
+                "id": {
+                  "column": "id"
+                },
+                "kind": {
+                  "column": "kind"
+                },
+                "messageId": {
+                  "column": "message_id"
+                },
+                "replacedAt": {
+                  "column": "replaced_at"
+                },
+                "scheduleId": {
+                  "column": "schedule_id"
+                },
+                "sentAt": {
+                  "column": "sent_at"
+                },
+                "shownAt": {
+                  "column": "shown_at"
+                },
+                "shownStart": {
+                  "column": "shown_start"
+                },
+                "slots": {
+                  "column": "slots"
+                },
+                "userId": {
+                  "column": "user_id"
+                }
+              },
+              "namespaceId": "public",
+              "table": "schedule_alerts"
+            }
+          },
           "ScheduleChangeGroups": {
             "fields": {
               "action": {
@@ -4096,6 +4305,13 @@
           },
           "Schedules": {
             "fields": {
+              "alertTimes": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/jsonb@1",
+                  "kind": "scalar"
+                }
+              },
               "carIdx": {
                 "nullable": true,
                 "type": {
@@ -4111,6 +4327,20 @@
                   "typeParams": {
                     "precision": 6
                   }
+                }
+              },
+              "discordChannelId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "discordGuildId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
                 }
               },
               "durationMin": {
@@ -4305,6 +4535,21 @@
               }
             },
             "relations": {
+              "alerts": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "scheduleId"
+                  ]
+                },
+                "to": {
+                  "model": "ScheduleAlerts",
+                  "namespace": "public"
+                }
+              },
               "changeGroups": {
                 "cardinality": "1:N",
                 "on": {
@@ -4414,11 +4659,20 @@
             },
             "storage": {
               "fields": {
+                "alertTimes": {
+                  "column": "alert_times"
+                },
                 "carIdx": {
                   "column": "car_idx"
                 },
                 "createdAt": {
                   "column": "created_at"
+                },
+                "discordChannelId": {
+                  "column": "discord_channel_id"
+                },
+                "discordGuildId": {
+                  "column": "discord_guild_id"
                 },
                 "durationMin": {
                   "column": "duration_min"
@@ -5796,6 +6050,20 @@
                   }
                 }
               },
+              "discordId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "discordName": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "displayName": {
                 "nullable": false,
                 "type": {
@@ -6064,6 +6332,21 @@
                   "namespace": "public"
                 }
               },
+              "scheduleAlerts": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "userId"
+                  ]
+                },
+                "to": {
+                  "model": "ScheduleAlerts",
+                  "namespace": "public"
+                }
+              },
               "scheduleChangeGroups": {
                 "cardinality": "1:N",
                 "on": {
@@ -6237,6 +6520,12 @@
                 },
                 "createdAt": {
                   "column": "created_at"
+                },
+                "discordId": {
+                  "column": "discord_id"
+                },
+                "discordName": {
+                  "column": "discord_name"
                 },
                 "displayName": {
                   "column": "displayName"
@@ -8732,6 +9021,191 @@
               },
               "uniques": []
             },
+            "schedule_alerts": {
+              "checks": [
+                {
+                  "expression": "(kind = ANY (ARRAY['turn'::text, 'early_pit'::text, 'handover'::text]))",
+                  "name": "schedule_alerts_kind_check"
+                },
+                {
+                  "expression": "array_position(\"slots\", NULL) IS NULL",
+                  "name": "schedule_alerts_slots_elem_not_null_5b331b5b",
+                  "prefix": "schedule_alerts_slots_elem_not_null"
+                }
+              ],
+              "columns": {
+                "acked_at": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": true,
+                  "typeParams": {
+                    "precision": 6
+                  }
+                },
+                "announced_start": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 6
+                  }
+                },
+                "attempts": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "default": {
+                    "kind": "literal",
+                    "value": 0
+                  },
+                  "nullable": false
+                },
+                "channel_id": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "id": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "default": {
+                    "expression": "autoincrement()",
+                    "kind": "function"
+                  },
+                  "nullable": false
+                },
+                "kind": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "message_id": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "replaced_at": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": true,
+                  "typeParams": {
+                    "precision": 6
+                  }
+                },
+                "schedule_id": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": false
+                },
+                "sent_at": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": true,
+                  "typeParams": {
+                    "precision": 6
+                  }
+                },
+                "shown_at": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 6
+                  }
+                },
+                "shown_start": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 6
+                  }
+                },
+                "slots": {
+                  "codecId": "pg/int2@1",
+                  "dataType": "pg/int2",
+                  "many": {
+                    "elementNullable": false
+                  },
+                  "nullable": false
+                },
+                "user_id": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": false
+                }
+              },
+              "foreignKeys": [
+                {
+                  "index": {
+                    "name": "schedule_alerts_schedule_id_idx"
+                  },
+                  "name": "schedule_alerts_schedule_id_fkey",
+                  "onDelete": "cascade",
+                  "source": {
+                    "columns": [
+                      "schedule_id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "schedule_alerts"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "schedules"
+                  }
+                },
+                {
+                  "index": {
+                    "name": "schedule_alerts_user_id_idx"
+                  },
+                  "name": "schedule_alerts_user_id_fkey",
+                  "onDelete": "cascade",
+                  "source": {
+                    "columns": [
+                      "user_id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "schedule_alerts"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "users"
+                  }
+                }
+              ],
+              "indexes": [
+                {
+                  "columns": [
+                    "schedule_id"
+                  ],
+                  "name": "schedule_alerts_schedule_id_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "user_id"
+                  ],
+                  "name": "schedule_alerts_user_id_idx",
+                  "unique": false
+                }
+              ],
+              "primaryKey": {
+                "columns": [
+                  "id"
+                ],
+                "name": "schedule_alerts_pkey"
+              },
+              "uniques": []
+            },
             "schedule_change_groups": {
               "checks": [
                 {
@@ -9664,6 +10138,11 @@
                 }
               ],
               "columns": {
+                "alert_times": {
+                  "codecId": "pg/jsonb@1",
+                  "dataType": "pg/jsonb",
+                  "nullable": true
+                },
                 "car_idx": {
                   "codecId": "pg/int4@1",
                   "dataType": "pg/int4",
@@ -9680,6 +10159,16 @@
                   "typeParams": {
                     "precision": 6
                   }
+                },
+                "discord_channel_id": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "discord_guild_id": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
                 },
                 "duration_min": {
                   "codecId": "pg/int4@1",
@@ -10832,6 +11321,16 @@
                     "precision": 6
                   }
                 },
+                "discord_id": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "discord_name": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
                 "displayName": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
@@ -10937,6 +11436,11 @@
               "uniques": [
                 {
                   "columns": [
+                    "discord_id"
+                  ]
+                },
+                {
+                  "columns": [
                     "iracing_id"
                   ]
                 },
@@ -10958,7 +11462,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "ab8209f393a9dbab6588b6dc1c54b77344044dbde201e0b98547af32d3934a89"
+    "storageHash": "1a653da6dd000b180ec34d8181c9ac4b5497a18db76ebd3d93827f6328abdb1f"
   },
   "execution": {
     "executionHash": "18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d",

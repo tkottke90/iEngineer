@@ -1,5 +1,7 @@
 import type {
   ApplyPlanRequest,
+  DiscordDestination,
+  ScheduleAlertsStatus,
   ScheduleActuals,
   ScheduleCorrectionKey,
   ScheduleCorrectionRequest,
@@ -56,6 +58,23 @@ export function setScheduleStatus(
   send: Requester = request,
 ): Promise<ScheduleDetail> {
   return send('PUT', `${schedulePath(id)}/status`, { status });
+}
+
+/** Whether the schedule sends alerts, and who acknowledged (Docs/Specs/discord-schedule-alerts.md §2). */
+export function getScheduleAlerts(
+  id: number,
+  send: Requester = request,
+): Promise<ScheduleAlertsStatus> {
+  return send('GET', `${schedulePath(id)}/alerts`);
+}
+
+/** Where the schedule's alerts post; null for nowhere. The owner's. */
+export function setScheduleChannel(
+  id: number,
+  destination: DiscordDestination | null,
+  send: Requester = request,
+): Promise<ScheduleDetail> {
+  return send('PUT', `${schedulePath(id)}/discord`, { destination });
 }
 
 export function copySchedule(id: number, send: Requester = request): Promise<ScheduleDetail> {

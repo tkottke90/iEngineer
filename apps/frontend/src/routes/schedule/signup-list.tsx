@@ -10,6 +10,7 @@ import type { ScheduleSetup } from '@/models/schedule-setup.model';
 import { CorrectDrawer } from './correct-drawer';
 import { Panel } from './setup-panels';
 import { RULE_NAMES, schedulePath, slotTimeText } from './schedule.utils';
+import { alertText } from './alerts.utils';
 import { ActualLine, PinToggle, PositionChips } from './slot-actions';
 
 // The signup list (Docs/Specs/schedule-signup.md §4; mockup schedule-setup.html): every slot's driver and spotter
@@ -156,6 +157,9 @@ export function SignupList({ setup, d }: { setup: ScheduleSetup; d: ScheduleDeta
                     />
                   ))}
                 </div>
+                {alertText(setup.alerts.value, slot.n) && (
+                  <p class="m-0 text-xs text-text-muted">{alertText(setup.alerts.value, slot.n)}</p>
+                )}
                 <Conflicts check={check} slotNo={slot.n} nameOf={nameOf} />
                 <ActualLine
                   period={actuals?.periods.find((p) => p.slotNo === slot.n)}

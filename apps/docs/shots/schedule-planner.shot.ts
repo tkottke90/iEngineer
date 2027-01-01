@@ -12,6 +12,14 @@ defineShot(import.meta.url, {
     ...APP_SHELL,
     [`/api/v1/schedules/${SCHEDULE.id}`]: SCHEDULE,
     [`/api/v1/schedules/${SCHEDULE.id}/changes`]: { groups: [], next: null },
+    // Only the signup list is pictured, so the alert status is left quiet.
+    [`/api/v1/schedules/${SCHEDULE.id}/alerts`]: {
+      channel: null,
+      off: 'completed',
+      postError: null,
+      unlinked: [],
+      alerts: [],
+    },
     // The page header's status, with no race running.
     '/api/v1/dashboard': samples.none,
   },

@@ -190,6 +190,13 @@ export function scheduleShot(late: number) {
       },
       '/api/v1/schedules/4/actuals': actuals(incidents),
       '/api/v1/schedules/4/forecast': forecast(late, incidents),
+      '/api/v1/schedules/4/alerts': {
+        channel: null,
+        off: 'completed',
+        postError: null,
+        unlinked: [],
+        alerts: [],
+      },
     },
     channels: { ...raceChannels(), schedule: { id: 4, lastGroupId: DETAIL.lastGroupId } },
     scope: {

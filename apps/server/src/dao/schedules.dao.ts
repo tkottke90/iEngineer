@@ -99,6 +99,8 @@ export type ScheduleFieldsUpdate = Partial<ScheduleSettingsFields> & {
   offPlanSince?: Date | null;
   lockedThrough?: number;
   slotPlan?: Slot[] | null;
+  discordGuildId?: string | null;
+  discordChannelId?: string | null;
 };
 
 /** One schedule, locked for the length of a write: what it holds, and the changes that can be made to it. */
@@ -195,7 +197,10 @@ export interface NewSchedule {
   ownerId: number;
   inviteToken: string;
   colour: string;
-  fields: Partial<ScheduleSettingsFields>;
+  fields: Partial<ScheduleSettingsFields> & {
+    discordGuildId?: string | null;
+    discordChannelId?: string | null;
+  };
   changes: readonly NewScheduleChange[];
 }
 
@@ -271,6 +276,21 @@ export class SchedulesDao {
 
   static createInstance(db: Db): SchedulesDao {
     return new SchedulesDao(db);
+  }
+
+  /** The schedules whose alerts are checked: Final or Live, with a channel. */
+  async alerting(): Promise<ScheduleRow[]> {
+    const rows = await this.db.orm.public.Schedules.where((r) =>
+      r.status.in(['final', 'live']),
+    ).all();
+    return rows.filter((r) => r.discordChannelId !== null);
+  }
+
+  /** Keeps the turn times of the last forecast made while the car ran normally; `updatedAt` stays put. */
+  async saveAlertTimes(id: number, times: unknown): Promise<void> {
+    await this.db.orm.public.Schedules.where({ id }).update({
+      alertTimes: times as ScheduleRow['alertTimes'],
+    });
   }
 
   /** Creates a schedule with its owner as the first member and its first log entries; resolves to its id. */

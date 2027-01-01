@@ -17,25 +17,27 @@ The requirements cover seven subsystems. Each is designed on its own: spec, impl
 
 ## Summary
 
-| Done | #   | Sub-project                      | Requirements                                         | Depends on                    | Mockups                                                         | Spec                                  |
-| ---- | --- | -------------------------------- | ---------------------------------------------------- | ----------------------------- | --------------------------------------------------------------- | ------------------------------------- |
-| [x]  | 1   | Schedule core                    | P1–P17, SU12–SU16, R1, R6, S1–S2, X1–X2, Z1–Z5       | none                          | `schedules.html`, `schedule-setup.html` (create, share, status) | `Docs/Specs/schedule-core.md`         |
-| [x]  | 2a  | Signup and constraints           | SU0–SU11, SU14–SU15, R3–R5, PF1–PF7, RL5–RL7, G5, P8 | 1                             | `schedule-setup.html` (signup, rules, progress)                 | `Docs/Specs/schedule-signup.md`       |
-| [x]  | 2b  | Undo, restore and live updates   | S3–S5, M2                                            | 2a                            | `schedule-setup.html` (history)                                 | `Docs/Specs/schedule-undo-live.md`    |
-| [x]  | 3   | Plan generation                  | G1–G4, G6–G13                                        | 2a                            | `schedule-generate.html`                                        | `Docs/Specs/schedule-generate.md`     |
-| [x]  | 4a  | Session link and lifecycle       | L1–L7, AS3–AS5, T11                                  | 1; the session pipeline       | `schedule-setup.html` (race day panel)                          | `Docs/Specs/schedule-session-link.md` |
-| [x]  | 4b  | Actuals                          | T1–T3, T9, T10, T12–T13, RT1–RT7, RT9–RT10           | 4a; the `CarTracker` pipeline | `schedule-setup.html` (race day panel)                          | `Docs/Specs/schedule-actuals.md`      |
-| [x]  | 4c  | Corrections                      | T5–T7, T14, RT8                                      | 4b                            | `schedule-setup.html` (race day panel)                          | `Docs/Specs/schedule-corrections.md`  |
-| [x]  | 5a  | Forecast                         | T4, T8, F1–F6, A9                                    | 4                             | `schedule-view.html` (shown in 6)                               | `Docs/Specs/schedule-forecast.md`     |
-| [x]  | 5b  | Incidents and the off-plan state | A6–A7, A16                                           | 5a                            | `schedule-incident-growth.html`                                 | `Docs/Specs/schedule-off-plan.md`     |
-| [x]  | 5c  | Locks and pins                   | A1, A2                                               | 5b                            | `schedule-setup.html` (signup)                                  | `Docs/Specs/schedule-locks-pins.md`   |
-| [x]  | 5d  | Re-timing and suggestions        | A3–A5, A10–A14                                       | 5c; 3's engine                | `schedule-off-plan.html`                                        | `Docs/Specs/schedule-replan.md`       |
-| [x]  | 6a  | Live Schedule view               | M1, M3, M4, A8, X3, L7                               | 5                             | `schedule-view.html`, `schedule-off-plan.html` (the bars)       | `Docs/Specs/schedule-live-view.md`    |
-| [x]  | 6b  | Off plan in the live view        | A6, A10–A14 (in the browser)                         | 6a                            | `schedule-off-plan.html`, `schedule-incident-growth.html`       | `Docs/Specs/schedule-adjust-view.md`  |
-| [x]  | 6c  | Phone width                      | M6, M7                                               | 6b                            | `schedule-view.html`                                            | `Docs/Specs/schedule-phone.md`        |
-| [ ]  | 6d  | Automated UI tests               | M6 (the 390 px checks first)                         | 6c                            | none                                                            | none                                  |
-| [x]  | 7a  | Discord core                     | N1                                                   | none                          | none                                                            | `Docs/Specs/discord-core.md`          |
-| [ ]  | 7b  | Discord schedule alerts          | N2–N16, R2, R5 (alert delivery)                      | 5, 7a                         | none                                                            | none                                  |
+| Done | #   | Sub-project                      | Requirements                                         | Depends on                    | Mockups                                                         | Spec                                    |
+| ---- | --- | -------------------------------- | ---------------------------------------------------- | ----------------------------- | --------------------------------------------------------------- | --------------------------------------- |
+| [x]  | 1   | Schedule core                    | P1–P17, SU12–SU16, R1, R6, S1–S2, X1–X2, Z1–Z5       | none                          | `schedules.html`, `schedule-setup.html` (create, share, status) | `Docs/Specs/schedule-core.md`           |
+| [x]  | 2a  | Signup and constraints           | SU0–SU11, SU14–SU15, R3–R5, PF1–PF7, RL5–RL7, G5, P8 | 1                             | `schedule-setup.html` (signup, rules, progress)                 | `Docs/Specs/schedule-signup.md`         |
+| [x]  | 2b  | Undo, restore and live updates   | S3–S5, M2                                            | 2a                            | `schedule-setup.html` (history)                                 | `Docs/Specs/schedule-undo-live.md`      |
+| [x]  | 3   | Plan generation                  | G1–G4, G6–G13                                        | 2a                            | `schedule-generate.html`                                        | `Docs/Specs/schedule-generate.md`       |
+| [x]  | 4a  | Session link and lifecycle       | L1–L7, AS3–AS5, T11                                  | 1; the session pipeline       | `schedule-setup.html` (race day panel)                          | `Docs/Specs/schedule-session-link.md`   |
+| [x]  | 4b  | Actuals                          | T1–T3, T9, T10, T12–T13, RT1–RT7, RT9–RT10           | 4a; the `CarTracker` pipeline | `schedule-setup.html` (race day panel)                          | `Docs/Specs/schedule-actuals.md`        |
+| [x]  | 4c  | Corrections                      | T5–T7, T14, RT8                                      | 4b                            | `schedule-setup.html` (race day panel)                          | `Docs/Specs/schedule-corrections.md`    |
+| [x]  | 5a  | Forecast                         | T4, T8, F1–F6, A9                                    | 4                             | `schedule-view.html` (shown in 6)                               | `Docs/Specs/schedule-forecast.md`       |
+| [x]  | 5b  | Incidents and the off-plan state | A6–A7, A16                                           | 5a                            | `schedule-incident-growth.html`                                 | `Docs/Specs/schedule-off-plan.md`       |
+| [x]  | 5c  | Locks and pins                   | A1, A2                                               | 5b                            | `schedule-setup.html` (signup)                                  | `Docs/Specs/schedule-locks-pins.md`     |
+| [x]  | 5d  | Re-timing and suggestions        | A3–A5, A10–A14                                       | 5c; 3's engine                | `schedule-off-plan.html`                                        | `Docs/Specs/schedule-replan.md`         |
+| [x]  | 6a  | Live Schedule view               | M1, M3, M4, A8, X3, L7                               | 5                             | `schedule-view.html`, `schedule-off-plan.html` (the bars)       | `Docs/Specs/schedule-live-view.md`      |
+| [x]  | 6b  | Off plan in the live view        | A6, A10–A14 (in the browser)                         | 6a                            | `schedule-off-plan.html`, `schedule-incident-growth.html`       | `Docs/Specs/schedule-adjust-view.md`    |
+| [x]  | 6c  | Phone width                      | M6, M7                                               | 6b                            | `schedule-view.html`                                            | `Docs/Specs/schedule-phone.md`          |
+| [ ]  | 6d  | Automated UI tests               | M6 (the 390 px checks first)                         | 6c                            | none                                                            | none                                    |
+| [x]  | 7a  | Discord core                     | N1                                                   | none                          | none                                                            | `Docs/Specs/discord-core.md`            |
+| [x]  | 7b  | Discord turn alerts              | N1–N4, N8, N10, N16, R2, R5                          | 5, 7a                         | none                                                            | `Docs/Specs/discord-schedule-alerts.md` |
+| [ ]  | 7c  | Discord plan alerts              | N5, N6, A15                                          | 7b                            | none                                                            | none                                    |
+| [ ]  | 7d  | Discord repair alerts            | N11–N15                                              | 7b                            | none                                                            | none                                    |
 
 Build order: 1, 2a, then 2b, 3 and 4 in parallel, then 5, 6, then 7a and 7b. Sub-project 4 is split into 4a (link and lifecycle), 4b (actuals) and 4c (corrections), each needing the one before; the live fair share (T4) and working lap time (T8) moved to 5, beside the forecast that uses them. Sub-project 5 is split the same way: 5a (the forecast, rules and API only), 5b (incidents and the off-plan state), 5c (locks and pins) and 5d (re-timing and suggestions), each needing the one before. Sub-project 6 is split into 6a (the view, in Race Control, watch only), 6b (the incident card and the ways to adjust), 6c (the race-day actions in the view, at phone width) and 6d (Playwright with `@tkottke90/playwrite-test-runner` for automated UI tests, starting with 6c's 390 px checks), each needing the one before.
 
@@ -120,13 +122,13 @@ Everything above, on one live page that works on a phone.
 
 ### 7. Discord
 
-Discord is a general integration through bots that belong to users (N1). The pre-reset Discord code stays removed. Sub-project 7 is split into 7a (the core every Discord feature uses) and 7b (the schedule alerts, built on it).
+Discord is a general integration through bots that belong to users (N1). The pre-reset Discord code stays removed. Sub-project 7 is split into 7a (the core every Discord feature uses) and the schedule alerts built on it: 7b (turn alerts), 7c (plan changes, off plan, fair share) and 7d (repairs).
 
 #### 7a. Discord core
 
 Spec: `Docs/Specs/discord-core.md`. Each user connects their own bot; the server holds its token encrypted, receives clicks at a signed HTTP interactions endpoint, and routes them to the feature that registered them. Proven by two features: a notice when the owner joins a session, and a test message with a Confirm button.
 
-#### 7b. Discord schedule alerts
+#### 7b–7d. Discord schedule alerts
 
 Alerts from the schedule owner's bot, plus the acknowledge and repair-confirmation buttons, as features on 7a.
 

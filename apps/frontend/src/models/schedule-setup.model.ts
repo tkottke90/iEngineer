@@ -17,12 +17,16 @@ import {
   type ScheduleForecast,
   type SchedulePosition,
   type ScheduleSettingsPatch,
+  type DiscordDestination,
+  type ScheduleAlertsStatus,
 } from '@iracing-engineer/types';
 import { batch, computed, signal, type ReadonlySignal } from '@preact/signals';
 import {
   applySchedulePlan,
   getScheduleActuals,
   getScheduleForecast,
+  getScheduleAlerts,
+  setScheduleChannel,
   copySchedule,
   deleteSchedule,
   endScheduleRace,
@@ -72,6 +76,8 @@ export interface ScheduleSetupApi {
   setScheduleCorrection: typeof setScheduleCorrection;
   removeScheduleCorrection: typeof removeScheduleCorrection;
   setSchedulePin: typeof setSchedulePin;
+  getScheduleAlerts: typeof getScheduleAlerts;
+  setScheduleChannel: typeof setScheduleChannel;
 }
 
 const SERVICE: ScheduleSetupApi = {
@@ -98,6 +104,8 @@ const SERVICE: ScheduleSetupApi = {
   setScheduleCorrection,
   removeScheduleCorrection,
   setSchedulePin,
+  getScheduleAlerts,
+  setScheduleChannel,
 };
 
 /**
@@ -207,6 +215,8 @@ export class ScheduleSetup {
   /** The race re-projected (Docs/Specs/schedule-live-view.md §1); null until fetched. */
   readonly #forecast = signal<ScheduleForecast | null>(null);
   readonly #forecastStale = signal(false);
+  /** Whether alerts are sent and who acknowledged (Docs/Specs/discord-schedule-alerts.md §2); null until fetched. */
+  readonly #alerts = signal<ScheduleAlertsStatus | null>(null);
   /** The race's one load at a time, and what is asked of the next (Docs/Specs/schedule-repair-stop-live.md §4). */
   #raceLoading: Promise<void> | null = null;
   #want: RaceWant = { actuals: false, forecast: false, answered: null };
@@ -230,6 +240,7 @@ export class ScheduleSetup {
         if (lastGroupId !== this.#detail.peek()?.lastGroupId) void this.refresh();
       },
       () => void this.#loadRace(),
+      () => void this.loadAlerts(),
     );
     // Kept rather than looked up again: Preact runs an unmount's cleanup on a timer, which can fire after the
     // document is gone (a test environment torn down).
@@ -238,6 +249,7 @@ export class ScheduleSetup {
       if (doc.visibilityState !== 'visible') return;
       void this.refresh();
       void this.#loadRace();
+      void this.loadAlerts();
     };
     doc.addEventListener('visibilitychange', shown);
     return () => {
@@ -279,7 +291,10 @@ export class ScheduleSetup {
     const moved = detail.value.lastGroupId !== this.#detail.peek()?.lastGroupId;
     this.#detail.value = detail.value;
     // A plan change moves the forecast.
-    if (moved) void this.loadForecast();
+    if (moved) {
+      void this.loadForecast();
+      void this.loadAlerts();
+    }
     const newest = this.#groups.peek()[0]?.id;
     const page = await attemptSchedule(() =>
       this.api.listScheduleChanges(this.id, newest === undefined ? {} : { after: newest }),
@@ -355,7 +370,26 @@ export class ScheduleSetup {
         this.#error.value = outcome.message;
       }
     });
-    if (outcome.ok) await Promise.all([this.#loadChanges(), this.#loadRace()]);
+    if (outcome.ok) {
+      await Promise.all([this.#loadChanges(), this.#loadRace(), this.loadAlerts()]);
+    }
+  }
+
+  get alerts(): ReadonlySignal<ScheduleAlertsStatus | null> {
+    return this.#alerts;
+  }
+
+  /** A failed fetch keeps what is shown. */
+  async loadAlerts(): Promise<void> {
+    const outcome = await attemptSchedule(() => this.api.getScheduleAlerts(this.id));
+    if (outcome.ok) this.#alerts.value = outcome.value;
+  }
+
+  /** Where the alerts post; the owner's (Docs/Specs/discord-schedule-alerts.md §2). */
+  async setChannel(destination: DiscordDestination | null): Promise<Outcome<ScheduleDetail>> {
+    const outcome = await this.#apply(() => this.api.setScheduleChannel(this.id, destination));
+    if (outcome.ok) await this.loadAlerts();
+    return outcome;
   }
 
   /** The actuals and the forecast made from them, together. */

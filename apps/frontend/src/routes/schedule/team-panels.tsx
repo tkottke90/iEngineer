@@ -104,11 +104,20 @@ function TeamPanel({
           ? `You: ${lapsText(mine.projectedLaps)} laps · fair share ${fairShare.laps} each`
           : NO_FAIR_SHARE}
       </p>
+      <Unlinked setup={setup} d={d} />
       {open.value && (
         <TeamDrawer setup={setup} d={d} check={check} onClose={() => (open.value = false)} />
       )}
     </Panel>
   );
+}
+
+/** Who an alert can only name, not ping (Docs/Specs/discord-schedule-alerts.md §1). */
+function Unlinked({ setup, d }: { setup: ScheduleSetup; d: ScheduleDetail }) {
+  const alerts = setup.alerts.value;
+  if (!alerts?.channel || alerts.unlinked.length === 0) return null;
+  const names = d.members.filter((m) => alerts.unlinked.includes(m.userId)).map((m) => m.name);
+  return <p class="m-0 text-xs text-text-muted">Not connected to Discord: {names.join(', ')}</p>;
 }
 
 function TeamDrawer({

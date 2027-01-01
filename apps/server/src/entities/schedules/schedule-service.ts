@@ -20,6 +20,7 @@ import {
   type ScheduleListItem,
   type ScheduleSettingsPatch,
   type ScheduleStatus,
+  type DiscordDestination,
 } from '@iracing-engineer/types';
 import type {
   LiveScheduleRow,
@@ -586,6 +587,21 @@ export class ScheduleService {
     });
   }
 
+  /** Where the schedule's alerts post (Docs/Specs/discord-schedule-alerts.md §2); null for nowhere. */
+  setDiscordChannel(
+    id: number,
+    userId: number,
+    destination: DiscordDestination | null,
+  ): Promise<ScheduleDetail> {
+    return this.#write(id, userId, 'editSetup', async (w) => {
+      const before = w.row.discordChannelId;
+      const after = destination?.channelId ?? null;
+      if (before === after) return;
+      await w.update({ discordGuildId: destination?.guildId ?? null, discordChannelId: after });
+      await w.log([setup(userId, { kind: 'discord', target: null, before, after })]);
+    });
+  }
+
   /** The owner's live sessions the schedule could link to now (Docs/Specs/schedule-session-link.md §1). */
   linkSessions(id: number, userId: number): Promise<ScheduleLinkChoice[]> {
     return this.#run(async () => {
@@ -778,7 +794,15 @@ export class ScheduleService {
         ownerId: userId,
         inviteToken: this.newToken(),
         colour: pickColour([]),
-        fields: fieldsOf({ ...rest, name: copyName(name) }),
+        fields: {
+          ...fieldsOf({ ...rest, name: copyName(name) }),
+          ...(source.row.discordChannelId
+            ? {
+                discordGuildId: source.row.discordGuildId,
+                discordChannelId: source.row.discordChannelId,
+              }
+            : {}),
+        },
         changes: [
           setup(userId, { kind: 'created', target: null, before: null, after: null }),
           setup(userId, { kind: 'copied', target: null, before: null, after: { fromId: id } }),

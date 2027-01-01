@@ -21,6 +21,8 @@ const ROW: UserRow = {
   displayName: 'Jane Racer',
   iracing_id: '123456',
   iracingName: null,
+  discordId: null,
+  discordName: null,
   iracingPendingId: null,
   iracingPendingName: null,
   iracingPendingReason: null,

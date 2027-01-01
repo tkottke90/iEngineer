@@ -202,6 +202,7 @@ export async function createApp() {
         idleMs: app.config.getSection('pipeline', PipelineConfigSchema).idleSessionMs,
       });
       void app.streams.start();
+      app.discord?.alerts.start();
     },
     stop: async () => {
       app.logger.info('Shutting down');
@@ -216,6 +217,7 @@ export async function createApp() {
       app.sessionMembership.stop();
       app.scheduleLinks.stop();
       app.scheduleOffPlan.stop();
+      app.discord?.alerts.stop();
       app.liveViewers.stop();
       app.agentEvents.stop();
       app.agentWebhooks.stop();

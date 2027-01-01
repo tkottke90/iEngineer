@@ -75,6 +75,9 @@ services:
       DATABASE_PASSWORD: ${POSTGRES_PASSWORD:-iracing}
       # Read by the config's ${DISCORD_SECRET_KEY}; empty leaves Discord off.
       DISCORD_SECRET_KEY: ${DISCORD_SECRET_KEY:-}
+      # ${DISCORD_CLIENT_ID} and its secret: the app members connect their Discord accounts through.
+      DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID:-}
+      DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET:-}
     volumes:
       - ./config:/config:ro
     depends_on:
