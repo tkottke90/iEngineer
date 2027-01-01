@@ -250,7 +250,7 @@ describe('schedule routes', () => {
         { target: 'stint', key: '7', field: 'start', value: 'yesterday' },
         { target: 'stint', key: '7', field: 'slot', value: 0 },
         { target: 'stop', key: STOP, field: 'kind', value: 'pit' },
-        { target: 'stop', key: STOP, field: 'repair', value: true },
+        { target: 'stop', key: STOP, field: 'repair', value: 'yes' },
         { target: 'stop', key: '7', field: 'kind', value: 'repair' },
         { target: 'stint', key: 'seven', field: 'driver', value: 2 },
         { target: 'stop', key: STOP, field: 'driver', value: 2 },

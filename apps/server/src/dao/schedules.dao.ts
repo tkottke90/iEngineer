@@ -140,6 +140,8 @@ export interface ScheduleWriter {
   markUndone(groupId: bigint, by: bigint): Promise<void>;
   /** The correction on one recorded value, or null. */
   correction(key: CorrectionKey): Promise<ScheduleCorrectionRow | null>;
+  /** This schedule's corrections of a session's stops: one stop may be named by entry times a little apart. */
+  stopCorrections(sessionKey: string): Promise<ScheduleCorrectionRow[]>;
   /** Sets a correction, replacing the one already on that value. */
   setCorrection(c: NewCorrection): Promise<void>;
   removeCorrection(key: CorrectionKey): Promise<void>;
@@ -293,6 +295,13 @@ export class SchedulesDao {
     });
   }
 
+  /** Keeps what has been asked about each repair; `updatedAt` stays put. */
+  async saveRepairAsks(id: number, asks: unknown): Promise<void> {
+    await this.db.orm.public.Schedules.where({ id }).update({
+      repairAsks: asks as ScheduleRow['repairAsks'],
+    });
+  }
+
   /** Keeps what the team was last told about the plan; `updatedAt` stays put. */
   async saveAnnounced(id: number, announced: unknown): Promise<void> {
     await this.db.orm.public.Schedules.where({ id }).update({
@@ -439,6 +448,12 @@ export class SchedulesDao {
       },
       correction: async (key) =>
         await tx.orm.public.ScheduleCorrections.where({ ...key, scheduleId: id }).first(),
+      stopCorrections: async (sessionKey) =>
+        await tx.orm.public.ScheduleCorrections.where({
+          scheduleId: id,
+          sessionKey,
+          target: 'stop',
+        }).all(),
       setCorrection: async ({ userId, value: raw, ...key }) => {
         const value = raw as ScheduleCorrectionRow['value'];
         const at = new Date();

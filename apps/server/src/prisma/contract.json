@@ -4485,6 +4485,13 @@
                   "kind": "scalar"
                 }
               },
+              "repairAsks": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/jsonb@1",
+                  "kind": "scalar"
+                }
+              },
               "repairThresholdS": {
                 "nullable": false,
                 "type": {
@@ -4737,6 +4744,9 @@
                 },
                 "repairAlerts": {
                   "column": "repair_alerts"
+                },
+                "repairAsks": {
+                  "column": "repair_asks"
                 },
                 "repairThresholdS": {
                   "column": "repair_threshold_s"
@@ -10312,6 +10322,11 @@
                   },
                   "nullable": false
                 },
+                "repair_asks": {
+                  "codecId": "pg/jsonb@1",
+                  "dataType": "pg/jsonb",
+                  "nullable": true
+                },
                 "repair_threshold_s": {
                   "codecId": "pg/int4@1",
                   "dataType": "pg/int4",
@@ -11477,7 +11492,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "d362f4840eea3ab6f52a3de39c185d02d1626f36fe4c42ed8608197df745f182"
+    "storageHash": "3d6bfbacdea7669611e0a1e283a8b8f2b224a7b3eae1ed6193328c130d6de6de"
   },
   "execution": {
     "executionHash": "18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d",

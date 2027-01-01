@@ -177,6 +177,7 @@ describe('ScheduleService', () => {
     markUndone: SinonStub;
     namesOf: SinonStub;
     correction: SinonStub;
+    stopCorrections: SinonStub;
     setCorrection: SinonStub;
     removeCorrection: SinonStub;
   };
@@ -224,6 +225,7 @@ describe('ScheduleService', () => {
       lastGroupId: stub().resolves(7n),
       markUndone: stub().resolves(),
       correction: stub().resolves(null),
+      stopCorrections: stub().resolves([]),
       setCorrection: stub().resolves(),
       removeCorrection: stub().resolves(),
       namesOf: stub().resolves(

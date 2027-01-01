@@ -21,6 +21,7 @@ import {
   type ScheduleSettingsPatch,
   type ScheduleStatus,
   type DiscordDestination,
+  sameStop,
 } from '@iracing-engineer/types';
 import type {
   LiveScheduleRow,
@@ -497,7 +498,15 @@ export class ScheduleService {
         if (c.field === 'slot' && typeof value === 'number' && value > planSlotsOf(w.row).length) {
           throw new ScheduleError('invalid', `Slot ${value} is not in this plan`);
         }
-        const key = { sessionKey, target: c.target, targetKey: c.key, field: c.field };
+        // A stop corrected while under way is keyed by a slightly different entry time from its record.
+        const held =
+          c.target === 'stop'
+            ? (await w.stopCorrections(sessionKey)).find(
+                (r) => r.field === c.field && sameStop(r.targetKey, c.key),
+              )
+            : undefined;
+        const targetKey = held?.targetKey ?? c.key;
+        const key = { sessionKey, target: c.target, targetKey, field: c.field };
         const before = (await w.correction(key))?.value ?? null;
         if (JSON.stringify(before) === JSON.stringify(value)) return;
         await (value === null

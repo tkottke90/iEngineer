@@ -300,7 +300,7 @@ function correctedValueText(target: string | null, value: unknown): string | nul
     case 'kind':
       return STOP_KIND_TEXT[String(value)] ?? null;
     case 'repair':
-      return 'not a repair';
+      return value === true ? 'a repair' : 'not a repair';
     default:
       return null;
   }

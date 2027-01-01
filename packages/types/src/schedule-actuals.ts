@@ -286,11 +286,25 @@ const carriesPeriodOn = (kind: ActualStopKind | undefined) => kind === 'repair' 
 const ms = (iso: string) => Date.parse(iso);
 const seconds = (from: string, to: string) => Math.max(0, (ms(to) - ms(from)) / 1000);
 
+/** Entry times this close are one stop: a car cannot leave the pits and be back within it. */
+export const SAME_STOP_S = 60;
+
+/**
+ * Whether two entry times are the same stop. A stop under way takes its entry from the pit event and its finished record
+ * from the telemetry frame, so they differ by a little.
+ */
+export const sameStop = (a: string, b: string): boolean =>
+  Math.abs(Date.parse(a) - Date.parse(b)) <= SAME_STOP_S * 1000;
+
 export function actualsOf(input: ActualsInput): ScheduleActuals {
   if (input.sessionKey === null) return NO_ACTUALS;
   const corrections = input.corrections ?? [];
   const correction = (target: CorrectionTarget, key: string, field: CorrectionField) =>
-    corrections.find((c) => c.target === target && c.key === key && c.field === field);
+    target === 'stop'
+      ? corrections
+          .filter((c) => c.target === target && c.field === field && sameStop(c.key, key))
+          .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0]
+      : corrections.find((c) => c.target === target && c.key === key && c.field === field);
   const markOf = (c: ActualsCorrectionInput | undefined): ManualMark | undefined =>
     c && { by: c.by, at: c.at };
   const membersById = input.membersById ?? {};
@@ -337,7 +351,11 @@ export function actualsOf(input: ActualsInput): ScheduleActuals {
     const cleared = correction('stop', stop.enteredAt, 'repair');
     if (!kind && !cleared) return stop;
     const out = { ...stop };
-    if (cleared) {
+    if (cleared?.value === true) {
+      // Said to be a repair: confirmed, and a driver change stays one.
+      out.repair = { ...(out.repair ?? { leftS: null, optLeftS: null }), certainty: 'confirmed' };
+      if (out.kind === 'ordinary' || out.kind === 'tow') out.kind = 'repair';
+    } else if (cleared) {
       out.repair = null;
       if (out.kind === 'repair')
         out.kind = overlapsTow(stop.enteredAt, stop.exitedAt) ? 'tow' : 'ordinary';
@@ -359,7 +377,7 @@ export function actualsOf(input: ActualsInput): ScheduleActuals {
 
   const justRecorded = input.live?.lastStop;
   const recorded =
-    justRecorded && !input.stops.some((s) => s.enteredAt === justRecorded.enteredAt)
+    justRecorded && !input.stops.some((s) => sameStop(s.enteredAt, justRecorded.enteredAt))
       ? [...input.stops, justRecorded]
       : input.stops;
   const stops = [...recorded]
@@ -367,7 +385,7 @@ export function actualsOf(input: ActualsInput): ScheduleActuals {
     .map((s): ActualStop => {
       const open = s.exitedAt === null;
       const livePit =
-        open && input.live?.inPit && input.live.inPit.enteredAt === s.enteredAt
+        open && input.live?.inPit && sameStop(input.live.inPit.enteredAt, s.enteredAt)
           ? input.live.inPit
           : null;
       const repairLeftS = livePit?.repairLeftS ?? s.repairLeftS;
@@ -405,7 +423,7 @@ export function actualsOf(input: ActualsInput): ScheduleActuals {
     });
   // A stop under way that the session has not recorded yet (it records a stop at its exit).
   const inPit = input.live?.inPit;
-  if (inPit && !stops.some((s) => s.enteredAt === inPit.enteredAt)) {
+  if (inPit && !stops.some((s) => sameStop(s.enteredAt, inPit.enteredAt))) {
     const durationS = seconds(inPit.enteredAt, input.now);
     const repairPeakS = inPit.repairPeakS ?? inPit.repairLeftS;
     const towed = overlapsTow(inPit.enteredAt, null);

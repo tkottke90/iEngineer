@@ -704,3 +704,73 @@ describe('correction targets', () => {
     expect(parseCorrectionTarget(null)).to.equal(null);
   });
 });
+
+describe('actualsOf, one stop under two entry times', () => {
+  // A stop under way takes its entry from the pit event, its finished record from the telemetry frame.
+  const noted = (seconds: number) => at(20 + seconds / 60);
+  const mark = (key: string, field: 'kind' | 'repair', value: unknown, minute = 21) => ({
+    target: 'stop' as const,
+    key,
+    field,
+    value,
+    by: 'Tom',
+    at: at(minute),
+  });
+
+  it('keeps a correction made while the car was in the pits', () => {
+    const result = actualsOf(
+      input({
+        stops: [stop(20, 28)],
+        corrections: [mark(noted(3), 'kind', 'ordinary')],
+      }),
+    );
+
+    expect(result.stops[0]).to.include({ kind: 'ordinary' });
+    expect(result.stops[0]!.manual).to.not.equal(null);
+  });
+
+  it('takes the newest of two corrections of the same stop', () => {
+    const result = actualsOf(
+      input({
+        stops: [stop(20, 28)],
+        corrections: [mark(noted(3), 'kind', 'ordinary', 21), mark(at(20), 'kind', 'repair', 30)],
+      }),
+    );
+
+    expect(result.stops[0]!.kind).to.equal('repair');
+  });
+
+  it('shows a stop once while the live entry and the record differ by seconds', () => {
+    const result = actualsOf(
+      input({
+        stops: [stop(20, null)],
+        live: { driverId: null, inPit: { enteredAt: noted(2), repairLeftS: null } },
+        now: at(21),
+      }),
+    );
+
+    expect(result.stops).to.have.length(1);
+  });
+
+  it('marks a guessed repair confirmed when someone says it is one', () => {
+    const result = actualsOf(
+      input({ stops: [stop(20, 28)], corrections: [mark(at(20), 'repair', true)] }),
+    );
+
+    expect(result.stops[0]!.repair).to.include({ certainty: 'confirmed' });
+    expect(result.stops[0]!.kind).to.equal('repair');
+  });
+
+  it('keeps a driver change a driver change when its repair is confirmed', () => {
+    const result = actualsOf(
+      input({
+        stops: [stop(20, 28)],
+        occupancy: [occ(TOM, 0, 27), occ(BEN, 27, null)],
+        corrections: [mark(at(20), 'repair', true)],
+      }),
+    );
+
+    expect(result.stops[0]).to.include({ kind: 'driver_change' });
+    expect(result.stops[0]!.repair).to.include({ certainty: 'confirmed' });
+  });
+});

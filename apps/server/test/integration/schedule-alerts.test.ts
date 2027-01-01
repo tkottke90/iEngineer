@@ -140,6 +140,14 @@ describe('Schedule alerts (PostgreSQL)', function () {
     expect((await schedules.alerting()).map((r) => r.id)).to.deep.equal([scheduleId]);
   });
 
+  it(`should keep the repair questions asked ${TestTypes.EXTERNAL}`, async () => {
+    const asks = { stops: [{ enteredAt: start.toISOString(), messageId: '1' }] };
+
+    await schedules.saveRepairAsks(scheduleId, asks);
+
+    expect((await schedules.detail(scheduleId))?.row.repairAsks).to.deep.equal(asks);
+  });
+
   it(`should keep what the team was last told ${TestTypes.EXTERNAL}`, async () => {
     const announced = { at: null, slots: { 1: { driver: jane, spotter: null, start: null } } };
 

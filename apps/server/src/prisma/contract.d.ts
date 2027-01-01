@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'d362f4840eea3ab6f52a3de39c185d02d1626f36fe4c42ed8608197df745f182'>;
+  StorageHashBase<'3d6bfbacdea7669611e0a1e283a8b8f2b224a7b3eae1ed6193328c130d6de6de'>;
 export type ExecutionHash =
   ExecutionHashBase<'18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d'>;
 export type ProfileHash =
@@ -765,6 +765,7 @@ export namespace Models {
     planState: FieldOutputTypes['public']['Schedules']['planState'];
     raceEndedAt: FieldOutputTypes['public']['Schedules']['raceEndedAt'];
     repairAlerts: FieldOutputTypes['public']['Schedules']['repairAlerts'];
+    repairAsks: FieldOutputTypes['public']['Schedules']['repairAsks'];
     repairThresholdS: FieldOutputTypes['public']['Schedules']['repairThresholdS'];
     sessionBase: FieldOutputTypes['public']['Schedules']['sessionBase'];
     slotPlan: FieldOutputTypes['public']['Schedules']['slotPlan'];
@@ -4209,6 +4210,12 @@ type ContractBase = Omit<
                     readonly kind: 'literal';
                     readonly value: DefaultLiteralValue<'pg/bool@1', true>;
                   };
+                  readonly many: false;
+                };
+                readonly repair_asks: {
+                  readonly dataType: 'pg/jsonb';
+                  readonly codecId: 'pg/jsonb@1';
+                  readonly nullable: true;
                   readonly many: false;
                 };
                 readonly repair_threshold_s: {
@@ -8155,6 +8162,10 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
               };
+              readonly repairAsks: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/jsonb@1' };
+              };
               readonly repairThresholdS: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
@@ -8311,6 +8322,7 @@ type ContractBase = Omit<
                 readonly planState: { readonly column: 'plan_state' };
                 readonly raceEndedAt: { readonly column: 'race_ended_at' };
                 readonly repairAlerts: { readonly column: 'repair_alerts' };
+                readonly repairAsks: { readonly column: 'repair_asks' };
                 readonly repairThresholdS: { readonly column: 'repair_threshold_s' };
                 readonly sessionBase: { readonly column: 'session_base' };
                 readonly slotPlan: { readonly column: 'slot_plan' };
