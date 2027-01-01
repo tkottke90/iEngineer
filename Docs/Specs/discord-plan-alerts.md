@@ -1,6 +1,6 @@
 # Design: plan updates in Discord (sub-project 7c)
 
-**Status:** draft, awaiting approval. Issue #88.
+**Status:** approved 2027-01-01. Issue #88.
 **Requirements:** `Docs/Product/endurance-schedule-requirements.md`: N5, N6, N8, A15, F5.
 **Builds on:** `discord-schedule-alerts.md` (part 1), `schedule-off-plan.md`, `schedule-forecast.md`.
 **Scope:** `apps/server`, `apps/docs`, one additive migration. Stacked on part 1.
