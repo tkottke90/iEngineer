@@ -2,11 +2,7 @@ import type { NamespacedLogger } from '@tkottke90/logger';
 import type { ScheduleAlertRow, ScheduleAlertsDao } from '../../dao/schedule-alerts.dao.js';
 import type { ScheduleRow, SchedulesDao } from '../../dao/schedules.dao.js';
 import type { UserDao } from '../../dao/users.dao.js';
-import {
-  dueAlerts,
-  MAX_ATTEMPTS,
-  type AlertAction,
-} from '../../utils/schedule-alerts.utils.js';
+import { dueAlerts, MAX_ATTEMPTS, type AlertAction } from '../../utils/schedule-alerts.utils.js';
 import type { BotHandle, DiscordBots } from '../discord/bots.js';
 import {
   acknowledgedLine,

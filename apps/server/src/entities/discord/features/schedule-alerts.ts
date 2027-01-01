@@ -87,7 +87,12 @@ export function registerAlertButton(deps: AlertButtonDeps): void {
   const clock = deps.clock ?? (() => new Date());
   deps.features.onComponent(
     SCHEDULE_PREFIX,
-    async ({ bot, clicker, data, interaction }: ComponentContext): Promise<APIInteractionResponse> => {
+    async ({
+      bot,
+      clicker,
+      data,
+      interaction,
+    }: ComponentContext): Promise<APIInteractionResponse> => {
       const id = Number(data);
       const alert = Number.isInteger(id) ? await deps.alerts.findById(id) : null;
       // A bot only ever acts on its owner's schedules: another's could post this custom_id too.

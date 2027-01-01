@@ -105,7 +105,9 @@ export function dueAlerts(input: AlertInput): AlertAction[] {
   // A member who no longer drives any of an alert's slots has lost the turn.
   for (const row of current) {
     if (row.sentAt === null) continue;
-    const stillTheirs = slots.some((s) => row.slots.includes(s.slotNo) && s.driverId === row.userId);
+    const stillTheirs = slots.some(
+      (s) => row.slots.includes(s.slotNo) && s.driverId === row.userId,
+    );
     if (!stillTheirs) actions.push({ type: 'cancel', row });
   }
 

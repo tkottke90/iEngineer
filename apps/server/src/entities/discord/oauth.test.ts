@@ -10,7 +10,9 @@ describe('DiscordLink', () => {
   let me: SinonStub;
   let now: number;
 
-  const linkWith = (oauth: { clientId: string; clientSecret: string } | null = { clientId: '1', clientSecret: 's' }) =>
+  const linkWith = (
+    oauth: { clientId: string; clientSecret: string } | null = { clientId: '1', clientSecret: 's' },
+  ) =>
     new DiscordLink({
       key: randomBytes(32),
       oauth,

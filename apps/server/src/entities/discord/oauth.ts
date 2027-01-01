@@ -124,7 +124,9 @@ export class DiscordLink {
   }
 
   #sign(payload: string): string {
-    return createHmac('sha256', this.deps.key).update(`discord-link:${payload}`).digest('base64url');
+    return createHmac('sha256', this.deps.key)
+      .update(`discord-link:${payload}`)
+      .digest('base64url');
   }
 
   #state(userId: number): string {

@@ -294,7 +294,8 @@ export function createSchedulesRouter({ requireUser }: SchedulesRouterDeps): Rou
         const current = await req.app.schedules.get(id, userId);
         // The bot checked is the caller's own, so only someone who may set the channel gets that far.
         if (current.can.editSetup) {
-          if (!req.app.discord) throw new DiscordError('off', 'Discord is not set up on this server');
+          if (!req.app.discord)
+            throw new DiscordError('off', 'Discord is not set up on this server');
           await req.app.discord.bots.assertPostable(
             userId,
             destination.guildId,

@@ -12,7 +12,13 @@ const SAM = 2;
 const slots = (samStart = T0 + 60 * MIN): AlertSlot[] => [
   { slotNo: 1, state: 'running', driverId: ALEX, start: T0, end: samStart },
   { slotNo: 2, state: 'ahead', driverId: SAM, start: samStart, end: samStart + 60 * MIN },
-  { slotNo: 3, state: 'ahead', driverId: SAM, start: samStart + 60 * MIN, end: samStart + 120 * MIN },
+  {
+    slotNo: 3,
+    state: 'ahead',
+    driverId: SAM,
+    start: samStart + 60 * MIN,
+    end: samStart + 120 * MIN,
+  },
 ];
 
 const row = (over: Partial<ScheduleAlertRow> = {}): ScheduleAlertRow =>

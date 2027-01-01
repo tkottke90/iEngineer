@@ -19,8 +19,22 @@ describe('AlertTimes', () => {
     basis,
     lapTime: { workingMs: 2 * MIN },
     slots: [
-      { slotNo: 1, state: 'running', driverId: 1, plannedStart: iso(T0), start: iso(T0), end: iso(samStart) },
-      { slotNo: 2, state: 'ahead', driverId: 2, plannedStart: iso(T0 + 60 * MIN), start: iso(samStart), end: iso(samStart + 60 * MIN) },
+      {
+        slotNo: 1,
+        state: 'running',
+        driverId: 1,
+        plannedStart: iso(T0),
+        start: iso(T0),
+        end: iso(samStart),
+      },
+      {
+        slotNo: 2,
+        state: 'ahead',
+        driverId: 2,
+        plannedStart: iso(T0 + 60 * MIN),
+        start: iso(samStart),
+        end: iso(samStart + 60 * MIN),
+      },
     ],
   });
 
